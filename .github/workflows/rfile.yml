@@ -23,10 +23,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.version.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -59,7 +59,7 @@ jobs:
         run: |
           npm run build 2>&1 | tee build.log
           ! grep -iE '(^|[^[:alpha:]])warning([^[:alpha:]]|$)' build.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: browser
           path: dist/rclone-manager/browser/
@@ -83,13 +83,13 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: browser
           path: dist/rclone-manager/browser
@@ -104,6 +104,9 @@ jobs:
         shell: pwsh
         run: |
           $env:RFILE_TEST_SYNCTHING=(Resolve-Path 'Bo-cai/Windows-x64/RCloneTree/resources/app/vendor/syncthing/syncthing.exe').Path
+          # Windows runners can expose a short 8.3 alias for the temporary directory.
+          $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+          $env:TMP = $env:TEMP
           node --test desktop-tree/tree-sync.spec.mjs
           if ($LASTEXITCODE) { throw 'Syncthing tests failed' }
           $compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -127,10 +130,12 @@ jobs:
           test -x "$app/vendor/localsend/localsend_app"
           test -s "$app/web/index.html"
       - if: matrix.platform == 'Android'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
+      - if: matrix.platform == 'Android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
       - if: matrix.platform == 'Android'
         env:
           RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
@@ -165,7 +170,7 @@ jobs:
           grep -Fi 'e7b73494ea7c5634dad5be1a63623d8bdbb5f294f9c5d4e1854df7897d6b52b7' "$RUNNER_TEMP/cert"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
           grep -F "versionName='$VERSION'" "$RUNNER_TEMP/info"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.platform }}
           path: |
@@ -183,7 +188,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: installer-*
           merge-multiple: true
