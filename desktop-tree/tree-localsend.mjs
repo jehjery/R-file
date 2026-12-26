@@ -1,5 +1,14 @@
-import { lstat } from 'node:fs/promises';
-import { posix, win32 } from 'node:path';
+import { createSocket } from 'node:dgram';
+import { createServer, request } from 'node:http';
+import { request as secureRequest } from 'node:https';
+import { connect } from 'node:tls';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
+import { open, opendir, realpath, lstat } from 'node:fs/promises';
+import { join, basename, relative, posix, win32 } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pipeline } from 'node:stream/promises';
 
 export async function localSendPaths(paths, platform = process.platform) {
   if (!Array.isArray(paths) || paths.length < 1 || paths.length > 100) return [];
@@ -17,4 +26,212 @@ export async function localSendPaths(paths, platform = process.platform) {
   const normalized = [...new Set(paths.map(path => style.normalize(path)))];
   const items = await Promise.all(normalized.map(path => lstat(path).catch(() => undefined)));
   return items.every(item => item?.isFile() || item?.isDirectory()) ? normalized : [];
+}
+const info = {
+  alias: 'R-file',
+  deviceType: 'desktop',
+  version: '2.0',
+  protocol: 'http',
+  port: 53317,
+  fingerprint: randomBytes(32).toString('hex'),
+  download: false,
+};
+const group = '224.0.0.167';
+const base = '/api/localsend/v2/';
+const peers = new Map();
+const local = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+async function readJson(stream, limit = 1048576) {
+  let length = 0;
+  const data = [];
+  for await (const chunk of stream) {
+    length += chunk.length;
+    if (length > limit) throw Error('Too large');
+    data.push(chunk);
+  }
+  return length ? JSON.parse(Buffer.concat(data).toString()) : {};
+}
+
+async function discover() {
+  const found = new Map();
+  function record(device, ip) {
+    if (
+      !local(ip) ||
+      device?.fingerprint === info.fingerprint ||
+      !/^2\./.test(device?.version) ||
+      typeof device.alias !== 'string' ||
+      !device.alias.trim() ||
+      !['https', 'http'].includes(device.protocol)
+    )
+      return;
+    const port = device.port ?? 53317;
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return;
+    const fingerprint = String(device.fingerprint).replaceAll(':', '').toLowerCase();
+    if (device.protocol === 'https' && !/^[a-f0-9]{64}$/.test(fingerprint)) return;
+    if (found.size < 64)
+      found.set(ip + ':' + port, {
+        ip,
+        port,
+        alias: device.alias.slice(0, 64),
+        protocol: device.protocol,
+        fingerprint,
+      });
+  }
+  const server = createServer(async (req, res) => {
+    if (req.method !== 'POST' || req.url !== base + 'register' || !local(req.socket.remoteAddress))
+      return res.writeHead(404).end();
+    try {
+      record(await readJson(req, 8192), req.socket.remoteAddress);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(info));
+    } catch {
+      res.writeHead(400).end();
+    }
+  });
+  const udp = createSocket({ type: 'udp4', reuseAddr: true });
+  try {
+    server.listen(0, '0.0.0.0');
+    await once(server, 'listening');
+    udp.bind(53317);
+    await once(udp, 'listening');
+    udp.on('message', (msg, remote) => {
+      if (msg.length <= 8192 && local(remote.address)) {
+        try {
+          record(JSON.parse(msg.toString()), remote.address);
+        } catch {
+          /* Ignore malformed broadcasts. */
+        }
+      }
+    });
+    const message = Buffer.from(
+      JSON.stringify({ ...info, port: server.address().port, announce: true })
+    );
+    const addresses = Object.values(networkInterfaces())
+      .flat()
+      .filter(n => n.family === 'IPv4' && !n.internal && local(n.address));
+    for (const { address } of addresses) {
+      try {
+        udp.addMembership(group, address);
+        udp.setMulticastInterface(address);
+        await new Promise((resolve, reject) =>
+          udp.send(message, 53317, group, e => (e ? reject(e) : resolve()))
+        );
+      } catch {
+        /* An interface may have gone offline. */
+      }
+    }
+    await delay(2300);
+    peers.clear();
+    return [...found.values()].map(peer => {
+      const id = randomBytes(16).toString('hex');
+      peers.set(id, { ...peer, expires: Date.now() + 120000 });
+      return { id, label: peer.alias + ' · ' + peer.ip + ' · ' + peer.protocol.toUpperCase() };
+    });
+  } finally {
+    server.close();
+    server.closeAllConnections();
+    udp.close();
+  }
+}
+
+async function post(peer, endpoint, body, size) {
+  const options = {
+    host: peer.ip,
+    port: peer.port,
+    path: base + endpoint,
+    method: 'POST',
+    headers: {
+      'Content-Type': size === undefined ? 'application/json' : 'application/octet-stream',
+      'Content-Length': size ?? body.length,
+    },
+  };
+  const secure = peer.protocol === 'https';
+  if (secure) {
+    // LocalSend uses self-signed certificates. Verify the advertised digest before writing data.
+    options.createConnection = (_, done) => {
+      const socket = connect({ host: peer.ip, port: peer.port, rejectUnauthorized: false });
+      const failed = e => done(e);
+      socket.once('error', failed);
+      socket.setTimeout(10000, () => socket.destroy(Error('Timeout')));
+      socket.once('secureConnect', () => {
+        if (
+          socket.getPeerCertificate().fingerprint256?.replaceAll(':', '').toLowerCase() !==
+          peer.fingerprint
+        )
+          return socket.destroy(Error('Device changed'));
+        socket.off('error', failed);
+        done(null, socket);
+      });
+    };
+  }
+  const req = (secure ? secureRequest : request)(options);
+  req.setTimeout(90000, () => req.destroy(Error('Timeout')));
+  const reply = once(req, 'response');
+  const send = size === undefined ? req.end(body) : pipeline(body, req);
+  const [[res]] = await Promise.all([reply, send]);
+  if (res.statusCode !== 200) {
+    res.destroy();
+    throw Error('Transfer refused');
+  }
+  return readJson(res);
+}
+
+export async function sendFiles(peer, paths, pin = '') {
+  if (!peer || !/^\d{0,12}$/.test(pin)) throw Error('Invalid device or PIN');
+  const files = {},
+    sources = new Map(),
+    names = new Set();
+  async function add(path, name) {
+    if (relative(path, await realpath(path)) || name.includes('\\') || /[\r\n]/.test(name))
+      throw Error('Unsafe path');
+    const stat = await lstat(path);
+    if (stat.isDirectory()) {
+      const dir = await opendir(path);
+      for await (const item of dir) {
+        if (item.isDirectory() || item.isFile())
+          await add(join(path, item.name), name + '/' + item.name);
+      }
+    } else if (stat.isFile()) {
+      if (names.has(name) || sources.size >= 5000) throw Error('Invalid selection');
+      names.add(name);
+      const id = String(sources.size);
+      sources.set(id, { path, stat });
+      files[id] = { id, fileName: name, size: stat.size, fileType: 'application/octet-stream' };
+    }
+  }
+  for (const path of await localSendPaths(paths)) await add(path, basename(path));
+  if (!sources.size) throw Error('No files');
+  const { sessionId, files: tokens } = await post(
+    peer,
+    'prepare-upload' + (pin ? '?pin=' + pin : ''),
+    Buffer.from(JSON.stringify({ info, files }))
+  );
+  if (!sessionId || !tokens) throw Error('No session');
+  let sent = 0;
+  for (const [fileId, { path, stat }] of sources) {
+    const token = tokens[fileId];
+    if (typeof token !== 'string' || !token) continue;
+    if (relative(path, await realpath(path))) throw Error('Path changed');
+    const file = await open(path, 'r');
+    try {
+      const current = await file.stat();
+      if (!current.isFile() || ['dev', 'ino', 'size', 'mtimeMs'].some(k => current[k] !== stat[k]))
+        throw Error('File changed');
+      await post(
+        peer,
+        'upload?' + new URLSearchParams({ sessionId, fileId, token }),
+        file.createReadStream({ autoClose: false, end: Math.max(0, stat.size - 1) }),
+        stat.size
+      );
+      sent++;
+    } finally {
+      await file.close();
+    }
+  }
+  return sent === sources.size;
+}
+
+export async function localSend(id, paths, pin) {
+  if (!id) return discover();
+  const peer = peers.get(id);
+  if (!peer || Date.now() > peer.expires) return false;
+  return sendFiles(peer, paths, pin);
 }

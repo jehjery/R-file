@@ -5393,7 +5393,12 @@
   },
   "treeShare": {
     "localSend": "LocalSend で送信",
-    "localFailed": "LocalSend を開けませんでした。インストール済みで、選択した項目が残っていることを確認してください。",
+    "localFailed": "すべてのファイルを送信できませんでした。受信側の端末、PIN、選択したファイルを確認してください。",
+    "searching": "LocalSend の端末を検索中…",
+    "noDevice": "端末が見つかりません。同じネットワーク上の受信端末で LocalSend を開いて再試行してください。",
+    "sending": "承認待ちまたはファイルの送信中…",
+    "sent": "すべてのファイルを送信しました。",
+    "pin": "受信側で必要な場合は PIN を入力",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

@@ -19,6 +19,7 @@ function tree(base, target) {
   for (const entry of readdirSync(base, { withFileTypes: true })) {
     const source = path.join(base, entry.name);
     const destination = target + '/' + entry.name;
+    if (destination === app + '/vendor/localsend') continue;
     if (entry.isDirectory()) tree(source, destination);
     else if (entry.isFile()) files.set(destination, source);
   }
@@ -27,7 +28,16 @@ tree(linux, './opt/rclone-manager-tree');
 for (const name of [...files.keys()]) if (name.startsWith(app + '/web/')) files.delete(name);
 tree(process.env.RFILE_WEB_DIR || 'dist/rclone-manager/browser', app + '/web');
 for (const name of readdirSync('desktop-tree').filter(
-  n => /^(?!.*\.spec\.)(?:.*\.[cm]js|package\.json)$/.test(n) && n !== 'build-deb.mjs'
+  n =>
+    /^(?!.*\.spec\.)(?:.*\.[cm]js|package\.json)$/.test(n) &&
+    ![
+      'build-deb.mjs',
+      'linux-runtime.mjs',
+      'linux-devices.mjs',
+      'runtime.mjs',
+      'tree-devices.mjs',
+      'bind-files.mjs',
+    ].includes(n)
 ))
   files.set(app + '/' + name, 'desktop-tree/' + name);
 files.set(app + '/runtime.mjs', 'desktop-tree/linux-runtime.mjs');
@@ -47,7 +57,7 @@ const executable = new Set([
   'rclone',
   'cloudflared',
   'rclone-manager-server',
-  'localsend_app',
+
   'syncthing',
 ]);
 function header(name, size, mode, type = '0') {

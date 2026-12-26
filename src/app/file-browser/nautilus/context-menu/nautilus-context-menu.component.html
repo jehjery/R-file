@@ -420,6 +420,30 @@
           }
         </div>
       }
+      @if (peers().length && canSendLocal()) {
+        <input
+          #pin
+          type="password"
+          autocomplete="off"
+          inputmode="numeric"
+          maxlength="12"
+          [placeholder]="'treeShare.pin' | translate"
+          [attr.aria-label]="'treeShare.pin' | translate"
+        />
+        <div class="share-files">
+          @for (peer of peers(); track peer.id) {
+            <div class="share-options">
+              <button
+                type="button"
+                [disabled]="sendingLocal()"
+                (click)="sendWithLocalSend(peer.id, pin.value)"
+              >
+                {{ peer.label }}
+              </button>
+            </div>
+          }
+        </div>
+      }
       <input
         [placeholder]="busy() ? ('treeShare.preparing' | translate) : ''"
         readonly

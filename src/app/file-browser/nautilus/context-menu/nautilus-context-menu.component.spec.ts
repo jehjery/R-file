@@ -116,6 +116,7 @@ describe('Nautilus context menu paths', () => {
       busy: signal(false),
       emailOptions: signal(false),
       sharing: signal<unknown>(null),
+      peers: signal<{ id: string; label: string }[]>([]),
       sharedFiles: signal<FileBrowserItem[]>([]),
       link: signal(''),
       status: signal(''),
@@ -229,10 +230,11 @@ describe('Nautilus context menu paths', () => {
     ]);
     expect(ctx.syncCode()).toBe('RFILE1.example');
   });
-  it('stages all selected local items with LocalSend without creating a link', async () => {
+  it('discovers devices and sends all selected local items with LocalSend without creating a link', async () => {
     const file = (path: string): FileBrowserItem =>
       ({ entry: { Path: path }, meta: { isLocal: true } }) as FileBrowserItem;
     const ctx = {
+      peers: signal<{ id: string; label: string }[]>([]),
       sharedFiles: signal([file('/home/á/file.txt'), file('/home/á/folder')]),
       canSendLocal: (): boolean => true,
       sendingLocal: signal(false),
@@ -241,12 +243,26 @@ describe('Nautilus context menu paths', () => {
       getFormattedPath: (item: FileBrowserItem): string => item.entry.Path,
       actions: { createShareLink: vi.fn() },
     };
-    const send = (): Promise<void> =>
+    const send = (id?: string): Promise<void> =>
       NautilusContextMenuComponent.prototype.sendWithLocalSend.call(
-        ctx as unknown as NautilusContextMenuComponent
+        ctx as unknown as NautilusContextMenuComponent,
+        id
       );
-    await Promise.all([send(), send()]);
-    expect(ctx.localSend).toHaveBeenCalledExactlyOnceWith(['/home/á/file.txt', '/home/á/folder']);
+    ctx.localSend.mockResolvedValueOnce([]);
+    await send();
+    expect(ctx.status()).toBe('treeShare.noDevice');
+    ctx.localSend.mockResolvedValueOnce([{ id: 'abc', label: 'phone' }]);
+    await send();
+    expect(ctx.peers()).toHaveLength(1);
+    ctx.localSend.mockClear();
+    await Promise.all([send('abc'), send('abc')]);
+    expect(ctx.localSend).toHaveBeenCalledExactlyOnceWith(
+      'abc',
+      ['/home/á/file.txt', '/home/á/folder'],
+      ''
+    );
+    expect(ctx.status()).toBe('treeShare.sent');
+    expect(ctx.peers()).toEqual([]);
     expect(ctx.actions.createShareLink).not.toHaveBeenCalled();
     ctx.localSend.mockResolvedValue(false);
     await send();

@@ -27,30 +27,9 @@ app.whenReady().then(async()=>{
    ipcMain.handle('tree:open-file', (event, file) =>
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }
- const {localSendPaths} = await import('./tree-localsend.mjs');
- ipcMain.handle('tree:localsend', async (event, paths) => {
-   if (!trusted(event)) return false;
-   const selected = await localSendPaths(paths);
-   if (!selected.length) return false;
-   const candidates = process.platform === 'win32'
-     ? [process.env.ProgramFiles, path.join(app.getPath('home'), 'AppData', 'Local', 'Programs')]
-         .filter(Boolean).map(dir => path.join(dir, 'LocalSend', 'localsend_app.exe'))
-     : ['/opt/localsend_app/localsend_app', '/usr/bin/localsend_app', '/usr/bin/localsend'];
-   const bundled = path.join(__dirname, 'vendor', 'localsend',
-     process.platform === 'win32' ? 'localsend_app.exe' : 'localsend_app');
-   const executable = [bundled, ...candidates].find(candidate => fs.existsSync(candidate));
-   if (!executable) return false;
-   return new Promise(resolve => {
-     const child = require('node:child_process').spawn(executable, selected, {
-       detached: true, stdio: 'ignore', cwd: path.dirname(executable),
-     });
-     child.once('error', () => resolve(false));
-     child.once('spawn', () => {
-       child.unref();
-       resolve(true);
-     });
-   });
- });
+ const {localSend} = await import('./tree-localsend.mjs');
+ ipcMain.handle('tree:localsend', (event, id, paths, pin) =>
+   trusted(event) ? localSend(id, paths, pin) : false);
  const {createDeviceSync} = await import('./tree-sync.mjs');
  const home = app.getPath('home');
  const bundledSyncthing = path.join(__dirname, 'vendor', 'syncthing',

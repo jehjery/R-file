@@ -37,7 +37,12 @@
   },
   "treeShare": {
     "localSend": "Send with LocalSend",
-    "localFailed": "Could not open LocalSend. Check that it is installed and the selected items still exist.",
+    "localFailed": "Could not send all files. Check the receiver, PIN and selected files.",
+    "searching": "Looking for LocalSend devices…",
+    "noDevice": "No devices found. Open LocalSend on the receiving device on the same network and try again.",
+    "sending": "Waiting for approval or transferring files…",
+    "sent": "All files sent.",
+    "pin": "PIN if required by the receiver",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

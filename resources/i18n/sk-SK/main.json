@@ -5538,7 +5538,12 @@
   },
   "treeShare": {
     "localSend": "Odoslať cez LocalSend",
-    "localFailed": "LocalSend sa nepodarilo otvoriť. Overte, či je nainštalovaný a či vybrané položky stále existujú.",
+    "localFailed": "Nepodarilo sa odoslať všetky súbory. Skontrolujte prijímajúce zariadenie, PIN a vybrané súbory.",
+    "searching": "Hľadajú sa zariadenia LocalSend…",
+    "noDevice": "Nenašli sa žiadne zariadenia. Otvorte LocalSend na prijímajúcom zariadení v rovnakej sieti a skúste to znova.",
+    "sending": "Čaká sa na potvrdenie alebo sa odosielajú súbory…",
+    "sent": "Všetky súbory boli odoslané.",
+    "pin": "PIN, ak ho príjemca vyžaduje",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

@@ -8,7 +8,7 @@ archive="$1.tar.gz"
 gh release download runtime-1 --repo "$GITHUB_REPOSITORY" --pattern "$archive"
 grep -F "  $archive" desktop-tree/runtime.sha256 | sha256sum --check -
 mkdir -p "$dest"
-tar -xzf "$archive" -C "$dest"
+tar --exclude='resources/app/vendor/localsend' -xzf "$archive" -C "$dest"
 if [[ $1 == Android ]]; then
   jni=backend/desktop/gen/android/app/src/main/jniLibs/arm64-v8a
   mkdir -p "$jni"

@@ -5609,7 +5609,12 @@
   },
   "treeShare": {
     "localSend": "Надіслати через LocalSend",
-    "localFailed": "Не вдалося відкрити LocalSend. Переконайтеся, що застосунок установлено, а вибрані елементи ще існують.",
+    "localFailed": "Не вдалося надіслати всі файли. Перевірте пристрій одержувача, PIN-код і вибрані файли.",
+    "searching": "Пошук пристроїв LocalSend…",
+    "noDevice": "Пристроїв не знайдено. Відкрийте LocalSend на пристрої одержувача в тій самій мережі та повторіть спробу.",
+    "sending": "Очікування підтвердження або надсилання файлів…",
+    "sent": "Усі файли надіслано.",
+    "pin": "PIN-код, якщо його вимагає одержувач",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

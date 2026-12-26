@@ -5393,7 +5393,12 @@
   },
   "treeShare": {
     "localSend": "透過 LocalSend 傳送",
-    "localFailed": "無法開啟 LocalSend。請確認已安裝應用程式，且所選項目仍然存在。",
+    "localFailed": "無法傳送所有檔案。請檢查接收裝置、PIN 碼和所選檔案。",
+    "searching": "正在搜尋 LocalSend 裝置…",
+    "noDevice": "找不到裝置。請在同一網路的接收裝置上開啟 LocalSend 後再試一次。",
+    "sending": "正在等待確認或傳送檔案…",
+    "sent": "所有檔案已傳送。",
+    "pin": "若接收端要求，請輸入 PIN 碼",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

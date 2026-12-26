@@ -5,7 +5,7 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
  addEventListener('dragstart',e=>{if(e.isTrusted&&e.target.matches?.('.entry-icon-wrapper[draggable=true]'))pressed=true},true);
  for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=>pressed=false,true);
  let seq=0;
- contextBridge.exposeInMainWorld('treeFiles',{...(['win32','linux'].includes(process.platform)?{sync:(action,code)=>ipcRenderer.invoke('tree:sync',action,code),localSend:paths=>ipcRenderer.invoke('tree:localsend',paths)}:{}),
+ contextBridge.exposeInMainWorld('treeFiles',{...(['win32','linux'].includes(process.platform)?{sync:(action,code)=>ipcRenderer.invoke('tree:sync',action,code),localSend:(id,paths,pin)=>ipcRenderer.invoke('tree:localsend',id,paths,pin)}:{}),
  ...(process.platform==='win32'?{openFile:file=>navigator.userActivation.isActive
    ? ipcRenderer.invoke('tree:open-file',file) : Promise.resolve(false)}:{}),
  search(query,callback){

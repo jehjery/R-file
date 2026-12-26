@@ -2650,7 +2650,12 @@
   },
   "treeShare": {
     "localSend": "Gửi bằng LocalSend",
-    "localFailed": "Không mở được LocalSend. Hãy kiểm tra ứng dụng đã cài và các mục đã chọn vẫn còn trên máy.",
+    "localFailed": "Không gửi được hết các tệp. Hãy kiểm tra thiết bị nhận, mã PIN và các tệp đã chọn.",
+    "searching": "Đang tìm thiết bị LocalSend…",
+    "noDevice": "Không tìm thấy thiết bị. Hãy mở LocalSend trên máy nhận trong cùng mạng rồi thử lại.",
+    "sending": "Đang chờ xác nhận hoặc gửi tệp…",
+    "sent": "Đã gửi xong tất cả tệp.",
+    "pin": "Mã PIN nếu máy nhận yêu cầu",
     "shared": "Được chia sẻ với tôi",
     "create": "TẠO LINK",
     "paste": "Với Messenger hoặc Zalo, chọn người nhận rồi dán liên kết vào tin nhắn.",

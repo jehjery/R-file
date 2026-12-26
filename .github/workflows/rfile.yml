@@ -115,6 +115,7 @@ jobs:
           ./desktop-tree/build-windows-installer.ps1 -Makensis $compiler -Output $file
           $exe=Get-Item $file
           if ($exe.Length -lt 100MB -or $exe.VersionInfo.FileVersion -ne $env:VERSION -or $exe.VersionInfo.ProductName -cne 'R-file') { throw 'Invalid installer' }
+          if (Test-Path Bo-cai/Windows-x64/RCloneTree/resources/app/vendor/localsend) { throw "Unexpected LocalSend runtime" }
           7z t $file
       - if: matrix.platform == 'Ubuntu'
         run: |
@@ -127,7 +128,8 @@ jobs:
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
           cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
           test -x "$app/vendor/syncthing/syncthing"
-          test -x "$app/vendor/localsend/localsend_app"
+          test ! -d "$app/vendor/localsend"
+          cmp desktop-tree/tree-localsend.mjs "$app/tree-localsend.mjs"
           test -s "$app/web/index.html"
       - if: matrix.platform == 'Android'
         uses: actions/setup-java@v6

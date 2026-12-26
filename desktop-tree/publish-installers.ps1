@@ -36,7 +36,7 @@ foreach ($name in $installers.Keys) {
             if ($LASTEXITCODE -ne 0) { throw "Cannot read payload: $name" }
             $files = tar -tf $payload
             if ($LASTEXITCODE -ne 0 -or
-                $files -notcontains './opt/rclone-manager-tree/resources/app/vendor/localsend/localsend_app' -or
+                $files -notcontains './opt/rclone-manager-tree/resources/app/tree-localsend.mjs' -or
                 $files -notcontains './opt/rclone-manager-tree/resources/app/vendor/syncthing/syncthing' -or
                 $files -notcontains './usr/share/applications/rclone-manager-tree-deb.desktop' -or
                 $files -notcontains './usr/share/metainfo/com.rclone.manager.tree.metainfo.xml') {

@@ -5465,7 +5465,12 @@
   },
   "treeShare": {
     "localSend": "LocalSend ile gönder",
-    "localFailed": "LocalSend açılamadı. Uygulamanın yüklü olduğunu ve seçili öğelerin hâlâ mevcut olduğunu kontrol edin.",
+    "localFailed": "Tüm dosyalar gönderilemedi. Alıcı cihazı, PIN kodunu ve seçilen dosyaları kontrol edin.",
+    "searching": "LocalSend cihazları aranıyor…",
+    "noDevice": "Cihaz bulunamadı. Aynı ağdaki alıcı cihazda LocalSend uygulamasını açıp tekrar deneyin.",
+    "sending": "Onay bekleniyor veya dosyalar gönderiliyor…",
+    "sent": "Tüm dosyalar gönderildi.",
+    "pin": "Alıcı gerektiriyorsa PIN kodu",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",
