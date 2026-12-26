@@ -1,3 +1,4 @@
+import { LocalStorageService } from '../ui/state/local-storage.service';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject } from 'rxjs';
@@ -30,6 +31,7 @@ describe('VaultService', () => {
     TestBed.configureTestingModule({
       providers: [
         VaultService,
+        { provide: LocalStorageService, useValue: { get: vi.fn().mockReturnValue(false) } },
         { provide: EventListenersService, useValue: eventListenersMock },
         { provide: ApiClientService, useValue: apiClientMock },
         {
@@ -137,6 +139,20 @@ describe('VaultService', () => {
 
     await expect(service.checkVaultStatus()).rejects.toThrow('Backend offline');
     expect(service.isStatusKnown()).toBe(false);
+  });
+
+  it('keeps the Vietnamese preference when the vault reports another language', async () => {
+    const store = TestBed.inject(LocalStorageService);
+    vi.mocked(store.get).mockReturnValue(true);
+    apiClientMock.invoke.mockResolvedValueOnce({
+      enabled: true,
+      isLocked: true,
+      language: 'tr-TR',
+    });
+    await service.checkVaultStatus();
+    expect(store.get).toHaveBeenCalledWith('tree.language.vi', true);
+    expect(TestBed.inject(TranslateService).use).not.toHaveBeenCalled();
+    expect(service.isVaultLocked()).toBe(true);
   });
 
   it('loads the public language before exposing the locked screen, without reading settings', async () => {

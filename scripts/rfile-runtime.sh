@@ -23,4 +23,3 @@ elif [[ $1 == Windows ]]; then
   mkdir -p "$app/web"
   cp -r dist/rclone-manager/browser/. "$app/web/"
 fi
-

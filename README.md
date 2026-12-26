@@ -37,7 +37,22 @@ Các định danh cài đặt, thư mục cấu hình và một số tên tệp 
 
 ## GitHub Actions
 
-Chín quy trình CI và phát hành của dự án gốc được lưu trong `.github/upstream-workflows/`. GitHub Actions chưa chạy các quy trình này. Trước khi kích hoạt, hãy kiểm tra đích phát hành và cấu hình riêng cho R-file.
+[R-file release](https://github.com/jehjery/R-file/actions/workflows/rfile.yml) chạy khi đẩy thay đổi `package.json` lên `main`. Khi tăng phiên bản ổn định X.Y.Z, quy trình sẽ kiểm thử, đóng gói và phát hành cả ba bộ cài cùng SHA256SUMS.txt tại [Releases](https://github.com/jehjery/R-file/releases). Nếu một nền tảng lỗi, quy trình dừng trước khi phát hành.
+
+Để tăng phiên bản sau khi đã lưu các thay đổi vào Git, chạy trên nhánh `main` với thư mục làm việc sạch.
+
+```sh
+npm version patch --no-git-tag-version
+git add package.json package-lock.json
+git commit -m "Bump R-file version"
+git push origin main
+```
+
+Để chạy thử, chọn **Actions → R-file release → Run workflow → main** và bỏ chọn `publish`. Chỉ bật `publish` để phát hành phiên bản hiện tại nếu chưa có tag tương ứng. Không ghi đè các phiên bản đã phát hành.
+
+- Windows x64 dùng NSIS, chưa ký Authenticode. Ubuntu amd64 dùng DEB. Android ARM64 dùng khóa riêng trong GitHub Secrets `RFILE_KEYSTORE` và `RFILE_KEY_PASSWORD`. Giữ bản sao an toàn của khóa và mật khẩu để ký các lần cập nhật sau.
+- Giao diện, tích hợp desktop và ứng dụng Tauri Android được dựng từ mã nguồn. Các thành phần nền gồm máy chủ desktop đã biên dịch, Electron và công cụ đi kèm được lấy từ bản phụ thuộc `runtime-1` sau khi đối chiếu SHA-256. Khi thay đổi máy chủ hoặc các thư viện này, cần dựng lại gói nền, cập nhật `scripts/rfile-runtime.sh` và `desktop-tree/runtime.sha256`.
+- Các quy trình của dự án gốc nằm trong `.github/upstream-workflows/` và không chạy.
 
 ## Giấy phép
 
