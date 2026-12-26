@@ -1,0 +1,198 @@
+name: R-file release
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the current package.json version after verification
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rfile-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          MANUAL: ${{ inputs.publish }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          node scripts/rfile-version.cjs
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$BEFORE" --jq .content | base64 -d > "$RUNNER_TEMP/previous.json"
+            old=$(node -p "require('$RUNNER_TEMP/previous.json').version")
+            if [[ "$old" != "$version" ]]; then
+              test "$(printf '%s\n' "$old" "$version" | sort -V | tail -1)" = "$version"
+              publish=true
+            fi
+          elif [[ "$MANUAL" == true ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run audit:i18n
+      - run: node --test desktop-tree/*.spec.mjs scripts/release-version.test.cjs scripts/rfile-version.test.cjs
+      - run: npm run test:ci
+      - shell: bash
+        run: |
+          npm run build 2>&1 | tee build.log
+          ! grep -iE '(^|[^[:alpha:]])warning([^[:alpha:]]|$)' build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser
+          path: dist/rclone-manager/browser/
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: check
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            runner: windows-2025
+          - platform: Ubuntu
+            runner: ubuntu-24.04
+          - platform: Android
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser
+          path: dist/rclone-manager/browser
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          node scripts/rfile-version.cjs
+          bash scripts/rfile-runtime.sh "${{ matrix.platform }}"
+      - if: matrix.platform == 'Windows'
+        shell: pwsh
+        run: |
+          $env:RFILE_TEST_SYNCTHING=(Resolve-Path 'Bo-cai/Windows-x64/RCloneTree/resources/app/vendor/syncthing/syncthing.exe').Path
+          node --test desktop-tree/tree-sync.spec.mjs
+          if ($LASTEXITCODE) { throw 'Syncthing tests failed' }
+          $compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          $file="out/R-file-$env:VERSION-windows-x64-setup.exe"
+          ./desktop-tree/build-windows-installer.ps1 -Makensis $compiler -Output $file
+          $exe=Get-Item $file
+          if ($exe.Length -lt 100MB -or $exe.VersionInfo.FileVersion -ne $env:VERSION -or $exe.VersionInfo.ProductName -cne 'R-file') { throw 'Invalid installer' }
+          7z t $file
+      - if: matrix.platform == 'Ubuntu'
+        run: |
+          node desktop-tree/build-deb.mjs
+          deb="out/R-file-$VERSION-ubuntu-amd64.deb"
+          mv dist/debian/*.deb "$deb"
+          test "$(dpkg-deb -f "$deb" Version)" = "$VERSION-18"
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/check"
+          app="$RUNNER_TEMP/check/opt/rclone-manager-tree/resources/app"
+          cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
+          cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
+          test -x "$app/vendor/syncthing/syncthing"
+          test -x "$app/vendor/localsend/localsend_app"
+          test -s "$app/web/index.html"
+      - if: matrix.platform == 'Android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.platform == 'Android'
+        env:
+          RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
+        run: |
+          rustup target add aarch64-linux-android
+          sdkmanager "ndk;26.1.10909125" "platforms;android-36" "build-tools;35.0.0"
+          export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          npm ci --no-audit --no-fund
+          npm run tauri android build -- --target aarch64 --apk --features mobile -- --no-default-features
+          apk=$(find backend/desktop/gen/android/app/build/outputs/apk -name '*release*.apk' -print -quit)
+          test -s "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/libs"
+          for lib in libsyncthing librclone librclone_manager_lib; do
+            grep -Fx "lib/arm64-v8a/$lib.so" "$RUNNER_TEMP/libs"
+          done
+          cp "$apk" "$RUNNER_TEMP/unsigned.apk"
+      - if: matrix.platform == 'Android'
+        name: Sign and verify APK
+        env:
+          STORE: ${{ secrets.RFILE_KEYSTORE }}
+          PASS: ${{ secrets.RFILE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="out/R-file-$VERSION-android-arm64.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias rfile --ks-pass env:PASS --out "$apk" "$RUNNER_TEMP/unsigned.apk"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
+          grep -Fi 'e7b73494ea7c5634dad5be1a63623d8bdbb5f294f9c5d4e1854df7897d6b52b7' "$RUNNER_TEMP/cert"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
+          grep -F "versionName='$VERSION'" "$RUNNER_TEMP/info"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.platform }}
+          path: |
+            out/*.exe
+            out/*.deb
+            out/*.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: [check, package]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          files=("R-file-$VERSION-windows-x64-setup.exe" "R-file-$VERSION-ubuntu-amd64.deb" "R-file-$VERSION-android-arm64.apk")
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "R-file $VERSION" --generate-notes --latest

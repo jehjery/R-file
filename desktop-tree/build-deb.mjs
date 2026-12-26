@@ -2,7 +2,6 @@ import {
   mkdirSync,
   createReadStream,
   createWriteStream,
-  existsSync,
   readFileSync,
   readdirSync,
   statSync,
@@ -31,6 +30,8 @@ for (const name of readdirSync('desktop-tree').filter(
   n => /^(?!.*\.spec\.)(?:.*\.[cm]js|package\.json)$/.test(n) && n !== 'build-deb.mjs'
 ))
   files.set(app + '/' + name, 'desktop-tree/' + name);
+files.set(app + '/runtime.mjs', 'desktop-tree/linux-runtime.mjs');
+files.set(app + '/tree-devices.mjs', 'desktop-tree/linux-devices.mjs');
 const launcher = Buffer.from(
   '[Desktop Entry]\nName=R-file\nType=Application\nExec=/opt/rclone-manager-tree/electron\nIcon=/opt/rclone-manager-tree/resources/app/drag.png\nTerminal=false\nCategories=Utility;FileManager;\n'
 );
