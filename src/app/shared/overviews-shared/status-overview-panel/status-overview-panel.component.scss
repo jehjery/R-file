@@ -1,0 +1,89 @@
+@use "../../../styles/mixins" as *;
+
+:host {
+  display: block;
+}
+
+.status-panel {
+  display: flex;
+  gap: var(--space-md);
+  flex-direction: column;
+  padding: var(--space-xl);
+  box-shadow: var(--shadow-gnome);
+  background: var(--view-bg-color);
+  border-radius: var(--card-border-radius-large);
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
+.title-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.mode-icon {
+  color: var(--tone);
+  transition: color 0.3s ease;
+  will-change: color;
+}
+
+.panel-title {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--window-fg-color);
+}
+
+.progress-track {
+  display: flex;
+  height: 8px;
+  border-radius: var(--radius-xxs);
+  overflow: hidden;
+  background: var(--hover-bg-color);
+}
+
+.progress-fill {
+  height: 100%;
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: width;
+  min-width: 0;
+
+  &.active-fill {
+    background: linear-gradient(
+      90deg,
+      var(--tone),
+      color-mix(in srgb, var(--tone) 55%, var(--accent-fg-color))
+    );
+  }
+
+  &.inactive-fill {
+    background: linear-gradient(90deg, var(--dim-color), var(--dim-color));
+    opacity: 0.5;
+  }
+}
+
+@include status-chart-legend;
+
+.legend-dot {
+  &.active {
+    background: var(--tone);
+    box-shadow: 0 0 0 2px rgba(var(--tone-rgb), 0.2);
+  }
+
+  &.inactive {
+    background: var(--dim-color);
+  }
+}
+
+@media (max-width: 480px) {
+  .status-panel {
+    padding: var(--space-md);
+    gap: var(--space-sm);
+  }
+}

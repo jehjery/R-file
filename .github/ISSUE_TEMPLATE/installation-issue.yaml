@@ -1,0 +1,152 @@
+name: 💻 Installation Issue
+description: Report problems installing or setting up RClone Manager
+title: '[Install]: '
+labels: ['installation']
+body:
+  - type: checkboxes
+    attributes:
+      label: Pre-Submission Checklist
+      description: Please verify these before submitting.
+      options:
+        - label: I have verified this isn't a duplicate issue.
+          required: true
+        - label: I have checked the wiki / documentation installation guide.
+        - label: I have included all required diagnostic information.
+          required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      description: Select your operating system.
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: OS Version
+      description: Exact version of your operating system.
+      placeholder: e.g., Windows 11 23H2, macOS 14.4, Ubuntu 24.04, Android 14
+    validations:
+      required: true
+
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Architecture / CPU
+      description: CPU architecture of the target device.
+      options:
+        - x86_64 (64-bit Intel/AMD)
+        - arm64 / aarch64 (Apple Silicon / ARM64 Android)
+        - armv7 (32-bit ARM)
+        - x86 (32-bit Intel/AMD)
+        - Other / Unknown
+
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Installation Method
+      description: How did you install or attempt to install RClone Manager?
+      options:
+        - Pre-built binary / package (.deb, .rpm, .exe, .dmg)
+        - Android APK (Direct Release / F-Droid / Sideload)
+        - AppImage / Flatpak / Snap
+        - Package Manager (Homebrew, AUR, Winget, Chocolatey, Scoop)
+        - Building from source
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: app-version-type
+    attributes:
+      label: App Version Type
+      options:
+        - Desktop (GUI application window)
+        - Android (Mobile APK)
+        - Server (Web server / NAS)
+        - Portable (Standalone binary)
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App Version Number
+      placeholder: e.g., 1.2.0
+    validations:
+      required: true
+
+  - type: input
+    id: rclone-version
+    attributes:
+      label: RClone Version
+      description: If already installed on system
+      placeholder: Run 'rclone version' in terminal
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js / Rust / NDK Version
+      description: If building from source or debugging build scripts.
+      placeholder: e.g., Node v20.11.0, Rust 1.77.0, NDK r26b
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected Behavior
+      description: What should have happened during installation?
+      placeholder: The package/APK should install successfully without errors.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: Actual Behavior
+      description: What actually happened? Include error messages.
+      placeholder: Installation failed with error code...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: Exact steps to reproduce the installation failure.
+      placeholder: |
+        1. Downloaded .deb / APK package
+        2. Installed via package manager / package installer
+        3. Encountered error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: error-output
+    attributes:
+      label: Error Output / Terminal Logs
+      description: Paste relevant terminal commands, installation logs, or error stack traces.
+      render: shell
+
+  - type: textarea
+    id: troubleshooting-attempts
+    attributes:
+      label: Troubleshooting Attempts
+      description: What steps have you already tried to resolve this issue?
+      placeholder: |
+        - Verified checksums
+        - Tried installing missing dependencies (e.g., FUSE, WinFsp)
+        - Checked system permissions
+
+  - type: textarea
+    id: additional-information
+    attributes:
+      label: Additional Information
+      description: Antivirus software, custom system setup, container environments, etc.

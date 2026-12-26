@@ -1,0 +1,210 @@
+<form (submit)="repair(); $event.preventDefault()">
+  <div class="sheet-header">
+    <div class="repair-header-top" data-tauri-drag-region>
+      <div class="repair-icon">
+        <mat-icon [svgIcon]="repairIcon()"></mat-icon>
+      </div>
+
+      <div class="repair-content">
+        <h3 id="repair-sheet-title">{{ displayTitle() }}</h3>
+        <p id="repair-sheet-message">{{ displayMessage() }}</p>
+        @if (data.authError || data.portError) {
+          <div class="error-detail">
+            {{ data.authError || data.portError }}
+          </div>
+        }
+      </div>
+    </div>
+
+    @if (repairDetails(); as details) {
+      <div class="repair-details">
+        @for (detail of details; track $index) {
+          <div class="detail-item">
+            <mat-icon [svgIcon]="detail.icon"></mat-icon>
+            <span>
+              <strong>{{ detail.labelKey | translate }}:</strong>
+              {{
+                detail.valueKey
+                  | translate: { required: minRcloneVersion(), port: data.port ?? selectedPort() }
+              }}
+            </span>
+          </div>
+        }
+      </div>
+    }
+
+    @if (requiresPassword()) {
+      <app-password-manager
+        [password]="password()"
+        [storePassword]="storePassword()"
+        [isSubmitting]="isSubmittingPassword()"
+        [hasError]="hasPasswordError()"
+        [errorMessage]="passwordErrorMessage()"
+        [showStoreOption]="!!data.showStoreOption"
+        [disabled]="installing() || showConfigOptions()"
+        (passwordChange)="password.set($event)"
+        (storePasswordChange)="storePassword.set($event)"
+        (unlock)="submitPassword()"
+      ></app-password-manager>
+
+      <button
+        type="button"
+        matButton="filled"
+        data-tone="accent"
+        (click)="toggleConfigOptions()"
+        [disabled]="installing() || isSubmittingPassword()"
+      >
+        <mat-icon svgIcon="caret-down" [class.rotated]="showConfigOptions()"></mat-icon>
+        {{
+          (showConfigOptions() ? 'repairSheet.hideConfigOptions' : 'repairSheet.useDifferentConfig')
+            | translate
+        }}
+      </button>
+
+      @if (showConfigOptions()) {
+        <app-installation-options
+          [mode]="'config'"
+          [tabOptions]="configTabOptions"
+          [disabled]="installing()"
+          (dataChange)="onInstallationOptionsChange($event)"
+          (validChange)="onInstallationValidChange($event)"
+        ></app-installation-options>
+      }
+    }
+
+    @if (isRcloneBinaryRepair()) {
+      <button
+        type="button"
+        matButton="filled"
+        data-tone="accent"
+        (click)="toggleInstallOptions()"
+        [disabled]="installing()"
+      >
+        <mat-icon svgIcon="caret-down" [class.rotated]="showAdvanced()"></mat-icon>
+        {{ (showAdvanced() ? 'repairSheet.hideAdvanced' : 'repairSheet.showAdvanced') | translate }}
+      </button>
+
+      @if (showAdvanced()) {
+        <app-installation-options
+          [mode]="'install'"
+          [disabled]="installing()"
+          (dataChange)="onInstallationOptionsChange($event)"
+          (validChange)="onInstallationValidChange($event)"
+        ></app-installation-options>
+      }
+    }
+
+    @if (isRclonePortRepair()) {
+      <div class="port-config-container">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ 'repairSheet.portConfig.portLabel' | translate }}</mat-label>
+          <input
+            matInput
+            type="number"
+            [min]="1024"
+            [max]="65535"
+            [value]="selectedPort()"
+            (input)="onPortChange($event)"
+            [disabled]="installing()"
+          />
+          @if (portInputError()) {
+            <mat-error>{{ portInputError() | translate }}</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="port-buttons-row">
+          <button
+            type="button"
+            matButton="outlined"
+            (click)="testPort()"
+            [disabled]="installing() || isTestingPort() || isSuggestingPort() || !!portInputError()"
+            [attr.title]="'repairSheet.portConfig.testPortTooltip' | translate"
+          >
+            <mat-icon
+              [svgIcon]="isTestingPort() ? 'spinner' : 'globe'"
+              [class.colorful-spinner]="isTestingPort()"
+            ></mat-icon>
+            {{ 'repairSheet.portConfig.testPort' | translate }}
+          </button>
+
+          <button
+            type="button"
+            matButton="filled"
+            data-tone="accent"
+            (click)="suggestNextPort()"
+            [disabled]="installing() || isSuggestingPort() || isTestingPort()"
+            [attr.title]="'repairSheet.portConfig.suggestPortTooltip' | translate"
+          >
+            <mat-icon
+              [svgIcon]="isSuggestingPort() ? 'spinner' : 'wand'"
+              [class.colorful-spinner]="isSuggestingPort()"
+            ></mat-icon>
+            {{ 'repairSheet.portConfig.suggestPort' | translate }}
+          </button>
+        </div>
+
+        @if (portTestResult() === 'available') {
+          <app-alert-banner
+            severity="success"
+            [description]="
+              'repairSheet.portConfig.portAvailable' | translate: { port: selectedPort() }
+            "
+          ></app-alert-banner>
+        } @else if (portTestResult() === 'occupied') {
+          <app-alert-banner
+            severity="error"
+            [description]="
+              'repairSheet.portConfig.portOccupied' | translate: { port: selectedPort() }
+            "
+          ></app-alert-banner>
+        }
+      </div>
+    }
+
+    @if (isMountPluginRepair()) {
+      <div class="mount-toggle-card">
+        <div class="toggle-icon-wrapper">
+          <mat-icon svgIcon="hard-drive"></mat-icon>
+        </div>
+        <div class="toggle-body">
+          <span class="toggle-title" id="repair-sheet-mount-title">
+            {{ 'repairSheet.mountPreference.title' | translate }}
+          </span>
+          <span class="toggle-desc" id="repair-sheet-mount-desc">
+            {{ 'repairSheet.mountPreference.desc' | translate }}
+          </span>
+        </div>
+        <mat-slide-toggle
+          aria-labelledby="repair-sheet-mount-title"
+          aria-describedby="repair-sheet-mount-desc"
+          [checked]="willNotMount()"
+          (change)="willNotMount.set($event.checked)"
+          [disabled]="installing()"
+        ></mat-slide-toggle>
+      </div>
+    }
+
+    @if (installing()) {
+      <app-provision-progress [progress]="activeProgress()"></app-provision-progress>
+    }
+  </div>
+
+  <div class="sheet-actions">
+    @if (installing() && activeProgress()) {
+      <button type="button" matButton="outlined" (click)="cancelRepair()">
+        <mat-icon svgIcon="circle-xmark"></mat-icon>
+        {{ 'common.cancel' | translate }}
+      </button>
+    }
+
+    <button
+      type="submit"
+      matButton="filled"
+      [disabled]="!canRepair()"
+      [attr.title]="repairTooltip() ? (repairTooltip() | translate) : ''"
+    >
+      {{ repairActionTextKey() | translate }}
+      <mat-icon [svgIcon]="repairButtonIcon()"></mat-icon>
+    </button>
+  </div>
+</form>

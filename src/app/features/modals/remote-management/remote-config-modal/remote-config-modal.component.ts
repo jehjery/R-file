@@ -1,0 +1,348 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { ReactiveFormsModule } from '@angular/forms';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSelectModule } from '@angular/material/select';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatExpansionModule } from '@angular/material/expansion';
+import { MatSidenavModule, MatDrawerMode } from '@angular/material/sidenav';
+import { RemoteConfigStepComponent } from '../../../../shared/remote-config/remote-config-step/remote-config-step.component';
+import { FlagConfigStepComponent } from '../../../../shared/remote-config/flag-config-step/flag-config-step.component';
+import { OperationConfigComponent } from '../../../../shared/remote-config/app-operation-config/app-operation-config.component';
+import { ObscureToolComponent } from '../../../../shared/remote-config/obscure-tool/obscure-tool.component';
+import { CliImportComponent } from '../../../../shared/remote-config/cli-import/cli-import.component';
+import { AlertBannerComponent } from '../../../../shared/components/alert-banner/alert-banner.component';
+import { SearchContainerComponent } from '../../../../shared/components/search-container/search-container.component';
+import { InteractiveConfigStepComponent } from 'src/app/shared/remote-config/interactive-config-step/interactive-config-step.component';
+import { AuthStateService } from '../../../../services/security/auth-state.service';
+import { NotificationService } from '../../../../services/ui/notification.service';
+import {
+  RemoteConfigStateService,
+  DialogData,
+} from '../../../../services/remote/remote-config-state.service';
+import { RemoteCreationOrchestrator } from '../../../../services/remote/remote-creation-orchestrator.service';
+import { retargetProfilesRemote } from '../../../../services/remote/utils/profile-mapper.utils';
+import {
+  RemoteConfigSections,
+  REMOTE_CONFIG_KEYS,
+  LINKED_PROFILE_TYPES,
+  PROFILE_ICONS,
+  EditTarget,
+  TemplateCategory,
+} from '@app/types';
+import { OauthHelperComponent } from '../../../../shared/components/oauth-helper/oauth-helper.component';
+import { ProfileSwitcherComponent } from './profile-switcher/profile-switcher.component';
+import { ConfigModalSidebarComponent } from './config-modal-sidebar/config-modal-sidebar.component';
+import { ConfigModalFooterComponent } from './config-modal-footer/config-modal-footer.component';
+import { EscapeCloseDirective } from '../../../../shared/directives/escape-close.directive';
+import { ApplyTemplateEvent } from '../../../../shared/remote-config/preset-template-bar/preset-template-bar.component';
+import {
+  getConfigCategories,
+  toProfileType,
+} from '../../../../services/remote/utils/config-metadata.utils';
+import { syncResponsiveSidebar } from 'src/app/shared/utils';
+
+import { ConfigFormSkeletonComponent } from 'src/app/shared/remote-config/config-form-skeleton/config-form-skeleton.component';
+
+import { PillDirective } from '../../../../shared/directives/pill.directive';
+@Component({
+  selector: 'app-remote-config-modal',
+  hostDirectives: [EscapeCloseDirective],
+  imports: [
+    ConfigFormSkeletonComponent,
+    ReactiveFormsModule,
+    TranslatePipe,
+    MatIconModule,
+    MatButtonModule,
+    MatSelectModule,
+    MatFormFieldModule,
+    MatExpansionModule,
+    MatSidenavModule,
+    RemoteConfigStepComponent,
+    FlagConfigStepComponent,
+    OperationConfigComponent,
+    ObscureToolComponent,
+    CliImportComponent,
+    AlertBannerComponent,
+    InteractiveConfigStepComponent,
+    SearchContainerComponent,
+    OauthHelperComponent,
+    ProfileSwitcherComponent,
+    ConfigModalSidebarComponent,
+    ConfigModalFooterComponent,
+    PillDirective,
+  ],
+
+  providers: [RemoteCreationOrchestrator, RemoteConfigStateService],
+  templateUrl: './remote-config-modal.component.html',
+  styleUrls: ['../../../../styles/_shared-modal.scss', './remote-config-modal.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class RemoteConfigModalComponent {
+  readonly state = inject(RemoteConfigStateService);
+
+  private readonly dialogRef = inject(MatDialogRef<RemoteConfigModalComponent>);
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly authStateService = inject(AuthStateService);
+  private readonly dialogData = (inject(MAT_DIALOG_DATA, { optional: true }) ?? undefined) as
+    DialogData | undefined;
+  private readonly notificationService = inject(NotificationService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly orchestrator = inject(RemoteCreationOrchestrator);
+
+  readonly LINKED_PROFILE_TYPES = LINKED_PROFILE_TYPES;
+
+  readonly PROFILE_ICONS = PROFILE_ICONS;
+
+  readonly hasInitialized = signal(false);
+  readonly isSidebarOpen = signal(true);
+  readonly sidebarMode = signal<MatDrawerMode>('side');
+
+  readonly remoteEditCategories = [
+    { id: 'section-general', label: 'modals.remoteConfig.editMode.sections.general', icon: 'gear' },
+    { id: 'section-auth', label: 'modals.remoteConfig.editMode.sections.auth', icon: 'lock' },
+    {
+      id: 'section-advanced',
+      label: 'modals.remoteConfig.editMode.sections.advanced',
+      icon: 'wrench',
+    },
+  ] as const;
+
+  readonly visibleSections = this.state.remoteEditVisibleSections;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      void this.orchestrator.cancelAuth();
+    });
+    syncResponsiveSidebar(
+      768,
+      this.sidebarMode,
+      this.isSidebarOpen,
+      this.destroyRef,
+      this.hostEl.nativeElement
+    );
+    this.initializeState();
+  }
+
+  private async initializeState(): Promise<void> {
+    this.state.isInitializing.set(true);
+    try {
+      await this.state.init(this.dialogData);
+      if (!this.state.loadFailed()) this.hasInitialized.set(true);
+    } catch (error) {
+      console.error('Failed to initialize remote config state:', error);
+      this.notificationService.showError(
+        this.translate.instant('modals.remoteConfig.errors.loadFailed')
+      );
+      this.state.initializationFailed.set(true);
+    } finally {
+      this.state.isInitializing.set(false);
+    }
+  }
+
+  async retryLoading(): Promise<void> {
+    if (this.hasInitialized()) await this.state.retryActiveFields();
+    else await this.initializeState();
+  }
+
+  goToStep(step: number): void {
+    if (!this.state.isStepClickable(step)) return;
+    this.saveCurrentStepProfile();
+    this.state.currentStep.set(step);
+    void this.state.loadActiveProfile();
+    this.scrollToTop();
+    if (step === 1 && !this.state.editTarget()) {
+      this.state.tools.close();
+    }
+  }
+
+  nextStep(): void {
+    const steps = this.state.applicableSteps();
+    const idx = steps.indexOf(this.state.currentStep());
+    if (idx !== -1 && idx < steps.length - 1) this.goToStep(steps[idx + 1]);
+  }
+
+  prevStep(): void {
+    const steps = this.state.applicableSteps();
+    const idx = steps.indexOf(this.state.currentStep());
+    if (idx > 0) this.goToStep(steps[idx - 1]);
+  }
+
+  private scrollToTop(): void {
+    this.hostEl.nativeElement.querySelector('.modal-content')?.scrollTo(0, 0);
+  }
+
+  async onSubmit(): Promise<void> {
+    if (this.state.isSaveDisabled()) return;
+    try {
+      const saved = this.state.isEditingExisting()
+        ? await this.handleEditMode()
+        : await this.handleCreateMode();
+      if (saved && !this.state.isAuthCancelled()) this.close();
+    } catch (error) {
+      console.error('Submission error:', error);
+      this.notificationService.showError(error);
+    } finally {
+      if (
+        this.state.isEditingExisting() &&
+        this.state.isAuthInProgress() &&
+        !this.state.interactiveFlowState().isActive
+      ) {
+        this.authStateService.resetAuthState();
+      }
+    }
+  }
+
+  private handleCreateMode(): Promise<boolean> {
+    const remoteData = this.state.cleanFormData(this.state.remoteForm.getRawValue());
+    return this.orchestrator.createRemote(
+      remoteData,
+      this.buildFinalConfig(),
+      this.state.commandOptions()
+    );
+  }
+
+  private async handleEditMode(): Promise<boolean> {
+    const remoteName = this.state.currentRemoteName();
+    const target = this.state.editTarget();
+
+    if (target === 'remote' || target === null) {
+      const remoteData = this.state.cleanFormData(this.state.remoteForm.getRawValue());
+      return this.orchestrator.editRemote(
+        remoteData,
+        () => (target === null ? this.state.saveRemoteProfiles(remoteName) : Promise.resolve(true)),
+        this.state.commandOptions()
+      );
+    }
+
+    await this.authStateService.startAuth(remoteName, true);
+    return this.state.saveRemoteProfiles(remoteName, target);
+  }
+
+  private buildFinalConfig(): RemoteConfigSections {
+    this.saveCurrentStepProfile();
+    let p = this.state.profiles();
+
+    if (this.state.cloneTarget()) {
+      const cloneFrom = this.dialogData?.cloneFrom;
+      const targetName = this.state.remoteForm.get('name')?.value || this.state.currentRemoteName();
+      if (cloneFrom && targetName && cloneFrom !== targetName) {
+        p = retargetProfilesRemote(p, cloneFrom, targetName);
+      }
+    }
+
+    const sections = Object.fromEntries(
+      Object.entries(REMOTE_CONFIG_KEYS).map(([type, key]) => [
+        key,
+        p[type as keyof typeof p] ?? {},
+      ])
+    ) as unknown as RemoteConfigSections;
+    return { ...sections, showOnTray: true };
+  }
+
+  saveCurrentStepProfile(): void {
+    const editTargetValue = this.state.editTarget();
+    const stepIdx = this.state.currentStep() - 1;
+    const type =
+      editTargetValue && editTargetValue !== 'remote'
+        ? editTargetValue
+        : stepIdx >= 0
+          ? this.state.stepConfigs()[stepIdx]?.type
+          : undefined;
+    if (type && type !== 'remote') this.state.saveCurrentProfile(type);
+  }
+
+  onInteractiveContinue(answer: string | number | boolean | null): void {
+    void this.orchestrator.submitInteractiveAnswer(answer).then(completed => {
+      if (completed) this.close();
+    });
+  }
+
+  scrollToSection(sectionId: string): void {
+    this.hostEl.nativeElement
+      .querySelector('#' + CSS.escape(sectionId))
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+  }
+
+  toggleSidebar(): void {
+    this.isSidebarOpen.update(v => !v);
+  }
+
+  private closeSidebarIfOver(): void {
+    if (this.sidebarMode() === 'over') {
+      this.isSidebarOpen.set(false);
+    }
+  }
+
+  onStepSelected(step: number): void {
+    this.goToStep(step);
+    this.closeSidebarIfOver();
+  }
+
+  onSectionScrolled(sectionId: string): void {
+    this.scrollToSection(sectionId);
+    this.closeSidebarIfOver();
+  }
+
+  onProfileSelected(event: { type: EditTarget; name: string }): void {
+    this.state.selectProfile(event.type, event.name);
+    this.closeSidebarIfOver();
+  }
+
+  onSharedNavigated(type: EditTarget): void {
+    this.state.navigateToShared(type);
+    this.closeSidebarIfOver();
+  }
+
+  onReturnFromShared(): void {
+    this.state.returnFromShared();
+    this.closeSidebarIfOver();
+  }
+
+  onSearchToggled(): void {
+    this.state.tools.toggle('search');
+    this.closeSidebarIfOver();
+  }
+
+  onCliImportToggled(): void {
+    this.state.toggleCliImportVisibility();
+    if (this.state.showCliImport()) this.closeSidebarIfOver();
+  }
+
+  onObscureToolToggled(): void {
+    this.state.toggleObscureToolVisibility();
+    if (this.state.showObscureTool()) this.closeSidebarIfOver();
+  }
+
+  readonly applicableCategories = computed(() => getConfigCategories(this.state.activeStepType()));
+
+  readonly currentValues = (): Partial<Record<TemplateCategory, Record<string, unknown>>> => {
+    const applicable = new Set(this.applicableCategories());
+    const result: Partial<Record<TemplateCategory, Record<string, unknown>>> = {};
+
+    for (const cat of applicable) {
+      result[cat] = this.state.getProfileTemplateValues(toProfileType(cat));
+    }
+
+    return result;
+  };
+
+  onApplyTemplate(event: ApplyTemplateEvent): void {
+    this.state.applyTemplate(event.values, this.state.activeStepType());
+  }
+
+  close(): void {
+    this.dialogRef.close();
+  }
+}

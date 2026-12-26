@@ -1,0 +1,81 @@
+<!-- The card's main action; its buttons sit beside it (see _card-primary-action.scss). -->
+<button
+  type="button"
+  class="card-primary-action"
+  [attr.aria-label]="remote().name"
+  [attr.tabindex]="isEditingLayout() ? -1 : null"
+></button>
+
+@if (isEditingLayout()) {
+  <div
+    class="card-edit-overlay"
+    (click)="$event.stopPropagation()"
+    (keydown)="$event.stopPropagation()"
+    role="presentation"
+  >
+    <mat-icon svgIcon="drag-indicator" class="drag-handle"></mat-icon>
+    <button
+      class="action-button"
+      [attr.title]="(isHidden() ? 'shared.actions.show' : 'shared.actions.hide') | translate"
+      (click)="onToggleHidden($event)"
+    >
+      <mat-icon [svgIcon]="isHidden() ? 'eye' : 'eye-slash'"></mat-icon>
+    </button>
+  </div>
+}
+
+<div class="card-header" [class]="'display-' + displayMode()">
+  <div class="card-info">
+    <div class="icon-container">
+      <mat-icon
+        [svgIcon]="iconService.getIconName(remote().type)"
+        class="card-type-icon"
+      ></mat-icon>
+    </div>
+    <div class="card-details">
+      <h3 class="card-name" [attr.title]="remote().name">
+        {{ remote().name }}
+      </h3>
+      <span class="card-meta">{{ remote().type | titlecase }}</span>
+    </div>
+  </div>
+
+  <div class="card-status-indicators">
+    @for (vm of statusIndicatorViewModels(); track vm.op) {
+      @let label = (vm.meta.ariaKey | translate) + (vm.profiles ? ' (' + vm.profiles + ')' : '');
+      <div
+        appPill
+        size="sm"
+        role="img"
+        [tone]="vm.meta.tone"
+        [class]="vm.meta.animateContainer ? ACTION_ANIMATION_CLASS[vm.op] : ''"
+        [attr.title]="label"
+        [attr.aria-label]="label"
+      >
+        <mat-icon
+          [svgIcon]="vm.meta.icon"
+          [class]="vm.meta.animateContainer ? '' : ACTION_ANIMATION_CLASS[vm.op]"
+        ></mat-icon>
+      </div>
+    }
+  </div>
+</div>
+
+@if (displayMode() === 'compact') {
+  <app-remote-card-actions
+    [actionButtons]="actionButtons()"
+    [profilePickers]="profilePickers()"
+    [openableFolders]="openableFolders()"
+    (actionClick)="onActionButtonClick($event)"
+    (profilePick)="onProfileToggle($event)"
+    (openFolder)="onOpenFolder($event)"
+  />
+}
+
+@if (displayMode() === 'detailed') {
+  <app-remote-card-profile-details
+    [detailedOperationViewModels]="detailedOperationViewModels()"
+    (profileToggle)="onProfileToggle($event)"
+    (profileOpenInFiles)="onProfileOpenInFiles($event)"
+  />
+}

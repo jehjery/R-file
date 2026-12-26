@@ -1,0 +1,53 @@
+const INT_TYPES: ReadonlySet<string> = new Set([
+  'int',
+  'int64',
+  'int32',
+  'uint',
+  'uint32',
+  'uint64',
+]);
+
+const FLOAT_TYPES: ReadonlySet<string> = new Set(['float', 'float32', 'float64']);
+
+/** Rclone option types that serialize as native JSON arrays (e.g. ["a", "b"]) */
+const JSON_ARRAY_TYPES: ReadonlySet<string> = new Set([
+  'stringArray',
+  '[]string',
+  'List',
+  '[]int',
+  '[]bool',
+  'CommaSepList',
+  'SpaceSepList',
+]);
+
+/** Rclone option types that serialize as comma-delimited strings (e.g. "a,b,c"). */
+const COMMA_ARRAY_TYPES: ReadonlySet<string> = new Set(['Bits', 'Encoding', 'DumpFlags']);
+
+const ARRAY_TYPES: ReadonlySet<string> = new Set([...JSON_ARRAY_TYPES, ...COMMA_ARRAY_TYPES]);
+
+const CONVERTIBLE_TYPES: ReadonlySet<string> = new Set([
+  'Duration',
+  'SizeSuffix',
+  'BwTimetable',
+  'FileMode',
+]);
+
+export function isIntType(type: string): boolean {
+  return INT_TYPES.has(type);
+}
+
+export function isFloatType(type: string): boolean {
+  return FLOAT_TYPES.has(type);
+}
+
+export function isArrayType(type: string): boolean {
+  return ARRAY_TYPES.has(type);
+}
+
+export function isJsonArrayType(type: string): boolean {
+  return JSON_ARRAY_TYPES.has(type);
+}
+
+export function isConvertibleType(type: string): boolean {
+  return CONVERTIBLE_TYPES.has(type);
+}

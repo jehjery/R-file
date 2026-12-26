@@ -1,0 +1,248 @@
+<main
+  class="onboarding-container"
+  data-tauri-drag-region
+  animate.enter="onboarding-entrance-enter"
+  animate.leave="onboarding-entrance-leave"
+>
+  <div class="card-container">
+    <div class="onboarding-header" data-tauri-drag-region>
+      <div class="page-indicators">
+        @for (card of cards(); track card.key; let i = $index) {
+          <button
+            type="button"
+            class="indicator-btn"
+            [class.active]="i === currentCardIndex()"
+            [class.completed]="i < currentCardIndex()"
+            [attr.aria-current]="i === currentCardIndex() ? 'step' : null"
+            [disabled]="!canNavigateToCard(i)"
+            (click)="goToCard(i)"
+            [attr.aria-label]="card.title | translate"
+            [attr.title]="card.title | translate"
+          >
+            <span class="indicator-pill"></span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="content-viewport" [style.height.px]="viewportHeight()">
+      <div
+        class="slide-track"
+        [style.transform]="'translate3d(-' + currentCardIndex() * 100 + '%, 0, 0)'"
+      >
+        @for (card of cards(); track card.key; let i = $index) {
+          <div
+            #slide
+            class="slide-page"
+            [class.active]="i === currentCardIndex()"
+            [inert]="i !== currentCardIndex()"
+          >
+            <div class="card-content">
+              <div class="icon-container">
+                <img [src]="card.image || defaultImage" alt="" />
+              </div>
+              <div class="text-content">
+                <h1 class="card-title">{{ card.title | translate }}</h1>
+                <p class="card-description">{{ card.content | translate }}</p>
+              </div>
+
+              @switch (card.key) {
+                @case ('selectConfig') {
+                  <app-installation-options
+                    class="form-section"
+                    mode="config"
+                    [disabled]="installing()"
+                    [tabOptions]="configTabOptions"
+                    (dataChange)="configData.set($event)"
+                    (validChange)="configValid.set($event)"
+                  ></app-installation-options>
+                }
+                @case ('passwordRequired') {
+                  <app-password-manager
+                    class="form-section"
+                    [password]="configPassword()"
+                    [hasError]="!!passwordValidationError()"
+                    [storePassword]="true"
+                    [isSubmitting]="isSubmittingPassword()"
+                    [errorMessage]="passwordValidationError() || ''"
+                    [showStoreOption]="false"
+                    (passwordChange)="configPassword.set($event)"
+                    (unlock)="submitConfigPassword()"
+                  ></app-password-manager>
+                }
+                @case ('installRclone') {
+                  <app-installation-options
+                    class="form-section"
+                    mode="install"
+                    [disabled]="installing()"
+                    [tabOptions]="installTabOptions"
+                    (dataChange)="installationData.set($event)"
+                    (validChange)="installationValid.set($event)"
+                  ></app-installation-options>
+
+                  @if (installing()) {
+                    <app-provision-progress [progress]="rcloneProgress()"></app-provision-progress>
+                  }
+                }
+                @case ('installPlugin') {
+                  <div class="form-section">
+                    <div class="mount-toggle-card">
+                      <div class="toggle-icon-wrapper">
+                        <mat-icon svgIcon="hard-drive"></mat-icon>
+                      </div>
+                      <div class="toggle-body">
+                        <h2 class="toggle-title">
+                          {{ 'onboarding.cards.installPlugin.skipMountTitle' | translate }}
+                        </h2>
+                        <p class="toggle-desc">
+                          {{ 'onboarding.cards.installPlugin.skipMountDesc' | translate }}
+                        </p>
+                      </div>
+                      <mat-slide-toggle
+                        [checked]="willNotMount()"
+                        (change)="willNotMount.set($event.checked)"
+                        [disabled]="downloadingPlugin()"
+                      ></mat-slide-toggle>
+                    </div>
+                  </div>
+
+                  @if (downloadingPlugin()) {
+                    <app-provision-progress
+                      [progress]="mountPluginProgress()"
+                    ></app-provision-progress>
+                  }
+                }
+                @case ('androidAccess') {
+                  <div class="ui-selection-grid form-section">
+                    <div class="mount-toggle-card">
+                      <div class="toggle-icon-wrapper">
+                        <mat-icon svgIcon="folder-open"></mat-icon>
+                      </div>
+                      <div class="toggle-body">
+                        <h2 class="toggle-title">{{ 'banners.storage.title' | translate }}</h2>
+                        <p class="toggle-desc">{{ 'banners.storage.subtitle' | translate }}</p>
+                      </div>
+                      @if (storageAccess.allFilesAccessGranted()) {
+                        <span appPill tone="primary">
+                          {{ 'onboarding.cards.androidAccess.allowed' | translate }}
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          matButton="outlined"
+                          (click)="storageAccess.requestAllFilesAccess()"
+                        >
+                          {{ 'banners.storage.allow' | translate }}
+                        </button>
+                      }
+                    </div>
+
+                    <div class="mount-toggle-card">
+                      <div class="toggle-icon-wrapper">
+                        <mat-icon svgIcon="bolt"></mat-icon>
+                      </div>
+                      <div class="toggle-body">
+                        <h2 class="toggle-title">{{ 'banners.battery.title' | translate }}</h2>
+                        <p class="toggle-desc">{{ 'banners.battery.subtitle' | translate }}</p>
+                      </div>
+                      @if (keepAlive.isBatteryOptimizationIgnored()) {
+                        <span appPill tone="primary">
+                          {{ 'onboarding.cards.androidAccess.allowed' | translate }}
+                        </span>
+                      } @else {
+                        <button
+                          type="button"
+                          matButton="outlined"
+                          (click)="keepAlive.requestIgnoreBatteryOptimizations()"
+                        >
+                          {{ 'banners.battery.allow' | translate }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+                @case ('selectMainUi') {
+                  <div
+                    class="ui-selection-grid form-section"
+                    role="radiogroup"
+                    [attr.aria-label]="'onboarding.cards.selectMainUi.title' | translate"
+                  >
+                    @for (option of uiOptions; track option.value) {
+                      <button
+                        type="button"
+                        class="ui-option-card"
+                        [class.selected]="selectedMainUi() === option.value"
+                        (click)="selectMainUiOption(option.value)"
+                        role="radio"
+                        [attr.aria-checked]="selectedMainUi() === option.value"
+                      >
+                        <div class="option-icon-wrapper" [attr.data-tone]="option.tone">
+                          <mat-icon [svgIcon]="option.icon"></mat-icon>
+                        </div>
+                        <div class="option-body">
+                          <h2 class="option-title">{{ option.titleKey | translate }}</h2>
+                          <p class="option-desc">{{ option.descKey | translate }}</p>
+                        </div>
+                        <div class="option-check">
+                          <mat-icon svgIcon="check-circle"></mat-icon>
+                        </div>
+                      </button>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Screen readers hear the new step; the slide itself changes without moving focus. -->
+    <p class="cdk-visually-hidden" aria-live="polite">
+      @if (stepChanged()) {
+        {{
+          'modals.wizard.stepOf'
+            | translate: { current: currentCardIndex() + 1, total: cards().length }
+        }}: {{ currentCard()?.title ?? '' | translate }}
+      }
+    </p>
+
+    <div class="footer-navigation">
+      @if (currentCardIndex() > 0) {
+        <button matButton (click)="previousCard()" class="secondary">
+          <mat-icon svgIcon="left-arrow"></mat-icon>
+          {{ 'common.back' | translate }}
+        </button>
+      } @else {
+        <button matButton="outlined" (click)="importSettings()">
+          <mat-icon svgIcon="file-arrow-up"></mat-icon>
+          {{ 'titlebar.menu.import' | translate }}
+        </button>
+      }
+
+      @if (isCancellable()) {
+        <button #cancelButtonRef matButton="outlined" (click)="cancelActiveTask()">
+          <mat-icon svgIcon="circle-xmark"></mat-icon>
+          {{ 'common.cancel' | translate }}
+        </button>
+      }
+
+      @let btn = primaryButton();
+      <button
+        #primaryButtonRef
+        matButton="filled"
+        data-tone="primary"
+        (click)="btn.action()"
+        [disabled]="btn.disabled"
+        [attr.title]="btn.titleKey ? (btn.titleKey | translate) : ''"
+      >
+        @if (btn.icon) {
+          <mat-icon [svgIcon]="btn.icon"></mat-icon>
+        }
+        @if (btn.labelKey) {
+          {{ btn.labelKey | translate }}
+        }
+      </button>
+    </div>
+  </div>
+</main>

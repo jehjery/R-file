@@ -1,0 +1,258 @@
+// ============================================================================
+// Copy Options Section
+// ============================================================================
+.copy-options-section {
+  .copy-selects {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-md);
+    margin-top: var(--space-sm);
+
+    > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 768px) {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+.backend-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  background: var(--view-bg-color);
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-gnome);
+  transition: var(--transition-standard);
+  position: relative;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover-bg-color);
+  }
+
+  &.active {
+    box-shadow: 0 0 0 2px var(--primary-color);
+    cursor: default;
+  }
+
+  &.switching {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  @media (max-width: 440px) {
+    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+  }
+}
+
+// ============================================================================
+// Connecting Indicator — three pulsing dots shown in the backend icon while
+// a switch is in progress. Replaces the static icon so the user sees the app
+// is actively trying to reach the remote rcd, not frozen.
+// ============================================================================
+.connecting-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+
+  span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    animation: pulse-dot 1.2s ease-in-out infinite;
+
+    &:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    &:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+      opacity: 0.45;
+
+      &:nth-child(2) {
+        opacity: 0.7;
+      }
+      &:nth-child(3) {
+        opacity: 1;
+      }
+    }
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+// Backend Icon
+.backend-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--headerbar-bg-color);
+  color: var(--dim-color);
+  flex-shrink: 0;
+  position: relative;
+
+  &.connected {
+    color: var(--window-fg-color);
+    box-shadow: var(--box-shadow);
+  }
+
+  &.error {
+    opacity: 0.5;
+  }
+
+  &.unknown {
+    opacity: 0.7;
+  }
+
+  &.local {
+    background: rgba(var(--primary-color-rgb), 0.1);
+    color: var(--primary-color);
+    opacity: 1;
+  }
+
+  .status-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--dim-color);
+
+    &.connected {
+      background: var(--primary-color);
+    }
+
+    &.error {
+      background: var(--warn-color);
+    }
+  }
+}
+
+// Backend Content
+.backend-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+}
+
+.backend-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.backend-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  flex-wrap: wrap;
+
+  .name {
+    font-weight: 600;
+    font-size: var(--font-size-base);
+    color: var(--window-fg-color);
+  }
+}
+
+.backend-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  flex-shrink: 0;
+}
+
+.backend-subtitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--space-xs);
+  row-gap: 2px;
+  font-size: var(--font-size-sm);
+  color: var(--dim-color);
+  line-height: 1.4;
+
+  .separator {
+    opacity: 0.5;
+  }
+
+  .address {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .config-icon {
+    width: 14px;
+    height: 14px;
+    font-size: 14px;
+    color: var(--dim-color);
+    cursor: help;
+    flex-shrink: 0;
+
+    &:hover {
+      color: var(--primary-color);
+    }
+  }
+}
+
+// Form Layout
+.form-row {
+  display: flex;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+
+  .field-wrapper {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    &.host-field {
+      flex: 2;
+      min-width: 180px;
+    }
+
+    &.port-field {
+      flex: 1;
+      min-width: 100px;
+    }
+  }
+}
+
+.tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}

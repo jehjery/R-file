@@ -1,0 +1,140 @@
+@use "card-actions";
+@use "card-action-mixins" as mixins;
+
+:host {
+  position: relative;
+  transition: var(--transition-standard);
+  background: var(--window-bg-color);
+  box-shadow: var(--box-shadow);
+  border-radius: var(--card-border-radius-large);
+
+  &:hover {
+    background: var(--hover-bg-color);
+  }
+
+  // The card carries data-tone: the colour of its active operation (tone scope, custom-theme.scss).
+
+  // Active border ring and icon container highlight
+  &.is-active {
+    box-shadow: 0 0 0 1px rgba(var(--tone-rgb), 0.2);
+
+    .card-info .icon-container {
+      background: rgba(var(--tone-rgb), 0.1);
+      box-shadow: 0 0 0 1px rgba(var(--tone-rgb), 0.2);
+
+      .card-type-icon {
+        color: var(--tone);
+      }
+    }
+  }
+}
+
+:host(.sidebar-variant) {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+// ── Card Header & Info ────────────────────────────────────────────────────────
+
+.card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-md) var(--space-sm);
+}
+
+.card-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: 1;
+  min-width: 0;
+
+  .icon-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--icon-size-xl);
+    height: var(--icon-size-xl);
+    border-radius: var(--card-border-radius);
+    background: var(--bg-elevated-4);
+    transition: var(--transition-standard);
+    flex-shrink: 0;
+
+    .card-type-icon {
+      color: var(--tone);
+    }
+  }
+
+  .card-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+    min-width: 0;
+    flex: 1;
+
+    .card-name {
+      font-size: var(--font-size-base);
+      font-weight: 600;
+      margin: 0;
+      color: var(--window-fg-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-meta {
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+}
+
+// ── Status Indicators ─────────────────────────────────────────────────────────
+
+.card-status-indicators {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  flex-shrink: 0;
+}
+
+// ── Quick Actions ─────────────────────────────────────────────────────────────
+
+.folder-badge {
+  @include mixins.count-badge;
+}
+
+// ── Responsive Breakpoints ───────────────────────────────────────────────────
+
+@media (max-width: 768px) {
+  :host {
+    .card-header {
+      padding: var(--space-md);
+    }
+    .quick-actions {
+      padding: var(--space-xs) var(--space-md) var(--space-md);
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  :host {
+    .card-header {
+      padding: var(--space-sm);
+    }
+    .quick-actions {
+      padding: var(--space-xxs) var(--space-sm) var(--space-sm);
+    }
+  }
+}

@@ -1,0 +1,287 @@
+:host {
+  --row-color: var(--primary-color);
+}
+
+// Labels & Headings
+.section-label {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--window-fg-color);
+  margin: 0 0 var(--space-sm);
+  display: block;
+}
+
+// Form Field Icons
+.field-icon {
+  color: var(--dim-color);
+}
+
+// Category Theme Colors
+$category-colors: (
+  full: var(--primary-color),
+  alerts: var(--warning-color),
+  settings: var(--dim-color),
+  quick_runs: var(--orange),
+  connections: var(--accent-color),
+  workflows: var(--purple),
+  remotes: var(--gnome-blue-3),
+  templates: var(--gnome-purple-2),
+  backend: var(--gnome-blue-4),
+  specific_remote: var(--accent-color),
+);
+
+@each $cat, $color in $category-colors {
+  .opt-#{$cat} {
+    --row-color: #{$color};
+  }
+}
+
+// Shared Option & Panel Header Layout (Icon + Two-line Text)
+%option-content-layout {
+  --item-color: var(--row-color);
+
+  .icon-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--item-color) 12%, var(--view-bg-color));
+    color: var(--item-color);
+    flex-shrink: 0;
+    transition: var(--transition-fast);
+
+    mat-icon {
+      width: var(--icon-size-sm);
+      height: var(--icon-size-sm);
+      font-size: var(--icon-size-sm);
+    }
+  }
+
+  .text-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+
+    .option-label {
+      font-weight: 600;
+      font-size: var(--font-size-md);
+      color: var(--window-fg-color);
+      line-height: 1.25;
+      transition: var(--transition-fast);
+    }
+
+    .option-desc {
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+      line-height: 1.35;
+    }
+  }
+}
+
+// Export Type Accordion Panel
+.export-type-panel {
+  background: var(--view-bg-color) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-gnome);
+  overflow: hidden;
+  transition: var(--transition-fast);
+
+  ::ng-deep .mat-expansion-panel-body {
+    padding: 0 !important;
+  }
+
+  .mat-expansion-panel-header {
+    @extend %option-content-layout;
+    padding: var(--space-sm) var(--space-md);
+    height: auto !important;
+    min-height: 52px !important;
+    transition: var(--transition-fast);
+
+    &:hover {
+      background: var(--hover-bg-color);
+
+      .icon-wrapper {
+        background: color-mix(in srgb, var(--item-color) 20%, var(--view-bg-color));
+        transform: scale(1.05);
+      }
+    }
+
+    mat-panel-title {
+      display: flex;
+      align-items: center;
+      gap: var(--space-md);
+      margin: 0;
+      width: 100%;
+    }
+
+    ::ng-deep .mat-expansion-indicator {
+      color: var(--dim-color);
+    }
+  }
+}
+
+// Export Types Dropdown List
+.options-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 250px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// Selection Row Item
+.selection-row {
+  @extend %option-content-layout;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: var(--transition-fast);
+
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .radio-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid var(--border-color);
+    flex-shrink: 0;
+    transition: var(--transition-fast);
+
+    &::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: transparent;
+      transition: var(--transition-fast);
+    }
+  }
+
+  &:hover:not(.selected):not(:disabled) {
+    background: var(--hover-bg-color);
+
+    .icon-wrapper {
+      background: color-mix(in srgb, var(--item-color) 20%, var(--view-bg-color));
+      transform: scale(1.05);
+    }
+
+    .radio-indicator {
+      border-color: var(--item-color);
+    }
+  }
+
+  &.selected {
+    background: color-mix(in srgb, var(--item-color) 8%, var(--view-bg-color));
+
+    .icon-wrapper {
+      background: var(--item-color);
+      color: white;
+      box-shadow: 0 2px 6px color-mix(in srgb, var(--item-color) 30%, transparent);
+    }
+
+    .text-wrapper .option-label {
+      color: var(--item-color);
+    }
+
+    .radio-indicator {
+      border-color: var(--item-color);
+
+      &::after {
+        background: var(--item-color);
+      }
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--item-color);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+// Config Section Card
+.config-section {
+  display: flex;
+  flex-direction: column;
+  background: var(--view-bg-color);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-gnome);
+
+  // Profile Selection Special Styling
+  .profile-section {
+    margin-bottom: var(--space-lg);
+    padding-bottom: var(--space-md);
+    border-bottom: 1px solid var(--border-color);
+
+    .profiles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: var(--space-sm);
+      margin-bottom: var(--space-sm);
+
+      mat-checkbox {
+        display: flex;
+        align-items: center;
+        padding: var(--space-sm) var(--space-md);
+        background: var(--bg-elevated-1);
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        transition: var(--transition-fast);
+
+        &:hover {
+          background: var(--hover-bg-color);
+        }
+
+        &.mat-mdc-checkbox-checked {
+          background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+          border-color: var(--primary-color);
+        }
+
+        ::ng-deep label::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          cursor: pointer;
+        }
+      }
+    }
+
+    .section-hint {
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+      margin: var(--space-xs) 0 0;
+    }
+  }
+}
+
+// Security Section Card
+.security-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning-color) 70%, transparent);
+  background: color-mix(in srgb, var(--warning-color) 6%, transparent);
+}

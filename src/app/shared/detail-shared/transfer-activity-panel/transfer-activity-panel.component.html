@@ -1,0 +1,181 @@
+<section class="activity" [attr.aria-label]="titleKey() | translate">
+  @if (showToolbar()) {
+    <div class="activity-toolbar">
+      <div
+        class="activity-tabs hide-scrollbar"
+        role="tablist"
+        [attr.aria-label]="titleKey() | translate"
+      >
+        @for (tab of tabs(); track tab.id) {
+          <button
+            type="button"
+            role="tab"
+            class="activity-tab"
+            [class.is-selected]="tab.id === currentTab().id"
+            [attr.aria-selected]="tab.id === currentTab().id"
+            [attr.tabindex]="tab.id === currentTab().id ? 0 : -1"
+            (click)="selectTab(tab.id)"
+            (keydown)="onTabKey($event)"
+          >
+            {{ tab.labelKey | translate: { count: tab.count } }}
+          </button>
+        }
+      </div>
+
+      <div class="activity-actions">
+        @if (canOpenDetail()) {
+          <button
+            type="button"
+            class="action-button"
+            (click)="openDetail.emit()"
+            [attr.title]="'common.viewDetails' | translate"
+            [attr.aria-label]="'common.viewDetails' | translate"
+          >
+            <mat-icon svgIcon="circle-info"></mat-icon>
+          </button>
+        }
+
+        @if (canSearch()) {
+          <button
+            type="button"
+            class="action-button"
+            [class.search-open]="searchVisible()"
+            (click)="toggleSearch()"
+            [attr.title]="'shared.search.toggle' | translate"
+            [attr.aria-label]="'shared.search.toggle' | translate"
+            [attr.aria-pressed]="searchVisible()"
+          >
+            <mat-icon svgIcon="search"></mat-icon>
+          </button>
+        }
+
+        @if (exportRows().length > 0) {
+          <button
+            type="button"
+            class="action-button"
+            (click)="copyCsv()"
+            [attr.title]="'shared.transferActivity.export.copy' | translate"
+            [attr.aria-label]="'shared.transferActivity.export.copy' | translate"
+          >
+            <mat-icon svgIcon="copy"></mat-icon>
+          </button>
+        }
+
+        @if (config().showHistory) {
+          <button
+            type="button"
+            class="action-button"
+            (click)="isJobRunning() ? resetStats.emit() : deleteJob.emit()"
+            [attr.title]="
+              (isJobRunning()
+                ? 'shared.transferActivity.resetStats'
+                : 'detailShared.jobs.actions.delete'
+              ) | translate
+            "
+            [attr.aria-label]="
+              (isJobRunning()
+                ? 'shared.transferActivity.resetStats'
+                : 'detailShared.jobs.actions.delete'
+              ) | translate
+            "
+          >
+            <mat-icon
+              [svgIcon]="isJobRunning() ? 'broom' : 'trash'"
+              [attr.data-tone]="!isJobRunning() ? 'warn' : null"
+            ></mat-icon>
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  <app-search-container
+    [visible]="searchVisible()"
+    (searchToggle)="toggleSearch()"
+    [searchText]="searchTerm()"
+    (searchTextChange)="searchTerm.set($event)"
+  ></app-search-container>
+
+  <div class="activity-body" role="tabpanel">
+    @switch (currentTab().id) {
+      @case ('conflicts') {
+        @if (conflictsTarget(); as target) {
+          <app-bisync-conflicts
+            [jobId]="target.jobId"
+            [path1]="target.path1"
+            [path2]="target.path2"
+            [searchTerm]="searchTerm()"
+          ></app-bisync-conflicts>
+        }
+      }
+      @case ('report') {
+        @if (config().report; as data) {
+          <app-job-report
+            [jobId]="data.jobId"
+            [counts]="data.counts"
+            [searchTerm]="searchTerm()"
+          ></app-job-report>
+        }
+      }
+      @case ('active') {
+        <app-active-transfers-table
+          [transfers]="config().activeTransfers"
+          [checks]="config().activeChecks || []"
+          [jobType]="config().jobType || 'sync'"
+          [remoteName]="config().remoteName"
+          [searchTerm]="searchTerm()"
+          [isJobRunning]="isJobRunning()"
+        ></app-active-transfers-table>
+      }
+      @default {
+        @if (statusOptions().length > 1) {
+          <div
+            class="activity-filters"
+            role="group"
+            [attr.aria-label]="'common.status' | translate"
+          >
+            <button
+              type="button"
+              appPill
+              tone="dim"
+              [selected]="statusFilter() === null"
+              (click)="statusFilter.set(null)"
+            >
+              {{ 'common.all' | translate }}:
+              {{ config().completedTransfers.length }}
+            </button>
+            @for (option of statusOptions(); track option.status) {
+              <button
+                type="button"
+                appPill
+                [tone]="option.badge.tone"
+                [selected]="statusFilter() === option.status"
+                (click)="statusFilter.set(option.status)"
+              >
+                {{ option.badge.text | translate }}:
+                {{ option.count }}
+              </button>
+            }
+          </div>
+        }
+        @if (isCheck()) {
+          <app-check-results-table
+            [transfers]="config().completedTransfers"
+            [jobType]="config().jobType || 'check'"
+            [remoteName]="config().remoteName"
+            [searchTerm]="searchTerm()"
+            [statusFilter]="statusFilter()"
+          ></app-check-results-table>
+        } @else {
+          <app-completed-transfers-table
+            [transfers]="config().completedTransfers"
+            [jobType]="config().jobType || 'sync'"
+            [remoteName]="config().remoteName"
+            [searchTerm]="searchTerm()"
+            [statusFilter]="statusFilter()"
+          ></app-completed-transfers-table>
+        }
+      }
+    }
+  </div>
+</section>

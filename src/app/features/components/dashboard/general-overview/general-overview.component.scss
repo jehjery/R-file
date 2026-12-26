@@ -1,0 +1,42 @@
+// =============================================
+// MAIN LAYOUT
+// =============================================
+.general-overview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--section-gap);
+  padding: var(--panel-padding);
+  max-width: calc(1200px + 2 * var(--panel-padding));
+  margin: 0 auto;
+  box-sizing: border-box;
+
+  .overview-header {
+    width: 100%;
+  }
+
+  .overview-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-padding);
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+// =============================================
+// RESPONSIVE
+// =============================================
+
+@media (max-width: 768px) {
+  .general-overview {
+    padding: var(--panel-padding-mobile);
+    gap: var(--section-gap-mobile);
+  }
+}
+
+@media (max-width: 480px) {
+  .general-overview {
+    padding: var(--space-sm);
+  }
+}

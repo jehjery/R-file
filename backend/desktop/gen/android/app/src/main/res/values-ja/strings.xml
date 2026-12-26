@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">R-file</string>
+    <string name="main_activity_title">R-file</string>
+    <string name="saf_keepalive_text">別のアプリでファイルが開かれています</string>
+    <string name="saf_upload_text">別のアプリで保存されたファイルをアップロードしています</string>
+    <string name="keepalive_title">R-file</string>
+    <string name="keepalive_text">バックグラウンドで実行中</string>
+    <string name="keepalive_locked_text">ボルトがロックされています。タップしてロックを解除します。</string>
+    <string name="keepalive_channel_name">RClone バックグラウンドサービス</string>
+    <string name="keepalive_channel_desc">アクティブなマウント、転送、バックグラウンドタスクを維持します</string>
+    <string name="shortcut_file_manager_short">ファイル</string>
+    <string name="shortcut_file_manager_long">ファイルマネージャーを開く</string>
+    <string name="shortcut_open_remote">%1$s を開く</string>
+    <string name="saf_folder_load_failed">このフォルダーを読み込めませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="action_quit">終了</string>
+    <string name="action_stop_jobs">ジョブを停止</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="quit_confirm_title">R-fileを終了しますか？</string>
+    <string name="quit_confirm_message">実行中の転送、マウント、サーバーが停止されます。</string>
+    <string name="alerts_channel_name">通知</string>
+    <string name="app_closed_title">アプリがバックグラウンドで終了されました</string>
+    <plurals name="jobs_interrupted">
+        <item quantity="other">%d 件のジョブが中断されました。</item>
+    </plurals>
+    <plurals name="serves_stopped">
+        <item quantity="other">%d 件のサーバーが停止しました。</item>
+    </plurals>
+    <string name="autostart_restarts">自動起動が設定されたサーバーは、アプリと一緒に再び起動します。</string>
+</resources>

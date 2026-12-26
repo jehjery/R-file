@@ -1,0 +1,730 @@
+import { JobManagementService } from 'src/app/services/operations/job-management.service';
+import {
+  ChangeDetectionStrategy,
+  afterRenderEffect,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  OnDestroy,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { MatIconModule } from '@angular/material/icon';
+import { MatToolbarModule } from '@angular/material/toolbar';
+import { MatDividerModule } from '@angular/material/divider';
+import { CdkMenuModule } from '@angular/cdk/menu';
+
+import { MatDialog } from '@angular/material/dialog';
+import { IconService } from 'src/app/services/ui/icon.service';
+import { PathService } from 'src/app/services/infrastructure/platform/path.service';
+import { RemoteManagementService } from 'src/app/services/remote/remote-management.service';
+import { FileBrowserItem, ExplorerRoot, STANDARD_MODAL_SIZE, fileBrowserItemKey } from '@app/types';
+import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
+import {
+  ItemOrderVisibilityModalComponent,
+  ItemOrderVisibilityConfigItem,
+  ItemOrderVisibilityResult,
+} from 'src/app/features/modals/item-order-visibility-modal/item-order-visibility-modal.component';
+import { SlideMenuController } from 'src/app/shared/utils';
+import { MatButtonModule } from '@angular/material/button';
+import { PersistentMenuItemDirective } from 'src/app/shared/directives/persistent-menu-item.directive';
+import { SlidingMenuDirective } from 'src/app/shared/directives/sliding-menu.directive';
+
+import { LocalStorageService } from 'src/app/services/ui/state/local-storage.service';
+import { RemoteFileOperationsService } from 'src/app/services/remote/remote-file-operations.service';
+
+interface StorageDevice {
+  id: string;
+  bus: string;
+  model: string;
+  size: number;
+  letters: string[];
+}
+interface TransferRow {
+  id: string;
+  type: string;
+  label: string;
+  name: string;
+  percent: number | null;
+  amount: string;
+  speed: string;
+}
+interface Branch {
+  folders: FileBrowserItem[];
+  state: 'loading' | 'ready' | 'error';
+}
+
+interface BookmarkViewModel {
+  bm: FileBrowserItem;
+  key: string;
+}
+
+function sortAndFilterRoots(
+  roots: ExplorerRoot[],
+  hidden: Set<string>,
+  orderMap: Map<string, number>
+): ExplorerRoot[] {
+  const visible = roots.filter(r => !hidden.has(r.name));
+  if (orderMap.size === 0) return visible;
+
+  return visible.sort((a, b) => (orderMap.get(a.name) ?? 9999) - (orderMap.get(b.name) ?? 9999));
+}
+
+@Component({
+  selector: 'app-nautilus-sidebar',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    NgTemplateOutlet,
+    TranslatePipe,
+    MatIconModule,
+    MatButtonModule,
+    MatToolbarModule,
+    MatDividerModule,
+    CdkMenuModule,
+    PersistentMenuItemDirective,
+    SlidingMenuDirective,
+  ],
+  templateUrl: './nautilus-sidebar.component.html',
+  styleUrl: './nautilus-sidebar.component.scss',
+})
+export class NautilusSidebarComponent implements OnDestroy {
+  private readonly elementRef = inject(ElementRef);
+  readonly iconService = inject(IconService);
+  private readonly pathService = inject(PathService);
+  private readonly remoteMetadata = inject(RemoteManagementService);
+  protected readonly settings = inject(NautilusSettingsService);
+  private readonly dialog = inject(MatDialog);
+
+  readonly language = inject(TranslateService);
+  toggleVietnamese(): void {
+    const enable = this.language.getCurrentLang() !== 'vi-VN';
+    this.storage.set('tree.language.vi', enable);
+    this.language.use(enable ? 'vi-VN' : 'en-US');
+  }
+
+  private readonly storage = inject(LocalStorageService);
+  private readonly folderOrder = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+  private showFolders(root: ExplorerRoot, path: string, items: FileBrowserItem[]): void {
+    const key = this.branchKey(root, path);
+    const branch: Branch = { state: 'ready', folders: this.sortedFolders(items) };
+    this.setBranch(key, branch);
+  }
+
+  private readonly operations = inject(RemoteFileOperationsService);
+  private readonly branches = signal(new Map<string, Branch>());
+  readonly activeListing = input<FileBrowserItem[] | null>(null);
+  readonly showHidden = input(false);
+  readonly folderSelected = output<{ root: ExplorerRoot; path: string }>();
+  readonly dropFolders = computed(() =>
+    Array.from(this.branches().values()).flatMap(b => b.folders)
+  );
+
+  branchKey(root: ExplorerRoot, path: string): string {
+    return JSON.stringify([root.isLocal, root.name, path]);
+  }
+
+  branch(root: ExplorerRoot, path: string): Branch | undefined {
+    return this.branches().get(this.branchKey(root, path));
+  }
+
+  private setBranch(key: string, value?: Branch): void {
+    this.branches.update(previous => {
+      const next = new Map(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  private sortedFolders(items: FileBrowserItem[]): FileBrowserItem[] {
+    return items
+      .filter(item => item.entry.IsDir)
+      .sort((a, b) => this.folderOrder.compare(a.entry.Name, b.entry.Name));
+  }
+
+  async toggleFolder(root: ExplorerRoot, path: string, reload = false): Promise<void> {
+    const key = this.branchKey(root, path);
+    if (this.branches().has(key) && !reload) {
+      this.setBranch(key);
+      return;
+    }
+    const listing = this.activeListing();
+    if (listing && this.nautilusRemote()?.name === root.name && this.currentPath() === path) {
+      this.showFolders(root, path, listing);
+      return;
+    }
+    const pending: Branch = { state: 'loading', folders: [] };
+    this.setBranch(key, pending);
+    try {
+      const fs = root.isLocal ? root.name : this.pathService.normalizeRemoteForRclone(root.name);
+      const { list } = await this.operations.getRemotePaths(
+        fs,
+        path,
+        { dirsOnly: true },
+        'filemanager'
+      );
+      if (this.branches().get(key) !== pending) return;
+      const meta = {
+        remote: this.pathService.normalizeRemoteName(fs),
+        isLocal: root.isLocal,
+        remoteType: root.type,
+      };
+      const items = (list ?? []).map(entry => ({ entry, meta }));
+      this.showFolders(root, path, items);
+    } catch {
+      if (this.branches().get(key) === pending)
+        this.setBranch(key, { state: 'error', folders: [] });
+    }
+  }
+
+  visibleFolders(branch: Branch): FileBrowserItem[] {
+    return this.showHidden()
+      ? branch.folders
+      : branch.folders.filter(f => !f.entry.Name.startsWith('.'));
+  }
+
+  focusRow(event: Event): void {
+    const toggle = event.currentTarget as HTMLElement;
+    toggle.parentElement?.querySelector<HTMLElement>('.tree-name')?.focus();
+  }
+
+  treeKey(event: KeyboardEvent, root: ExplorerRoot, path: string): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const row = event.currentTarget as HTMLElement;
+    const nodes = Array.from(
+      this.elementRef.nativeElement.querySelectorAll('.tree-name')
+    ) as HTMLElement[];
+    const index = nodes.indexOf(row);
+    let target: HTMLElement | undefined;
+    switch (event.key) {
+      case 'ArrowRight':
+        if (!this.branch(root, path)) void this.toggleFolder(root, path);
+        else
+          target =
+            row
+              .closest('.tree-node')
+              ?.querySelector<HTMLElement>(':scope > .tree-node > .tree-row > .tree-name') ??
+            undefined;
+        break;
+      case 'ArrowLeft':
+        if (this.branch(root, path)) void this.toggleFolder(root, path);
+        else
+          target =
+            row
+              .closest('.tree-node')
+              ?.parentElement?.closest('.tree-node')
+              ?.querySelector<HTMLElement>('.tree-name') ?? undefined;
+        break;
+      case 'ArrowDown':
+        target = nodes[index + 1];
+        break;
+      case 'ArrowUp':
+        target = nodes[index - 1];
+        break;
+      case 'Home':
+        target = nodes[0];
+        break;
+      case 'End':
+        target = nodes[nodes.length - 1];
+        break;
+      case 'F5':
+        void this.toggleFolder(root, path, true);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    target?.focus();
+  }
+
+  // Inputs
+  readonly isMobile = input.required<boolean>();
+  readonly nautilusRemote = input.required<ExplorerRoot | null>();
+  readonly starredMode = input.required<boolean>();
+  readonly localDrives = input.required<ExplorerRoot[]>();
+  readonly cloudRemotes = input.required<ExplorerRoot[]>();
+  readonly bookmarks = input.required<FileBrowserItem[]>();
+  readonly title = input.required<string>();
+  readonly isDragging = input.required<boolean>();
+  readonly canBookmarkDrag = input(false);
+
+  readonly currentPath = input('');
+  readonly isPickerMode = input(false);
+  readonly showDeviceSync = input(false);
+  readonly hoveredSidebarItem = input<string | null>(null);
+  readonly isSearchMode = input(false);
+
+  // Outputs
+  readonly remoteSelected = output<ExplorerRoot>();
+  readonly bookmarkOpened = output<FileBrowserItem>();
+  readonly remoteOpenedInNewTab = output<ExplorerRoot>();
+  readonly remoteOpenedInNewWindow = output<ExplorerRoot>();
+  readonly bookmarkOpenedInNewTab = output<FileBrowserItem>();
+  readonly bookmarkOpenedInNewWindow = output<FileBrowserItem>();
+  readonly starredSelected = output<void>();
+  readonly toggleSearch = output<void>();
+  readonly showSyncFolders = output<void>();
+  readonly requestShortcuts = output<void>();
+  readonly requestPreferences = output<void>();
+  readonly sidenavAction = output<'close' | 'toggle'>();
+
+  readonly requestAbout = output<ExplorerRoot>();
+  readonly requestCleanup = output<ExplorerRoot>();
+  readonly requestIndex = output<ExplorerRoot>();
+  readonly requestBookmarkRemoval = output<FileBrowserItem>();
+  readonly requestProperties = output<FileBrowserItem>();
+
+  readonly droppedToStarred = output<DragEvent>();
+  readonly droppedToBookmark = output<{ event: DragEvent; target: FileBrowserItem }>();
+  readonly droppedToRemote = output<{ event: DragEvent; target: ExplorerRoot }>();
+
+  // Context menu sliding controller
+  protected readonly menuCtrl = new SlideMenuController(
+    '.sidebar-sliding-container',
+    () => this.elementRef.nativeElement
+  );
+
+  // Computed
+  readonly activeBookmarkKey = computed<string | null>(() => {
+    const remote = this.nautilusRemote();
+    if (this.starredMode() || !remote) return null;
+    return `${this.pathService.normalizeRemoteName(remote.name)}::${this.currentPath()}`;
+  });
+
+  protected readonly getItemKey = fileBrowserItemKey;
+
+  readonly anyBookmarkSelected = computed(() => {
+    const active = this.activeBookmarkKey();
+    return active !== null && this.bookmarks().some(bm => this._bookmarkKey(bm) === active);
+  });
+
+  readonly bookmarkViewModels = computed<BookmarkViewModel[]>(() =>
+    this.bookmarks().map(bm => ({ bm, key: this._bookmarkKey(bm) }))
+  );
+
+  private readonly _orderMap = computed(
+    () => new Map<string, number>(this.settings.sidebarDriveOrder().map((name, i) => [name, i]))
+  );
+
+  readonly displayLocalDrives = computed<ExplorerRoot[]>(() =>
+    sortAndFilterRoots(this.localDrives(), this.settings.sidebarHiddenDrives(), this._orderMap())
+  );
+
+  readonly localGroups = computed(() => {
+    const roots = this.displayLocalDrives();
+    return [true, false].map(disk => ({
+      disk,
+      title: disk ? 'treeSidebar.drives' : 'treeSidebar.folders',
+      entries: roots.filter(root => this.isDriveRoot(root.name) === disk),
+    }));
+  });
+
+  private isDriveRoot(name: string): boolean {
+    return name === '/' || /^[a-z]:[\\/]*$/i.test(name);
+  }
+
+  localLabel(root: ExplorerRoot): string {
+    const letter = root.name.match(/^[a-z]:/i)?.[0].toUpperCase();
+    if (!this.isDriveRoot(root.name) || !letter) return root.label;
+    if (root.label === 'nautilus.titles.fileSystem')
+      return letter + ' ' + this.language.instant('treeSidebar.system');
+    const label = root.label?.trim();
+    return !label || label.toUpperCase().includes(letter) ? label || letter : letter + ' ' + label;
+  }
+
+  readonly displayCloudRemotes = computed<ExplorerRoot[]>(() =>
+    sortAndFilterRoots(this.cloudRemotes(), this.settings.sidebarHiddenDrives(), this._orderMap())
+  );
+
+  readonly usage = signal(new Map<string, { text: string; detail: string; at: number }>());
+  private readonly pendingSizes = new Set<string>();
+  private readonly visibleSizes = new Set<string>();
+  private readonly sizeWorkers = new Set<string>();
+  private readonly sizeQueue = new Map<string, string>();
+  private stopped = false;
+  ngOnDestroy(): void {
+    this.stopped = true;
+  }
+
+  sizeLabel(bytes: number): string {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    const index = bytes > 0 ? Math.min(5, Math.floor(Math.log(bytes) / Math.log(1024))) : 0;
+    return (
+      (bytes / 1024 ** index).toLocaleString(this.language.getCurrentLang() ?? undefined, {
+        maximumFractionDigits: 1,
+      }) +
+      ' ' +
+      units[index]
+    );
+  }
+
+  private async updateSize(key: string): Promise<void> {
+    const [local, name, path] = JSON.parse(key) as [boolean, string, string];
+    const fs = local ? name : this.pathService.normalizeRemoteForRclone(name);
+    const volume = !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe');
+    let text = '—',
+      detail = '';
+    try {
+      if (volume) {
+        const { used, total, free } = await this.operations.getDiskUsage(
+          fs,
+          undefined,
+          'filemanager'
+        );
+        if (total > 0) {
+          const taken = this.sizeLabel(used >= 0 ? used : total - free);
+          text = taken + ' / ' + this.sizeLabel(total);
+          detail =
+            this.language.getCurrentLang() === 'vi-VN'
+              ? 'Đã dùng / tổng dung lượng · Còn trống ' + this.sizeLabel(free)
+              : 'Used / total · Free ' + this.sizeLabel(free);
+        } else if (used > 0) text = this.sizeLabel(used);
+      } else {
+        const { bytes } = await this.operations.getSize(fs, path, 'filemanager');
+        if (Number.isFinite(bytes) && bytes >= 0) text = this.sizeLabel(bytes);
+      }
+    } catch {
+      /* Inaccessible folders have no reliable size. */
+    }
+    if (!this.stopped)
+      this.usage.update(old => {
+        const next = new Map(old);
+        next.set(key, { text, detail, at: Date.now() });
+        if (next.size > 500) {
+          const oldest = next.keys().next();
+          if (!oldest.done) next.delete(oldest.value);
+        }
+        return next;
+      });
+  }
+  private async drainSizes(lane: string): Promise<void> {
+    if (this.sizeWorkers.has(lane)) return;
+    this.sizeWorkers.add(lane);
+    try {
+      while (!this.stopped) {
+        const job = [...this.sizeQueue].find(([, type]) => type === lane);
+        if (!job) break;
+        const key = job[0];
+        this.sizeQueue.delete(key);
+        if (!this.visibleSizes.has(key)) continue;
+        this.pendingSizes.add(key);
+        try {
+          await this.updateSize(key);
+        } finally {
+          this.pendingSizes.delete(key);
+        }
+      }
+    } finally {
+      this.sizeWorkers.delete(lane);
+    }
+  }
+
+  private readonly jobs = inject(JobManagementService);
+  readonly deviceRows = signal<StorageDevice[]>([]);
+  private readonly driveSignature = computed(() =>
+    JSON.stringify(this.localGroups()[0].entries.map(d => [d.name, d.label, d.totalSpace]))
+  );
+  readonly transfers = computed(() => {
+    const jobs = this.jobs
+      .activeJobs()
+      .filter(j => !['list', 'about', 'size', 'info', 'stat'].includes(j.job_type));
+    const rows = jobs.map(j => {
+      const stats = j.stats;
+      const source = [j.source].flat().filter(Boolean);
+      const name = stats?.transferring?.[0]?.name || source[0] || j.destination || j.remote_name;
+      return this.transferRow(
+        'job-' + j.jobid,
+        j.job_type,
+        name,
+        stats?.bytes || 0,
+        stats?.totalBytes || 0,
+        stats?.speed || 0
+      );
+    });
+    for (const upload of this.operations.pendingWebUploads?.() ?? []) {
+      if (!jobs.some(j => j.group === upload.group))
+        rows.push(
+          this.transferRow(
+            'upload-' + upload.group,
+            'upload',
+            upload.path || upload.remote,
+            upload.sent,
+            upload.total,
+            0
+          )
+        );
+    }
+    return rows;
+  });
+
+  private transferRow(
+    id: string,
+    type: string,
+    name: string,
+    bytes: number,
+    total: number,
+    speed: number
+  ): TransferRow {
+    const percent = total > 0 ? Math.min(100, Math.floor((100 * bytes) / total)) : null;
+    const parts = name.split(/[\\/]/).filter(Boolean);
+    return {
+      id,
+      type,
+      label: parts.at(-1) || name,
+      name,
+      percent,
+      amount:
+        total > 0
+          ? this.sizeLabel(bytes) + ' / ' + this.sizeLabel(total)
+          : bytes > 0
+            ? this.sizeLabel(bytes)
+            : '',
+      speed: speed > 0 ? this.sizeLabel(speed) + '/s' : '',
+    };
+  }
+
+  constructor() {
+    effect(cleanup => {
+      const signature = this.driveSignature();
+      if (
+        this.isPickerMode() ||
+        location.origin !== 'http://127.0.0.1:19763' ||
+        signature === '[]'
+      ) {
+        this.deviceRows.set([]);
+        return;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(async () => {
+        try {
+          const response = await fetch('/tree-devices.json', {
+            signal: controller.signal,
+            cache: 'no-store',
+          });
+          if (!response.ok) return;
+          const data: StorageDevice[] = await response.json();
+          const letters = new Set(
+            this.localGroups()[0].entries.map(d => d.name.slice(0, 2).toUpperCase())
+          );
+          if (!controller.signal.aborted)
+            this.deviceRows.set(
+              data
+                .map(d => ({
+                  ...d,
+                  letters: d.letters.filter(l => l.startsWith('/') || letters.has(l)),
+                }))
+                .filter(d => d.letters.length)
+            );
+        } catch {
+          /* Navigation remains available when Windows cannot enumerate disks. */
+        }
+      }, 450);
+      cleanup(() => {
+        clearTimeout(timer);
+        controller.abort();
+      });
+    });
+
+    afterRenderEffect(cleanup => {
+      this.displayLocalDrives();
+      this.displayCloudRemotes();
+      this.branches();
+      this.showHidden();
+      if (!this.activeListing() || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(entries => {
+        for (const row of entries) {
+          const key = row.target.getAttribute('data-size-key');
+          if (!key) continue;
+          if (!row.isIntersecting) {
+            this.visibleSizes.delete(key);
+            this.sizeQueue.delete(key);
+            continue;
+          }
+          this.visibleSizes.add(key);
+          const cached = this.usage().get(key);
+          const [local, name, path] = JSON.parse(key);
+          const ttl = local ? 60000 : 600000;
+          if (this.pendingSizes.has(key) || (cached && Date.now() - cached.at < ttl)) continue;
+          const lane = local
+            ? !path && this.isDriveRoot(name)
+              ? 'disk'
+              : !path &&
+                  this.displayLocalDrives().some(
+                    d => d.name === name && d.label === 'titlebar.home'
+                  )
+                ? 'home'
+                : 'folder'
+            : 'cloud';
+          this.sizeQueue.set(key, lane);
+          void this.drainSizes(lane);
+        }
+      });
+      const timer = setTimeout(
+        () =>
+          this.elementRef.nativeElement
+            .querySelectorAll('[data-size-key]')
+            .forEach((row: Element) => observer.observe(row)),
+        650
+      );
+      cleanup(() => {
+        clearTimeout(timer);
+        observer.disconnect();
+        this.visibleSizes.clear();
+        this.sizeQueue.clear();
+      });
+    });
+
+    effect(() => {
+      const roots = [...this.displayLocalDrives(), ...this.displayCloudRemotes()];
+      untracked(() => {
+        const keys = new Set(roots.map(root => JSON.stringify([root.isLocal, root.name])));
+        const sizes = this.usage();
+        const retained = new Map(
+          [...sizes].filter(([key]) => keys.has(JSON.stringify(JSON.parse(key).slice(0, 2))))
+        );
+        if (retained.size !== sizes.size) this.usage.set(retained);
+        const current = this.branches();
+        const kept = new Map(
+          [...current].filter(([key]) => keys.has(JSON.stringify(JSON.parse(key).slice(0, 2))))
+        );
+        if (kept.size !== current.size) this.branches.set(kept);
+      });
+    });
+    effect(() => {
+      const listing = this.activeListing();
+      const root = this.nautilusRemote();
+      const path = this.currentPath();
+      if (!root || !listing) return;
+      const key = this.branchKey(root, path);
+      if (untracked(() => this.branches().has(key))) {
+        untracked(() => this.showFolders(root, path, listing));
+      }
+    });
+  }
+
+  hasFeature(remote: ExplorerRoot, feature: string): boolean {
+    return this.remoteMetadata.hasFeature(remote.name, feature);
+  }
+
+  readonly driveTooltips = computed<Map<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const drive of [...this.displayLocalDrives(), ...this.displayCloudRemotes()]) {
+      const pathInfo = drive.name ? `${drive.name}\n` : '';
+      if (drive.totalSpace === undefined || drive.totalSpace === 0) {
+        map.set(drive.name, pathInfo);
+        continue;
+      }
+      const fs = drive.fileSystem ? ` [${drive.fileSystem}]` : '';
+      map.set(drive.name, `${pathInfo}${fs}`);
+    }
+    return map;
+  });
+
+  onConfigureSidebar(): void {
+    const all = [...this.localDrives(), ...this.cloudRemotes()];
+    const hidden = this.settings.sidebarHiddenDrives();
+    const orderMap = this._orderMap();
+
+    const sortedAll = [...all].sort(
+      (a, b) => (orderMap.get(a.name) ?? 9999) - (orderMap.get(b.name) ?? 9999)
+    );
+
+    const items = sortedAll.map(root => this._toConfigItem(root, !hidden.has(root.name)));
+    const defaultItems = all.map(root => this._toConfigItem(root, true));
+
+    this.dialog
+      .open(ItemOrderVisibilityModalComponent, {
+        ...STANDARD_MODAL_SIZE,
+        disableClose: true,
+        data: {
+          title: 'nautilus.sidebar.configureTitle',
+          description: 'nautilus.sidebar.configureDescription',
+          mode: 'visibility',
+          iconHeader: 'tune',
+          items,
+          defaultItems,
+        },
+        panelClass: 'mobile-sheet-dialog',
+      })
+      .afterClosed()
+      .subscribe((result: ItemOrderVisibilityResult | undefined) => {
+        if (result) {
+          if (result.isReset) {
+            this.settings.saveSidebarConfig([], []);
+          } else {
+            const newOrder = result.items.map(i => i.id);
+            const newHidden = result.hiddenIds;
+            this.settings.saveSidebarConfig(newOrder, newHidden);
+          }
+        }
+      });
+  }
+
+  // Handlers
+  onToggleSearch(): void {
+    this.toggleSearch.emit();
+  }
+
+  selectFolder(root: ExplorerRoot, path: string): void {
+    this.folderSelected.emit({ root, path });
+    this._closeSidenavOnMobile();
+  }
+
+  onSelectRemote(remote: ExplorerRoot): void {
+    this.remoteSelected.emit(remote);
+    this._closeSidenavOnMobile();
+  }
+
+  onOpenBookmark(bm: FileBrowserItem): void {
+    this.bookmarkOpened.emit(bm);
+    this._closeSidenavOnMobile();
+  }
+
+  onOpenRemoteInNewTab(remote: ExplorerRoot): void {
+    this.remoteOpenedInNewTab.emit(remote);
+    this._closeSidenavOnMobile();
+  }
+
+  onOpenRemoteInNewWindow(remote: ExplorerRoot): void {
+    this.remoteOpenedInNewWindow.emit(remote);
+    this._closeSidenavOnMobile();
+  }
+
+  onOpenBookmarkInNewTab(bm: FileBrowserItem): void {
+    this.bookmarkOpenedInNewTab.emit(bm);
+    this._closeSidenavOnMobile();
+  }
+
+  onOpenBookmarkInNewWindow(bm: FileBrowserItem): void {
+    this.bookmarkOpenedInNewWindow.emit(bm);
+    this._closeSidenavOnMobile();
+  }
+
+  private _bookmarkKey(bm: FileBrowserItem): string {
+    const remote = this.pathService.normalizeRemoteName(bm.meta.remote ?? '');
+    return `${remote}::${bm.entry.Path}`;
+  }
+
+  private _toConfigItem(root: ExplorerRoot, isVisible: boolean): ItemOrderVisibilityConfigItem {
+    return {
+      id: root.name,
+      label: root.label || root.name,
+      icon: root.isLocal ? 'hard-drive' : this.iconService.getIconName(root.type),
+      isVisible,
+    };
+  }
+
+  private _closeSidenavOnMobile(): void {
+    if (this.isMobile()) this.sidenavAction.emit('close');
+  }
+}

@@ -1,0 +1,58 @@
+/**
+ * Serve-related types
+ */
+
+import { ServeOptions, VfsOptions } from './params';
+
+/**
+ * Response from starting a serve instance
+ */
+export interface ServeStartResponse {
+  id: string; // Server ID (e.g., "http-abc123")
+  addr: string; // Address server is listening on
+}
+
+import { Origin } from './origin';
+import { Starter } from './starter';
+
+/**
+ * Running serve instance information
+ */
+export interface ServeListItem {
+  id: string;
+  addr: string;
+  starter?: Starter;
+  execute_id?: string;
+  origin?: Origin;
+  params: {
+    fs: string;
+    type: string;
+    opt?: ServeOptions;
+    vfsOpt?: VfsOptions;
+  };
+}
+
+/**
+ * Response from listing serves
+ */
+export interface ServeListResponse {
+  list: ServeListItem[];
+}
+
+export interface TypeInfo {
+  icon: string;
+}
+
+export const TYPE_INFO: Record<string, TypeInfo> = {
+  http: { icon: 'globe' },
+  webdav: { icon: 'cloud' },
+  ftp: { icon: 'file-arrow-up' },
+  sftp: { icon: 'lock' },
+  nfs: { icon: 'server' },
+  dlna: { icon: 'tv' },
+  restic: { icon: 'shield' },
+  s3: { icon: 'bucket' },
+};
+
+export const DEFAULT_ICON = 'satellite-dish';
+export const URL_BASED_PROTOCOLS = new Set(['http', 'webdav', 'ftp', 'sftp', 's3']);

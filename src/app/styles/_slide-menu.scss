@@ -1,0 +1,80 @@
+// ── Sliding Context Menu (Libadwaita Style) ──────────────────────────────────
+
+.sliding-container {
+  padding: 0;
+  overflow: hidden;
+  display: block;
+  transition: height 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.menu-pages-track {
+  display: flex;
+  width: 200%;
+  align-items: flex-start;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--popover-bg-color);
+
+  &.show-submenu {
+    transform: translateX(-50%);
+  }
+}
+
+.menu-page {
+  gap: 2px;
+  width: 50%;
+  display: flex;
+  // Scroll rather than run off a short window (a large interface scale or a small window), so
+  // every item stays reachable. The overlay pushes a menu that fits back onto the screen.
+  max-height: calc(100vh - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: var(--space-xxs);
+}
+
+.menu-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+
+  .back-button {
+    all: unset;
+    cursor: pointer;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-circle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s;
+    color: var(--window-fg-color);
+
+    &:hover {
+      background-color: var(--hover-bg-color);
+    }
+
+    mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
+    }
+  }
+
+  .menu-title {
+    font-size: var(--font-size-md);
+    font-weight: 700;
+    color: var(--window-fg-color);
+    flex: 1;
+    text-align: center;
+    margin-right: 28px; // Offset back button to center title
+  }
+}
+
+.centered-item {
+  justify-content: center;
+}
+
+.sliding-container .menu-item {
+  width: calc(100% - var(--space-xxs));
+}

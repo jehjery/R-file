@@ -1,0 +1,170 @@
+@let remote = selectedRemote();
+<div class="header-content">
+  <div class="remote-info-section">
+    <div class="icon-container">
+      <mat-icon
+        [svgIcon]="iconService.getIconName(remote.type)"
+        class="remote-type-icon"
+      ></mat-icon>
+    </div>
+    <div class="remote-text-info">
+      <h2 class="remote-name truncate" [attr.title]="remote.name">{{ remote.name }}</h2>
+      <span class="remote-type">{{ remote.type | titlecase }}</span>
+    </div>
+  </div>
+
+  @if (showStatusIndicators()) {
+    <div
+      class="remote-status-indicators"
+      role="group"
+      [attr.aria-label]="'dashboard.generalDetail.remoteActionQuickSelection' | translate"
+    >
+      @for (vc of viewActionConfigs(); track vc.key) {
+        <button
+          type="button"
+          appPill
+          [tone]="vc.isActive ? statusIndicatorMeta[vc.key].tone : null"
+          [selected]="vc.isActive"
+          [disabled]="vc.isLoading || !vc.canInteract"
+          [attr.title]="vc.tooltip | translate"
+          (click)="onChipClick(vc)"
+        >
+          @if (vc.isLoading) {
+            <mat-icon svgIcon="spinner"></mat-icon>
+          } @else {
+            <mat-icon [svgIcon]="vc.icon"></mat-icon>
+          }
+          <span>{{ vc.label | translate }}</span>
+        </button>
+      }
+
+      <button
+        matIconButton
+        class="configure-toggle-btn"
+        (click)="onConfigureActions()"
+        [attr.title]="'modals.actionSelection.configureTooltip' | translate"
+      >
+        <mat-icon svgIcon="settings"></mat-icon>
+      </button>
+    </div>
+  }
+</div>
+
+<div class="detail-content">
+  <app-disk-usage-panel
+    [config]="diskUsageConfig()"
+    (retry)="retryDiskUsage.emit()"
+  ></app-disk-usage-panel>
+
+  @if (showQuickRuns()) {
+    <mat-card class="quick-runs-card">
+      <mat-card-header>
+        <mat-card-title>
+          <mat-icon svgIcon="quick-run"></mat-icon>
+          <span>{{ 'flow.quickRun.title' | translate }}</span>
+          @if (remoteQuickRuns().length > 0) {
+            <span appPill size="xs" tone="dim">{{ remoteQuickRuns().length }}</span>
+          }
+        </mat-card-title>
+        <button
+          class="action-button"
+          (click)="onCreateQuickRunForRemote()"
+          [attr.title]="
+            'flow.quickRun.overview.createForRemote' | translate: { remote: selectedRemote().name }
+          "
+        >
+          <mat-icon svgIcon="plus"></mat-icon>
+        </button>
+      </mat-card-header>
+      <mat-card-content>
+        @if (remoteQuickRuns().length > 0) {
+          <div class="quick-runs-grid">
+            @for (qr of remoteQuickRuns(); track qr.id) {
+              <app-quick-run-card
+                [quickRun]="qr"
+                (selectRun)="onSelectQuickRunById($event)"
+                (startRun)="onStartQuickRun($event)"
+                (stopRun)="onStopQuickRun($event)"
+                (editRun)="onEditQuickRun($event)"
+                (openInFiles)="onOpenQuickRunInFiles($event, qr)"
+              />
+            }
+          </div>
+        } @else {
+          <div class="empty-state">
+            <mat-icon svgIcon="quick-run" class="empty-icon"></mat-icon>
+            <p>
+              {{
+                'flow.quickRun.overview.noRunsForRemote'
+                  | translate: { remote: selectedRemote().name }
+              }}
+            </p>
+            <button
+              matButton="filled"
+              data-tone="primary"
+              (click)="onCreateQuickRunForRemote()"
+              [attr.title]="
+                'flow.quickRun.overview.createForRemote'
+                  | translate: { remote: selectedRemote().name }
+              "
+            >
+              <mat-icon svgIcon="plus"></mat-icon>
+              {{
+                'flow.quickRun.overview.createForRemote'
+                  | translate: { remote: selectedRemote().name }
+              }}
+            </button>
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <app-jobs-panel [config]="jobsPanelConfig()" (deleteJob)="deleteJob.emit($event)">
+  </app-jobs-panel>
+
+  @if (hasAutomations()) {
+    <mat-card class="automations-card">
+      <mat-card-header>
+        <mat-card-title>
+          <mat-icon svgIcon="clock"></mat-icon>
+          <span>{{ 'dashboard.generalDetail.automations' | translate }}</span>
+          <span appPill size="xs" tone="dim">{{ remoteAutomations().length }}</span>
+        </mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        @if (automationOrigins().length > 1) {
+          <app-origin-filter-bar
+            [selected]="selectedAutomationOrigin()"
+            [origins]="automationOrigins()"
+            (selectedChange)="automationOriginFilter.set($event)"
+          ></app-origin-filter-bar>
+        }
+
+        <!-- One panel open at a time; the first one opens with the page. -->
+        @if (remoteAutomations().length) {
+          <mat-accordion>
+            @for (automation of remoteAutomations(); track automation.id; let first = $first) {
+              <app-automation-card
+                [automation]="automation"
+                variant="detailed"
+                [expanded]="first"
+                (openInFiles)="onOpenAutomationInFiles($event)"
+              ></app-automation-card>
+            }
+          </mat-accordion>
+        } @else {
+          <div class="empty-state" role="status">
+            <span>{{ 'generalOverview.automations.noScheduled' | translate }}</span>
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <app-settings-panel
+    [config]="remoteConfigurationPanelConfig()"
+    (editSettings)="onEditRemoteConfiguration()"
+  >
+  </app-settings-panel>
+</div>

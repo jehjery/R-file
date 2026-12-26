@@ -1,0 +1,137 @@
+mat-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+  min-height: 44px;
+  height: auto;
+  padding: var(--banner-padding);
+  font-size: var(--font-size-md);
+  gap: var(--space-xs) var(--space-sm);
+
+  .banner-text-group {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs) var(--space-sm);
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .banner-message {
+    font-weight: 600;
+  }
+
+  .banner-subtitle {
+    font-weight: 400;
+    opacity: 0.85;
+  }
+
+  mat-icon {
+    height: var(--icon-size-sm);
+    width: var(--icon-size-sm);
+    font-size: var(--icon-size-sm);
+  }
+
+  &.development-banner {
+    background: linear-gradient(135deg, var(--warn-color), var(--orange));
+  }
+
+  &.flatpak-warning-banner,
+  &.battery-banner,
+  &.storage-banner,
+  &.metered-banner {
+    background-color: var(--banner-bg-color);
+  }
+
+  &.engine-error-banner {
+    background: var(--warn-color);
+    color: white;
+  }
+
+  &.slide-banner {
+    opacity: 0;
+    max-height: 0;
+    padding: 0;
+    min-height: 0;
+    overflow: hidden;
+    transition:
+      max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      padding 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.25s ease;
+
+    &.visible {
+      min-height: calc(var(--titlebar-height) + var(--space-xxs));
+      max-height: none;
+      padding: var(--banner-padding);
+      opacity: 1;
+    }
+  }
+
+  // Responsive Mobile Adjustments
+  @media (max-width: 600px) {
+    mat-icon:not(.action-button mat-icon) {
+      display: none;
+    }
+
+    .banner-message {
+      font-size: var(--font-size-sm);
+    }
+
+    .banner-subtitle {
+      font-size: var(--font-size-xs);
+    }
+
+    &.development-banner {
+      min-height: 0;
+      padding-block: var(--space-xs);
+
+      .banner-text-group {
+        flex-direction: column;
+        gap: 0;
+      }
+    }
+
+    // Action prompts: left-aligned text fills the row, button and dismiss sit inline on the right
+    &.slide-banner.visible:is(.battery-banner, .storage-banner, .flatpak-warning-banner) {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      grid-template-areas: "text action close";
+      align-items: center;
+      justify-content: stretch;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-xs) var(--space-sm) var(--space-md);
+      border-bottom: 1px solid var(--border-color);
+
+      .banner-text-group {
+        grid-area: text;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-xxs);
+        margin: 0;
+        text-align: start;
+      }
+
+      .banner-message {
+        font-size: var(--font-size-base);
+      }
+
+      .banner-subtitle {
+        line-height: 1.35;
+      }
+
+      button[matButton] {
+        grid-area: action;
+      }
+
+      .action-button {
+        grid-area: close;
+      }
+    }
+  }
+}

@@ -1,0 +1,286 @@
+@let status = inspection();
+@let folder = mountLocation() === 'folder';
+@let locked = pathControl().disabled;
+
+<div
+  class="location-switch"
+  role="group"
+  [attr.aria-label]="'wizards.appOperation.mountLocation' | translate"
+>
+  @for (location of locations; track location) {
+    <button
+      appPill
+      type="button"
+      [tone]="mountLocation() === location ? 'purple' : null"
+      [class]="'mount-location-' + location"
+      [selected]="mountLocation() === location"
+      [disabled]="locked"
+      (click)="changeMountLocation(location)"
+    >
+      <mat-icon [svgIcon]="locationIcons[location]"></mat-icon>
+      {{ locationLabels[location] | translate }}
+    </button>
+  }
+</div>
+
+@if (folder) {
+  <div class="path-list">
+    <div class="path-item-row mount-path-row" data-tone="purple">
+      <mat-form-field class="path-input-field">
+        <input
+          #folderInput
+          matInput
+          [formControl]="pathControl()"
+          [placeholder]="'wizards.appOperation.enterDestPath' | translate"
+          [attr.aria-label]="'wizards.appOperation.destinationPath' | translate"
+          [cdkMenuTriggerFor]="locked ? null : folderMenu"
+          #folderTrigger="cdkMenuTriggerFor"
+          (cdkMenuOpened)="openFolderBrowser()"
+          (input)="typeFolderPath($event, folderInput)"
+          (paste)="pasteFolderPath($event, folderInput)"
+        />
+      </mat-form-field>
+      <div class="action-suffix">
+        @if (status?.state === 'exists' && !folderPathInvalid()) {
+          <button
+            matIconButton
+            class="mount-use-parent"
+            type="button"
+            [disabled]="locked"
+            [attr.title]="'wizards.appOperation.mountUseParent' | translate"
+            [attr.aria-label]="'wizards.appOperation.mountUseParent' | translate"
+            (click)="useEnteredFolderAsParent()"
+          >
+            <mat-icon svgIcon="folder-plus" data-tone="accent"></mat-icon>
+          </button>
+        }
+        <button
+          matIconButton
+          class="mount-parent-picker"
+          type="button"
+          [disabled]="folderPickerDisabled() || locked"
+          [attr.title]="'wizards.appOperation.mountParentFolder' | translate"
+          [attr.aria-label]="'wizards.appOperation.mountParentFolder' | translate"
+          (click)="selectFolder.emit()"
+        >
+          <mat-icon svgIcon="folder-open" data-tone="purple"></mat-icon>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="mount-target-hint folder-hint" aria-live="polite">
+    <div>{{ 'wizards.appOperation.mountFolderNameHint' | translate }}</div>
+    @if (folderPathInvalid()) {
+      <div data-tone="warn">{{ 'wizards.appOperation.mountFolderPathRequired' | translate }}</div>
+    } @else if (
+      status &&
+      status.state !== 'willCreate' &&
+      status.state !== 'clean' &&
+      (status.state !== 'checking' || !quotesRemoved())
+    ) {
+      <div [attr.data-tone]="status.state === 'checking' ? 'dim' : 'warn'">
+        {{ status.labelKey | translate: status.labelParams ?? {} }}
+      </div>
+    } @else if (quotesRemoved()) {
+      <div>{{ 'wizards.appOperation.mountFolderQuotesRemoved' | translate }}</div>
+    }
+  </div>
+} @else {
+  <div
+    class="path-list drive-letters"
+    role="group"
+    data-tone="purple"
+    [attr.aria-label]="'wizards.appOperation.mountDriveLetter' | translate"
+    [attr.aria-busy]="driveStatus() === 'checking'"
+  >
+    <button
+      appPill
+      size="sm"
+      type="button"
+      [tone]="driveSelection() === automaticDrive ? 'purple' : null"
+      class="mount-drive-automatic"
+      [selected]="driveSelection() === automaticDrive"
+      [disabled]="locked"
+      (click)="selectDriveLetter(automaticDrive)"
+    >
+      {{ 'wizards.appOperation.mountAutomaticDrive' | translate }}
+      @if (automaticLetter(); as letter) {
+        <span class="drive-letter-resolved">{{ letter }}</span>
+      }
+    </button>
+    @for (chip of driveChips(); track chip.letter) {
+      <button
+        appPill
+        size="sm"
+        type="button"
+        class="mount-drive-letter"
+        [tone]="chip.tone"
+        [selected]="chip.selected"
+        [disabled]="locked"
+        [attr.title]="chip.status === 'free' ? null : (driveStatusLabels[chip.status] | translate)"
+        [attr.aria-label]="
+          chip.status === 'free'
+            ? chip.letter
+            : chip.letter + ', ' + (driveStatusLabels[chip.status] | translate)
+        "
+        (click)="selectDriveLetter(chip.letter)"
+      >
+        @if (chip.icon) {
+          <mat-icon [svgIcon]="chip.icon"></mat-icon>
+        }
+        {{ chip.letter }}
+      </button>
+    }
+    @if (driveStatus() === 'checking') {
+      <mat-icon
+        svgIcon="spinner"
+        class="colorful-spinner"
+        [attr.title]="'wizards.appOperation.mountDriveChecking' | translate"
+      ></mat-icon>
+    } @else if (driveStatus() === 'unavailable') {
+      <button appPill size="sm" type="button" (click)="loadDriveOptions()">
+        {{ 'common.retry' | translate }}
+      </button>
+    }
+  </div>
+
+  @if (letterHint(); as hint) {
+    <p class="mount-target-hint" aria-live="polite">
+      <span [attr.data-tone]="hint.tone">{{ hint.key | translate: hint.params ?? {} }}</span>
+    </p>
+  }
+
+  @let showDiskType = networkModeControl();
+  @if (showDiskType || volumeNameControl()) {
+    <details
+      #appearance
+      class="windows-appearance"
+      [open]="appearanceOpen()"
+      (toggle)="appearanceOpen.set(appearance.open)"
+    >
+      <summary class="appearance-title">
+        <mat-icon svgIcon="chevron-right" data-tone="purple"></mat-icon>
+        {{ 'wizards.appOperation.mountWindowsAppearance' | translate }}
+      </summary>
+      <div class="appearance-body">
+        @if (showDiskType) {
+          <div class="disk-type" role="group">
+            <span>{{ 'wizards.appOperation.mountDriveType' | translate }}</span>
+            <button
+              appPill
+              size="sm"
+              type="button"
+              [tone]="networkDrive() ? null : 'accent'"
+              class="mount-disk-local"
+              [selected]="!networkDrive()"
+              [disabled]="showDiskType.disabled"
+              (click)="selectDiskType(false)"
+            >
+              <mat-icon svgIcon="hard-drive"></mat-icon>
+              {{ 'wizards.appOperation.mountLocalDrive' | translate }}
+            </button>
+            <button
+              appPill
+              size="sm"
+              type="button"
+              [tone]="networkDrive() ? 'orange' : null"
+              class="mount-disk-network"
+              [selected]="networkDrive()"
+              [disabled]="showDiskType.disabled"
+              (click)="selectDiskType(true)"
+            >
+              <mat-icon svgIcon="server"></mat-icon>
+              {{ 'wizards.appOperation.mountNetworkDrive' | translate }}
+            </button>
+          </div>
+          <p class="mount-target-hint">
+            {{
+              (networkDrive()
+                ? 'wizards.appOperation.mountNetworkDriveHint'
+                : 'wizards.appOperation.mountLocalDriveHint'
+              ) | translate
+            }}
+          </p>
+        }
+        @if (volumeNameControl(); as volumeName) {
+          <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+            <mat-label>{{
+              (networkDrive()
+                ? 'wizards.appOperation.mountNetworkName'
+                : 'wizards.appOperation.mountDiskName'
+              ) | translate
+            }}</mat-label>
+            <input
+              #volumeInput
+              matInput
+              [value]="displayedVolumeName()"
+              [disabled]="volumeName.disabled"
+              (input)="changeVolumeName(volumeInput.value)"
+              (blur)="volumeName.markAsTouched()"
+              [placeholder]="'wizards.appOperation.mountAutomaticName' | translate"
+              [attr.title]="'wizards.appOperation.mountAutomaticName' | translate"
+            />
+          </mat-form-field>
+        }
+      </div>
+    </details>
+  }
+
+  @if (explorerLabel(); as label) {
+    <div class="explorer-preview">
+      <span>{{ 'wizards.appOperation.mountExplorerPreview' | translate }}</span>
+      <mat-icon
+        [svgIcon]="networkDrive() ? 'server' : 'hard-drive'"
+        [attr.data-tone]="networkDrive() ? 'orange' : 'accent'"
+      ></mat-icon>
+      <strong class="truncate" [attr.title]="label">{{ label }}</strong>
+    </div>
+  }
+}
+
+<ng-template #folderMenu>
+  <div class="material-context-menu limited" cdkMenu appCdkOverlayAutopos data-tone="purple">
+    @if (folderLoading()) {
+      <div class="menu-item disabled">
+        <mat-icon svgIcon="spinner" class="colorful-spinner"></mat-icon>
+        <span class="item-label">{{ 'wizards.appOperation.loading' | translate }}</span>
+      </div>
+    } @else {
+      @if (folderState().currentPath; as parent) {
+        <div class="menu-item disabled" [title]="parent">
+          <span class="item-label truncate">{{ parent }}</span>
+        </div>
+        <button type="button" cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="browseFolder()">
+          <mat-icon svgIcon="arrow-turn-up-left"></mat-icon>
+          <span class="item-label">{{ 'wizards.appOperation.upFolder' | translate }}</span>
+        </button>
+        <button
+          type="button"
+          cdkMenuItem
+          class="menu-item"
+          [title]="parent"
+          (cdkMenuItemTriggered)="useFolderParent()"
+        >
+          <mat-icon svgIcon="folder-open" data-tone="purple"></mat-icon>
+          <span class="item-label">{{ 'wizards.appOperation.mountUseParent' | translate }}</span>
+        </button>
+      }
+      @for (entry of folderOptions(); track entry.Path) {
+        <button
+          type="button"
+          cdkMenuItem
+          class="menu-item"
+          (cdkMenuItemTriggered)="browseFolder(entry.Name)"
+        >
+          <mat-icon svgIcon="folder" data-tone="purple"></mat-icon>
+          <span class="item-label">{{ entry.Name }}</span>
+        </button>
+      } @empty {
+        <div class="empty-state">
+          <span class="item-label">{{ 'wizards.appOperation.noItemsFound' | translate }}</span>
+        </div>
+      }
+    }
+  </div>
+</ng-template>

@@ -1,0 +1,259 @@
+name: "Release Portable"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # --- Windows ---
+          - platform: "windows-latest"
+            os: "windows"
+            arch: "x86_64"
+            file_arch: "x64"
+            rust_target: "x86_64-pc-windows-msvc"
+          - platform: "windows-latest"
+            os: "windows"
+            arch: "aarch64"
+            file_arch: "arm64"
+            rust_target: "aarch64-pc-windows-msvc"
+          # --- Linux ---
+          - platform: "ubuntu-22.04"
+            os: "linux"
+            arch: "x86_64"
+            file_arch: "x64"
+            rust_target: "x86_64-unknown-linux-gnu"
+          - platform: "ubuntu-22.04-arm"
+            os: "linux"
+            arch: "aarch64"
+            file_arch: "arm64"
+            rust_target: "aarch64-unknown-linux-gnu"
+          # --- macOS ---
+          - platform: "macos-15-intel"
+            os: "macos"
+            arch: "x86_64"
+            file_arch: "x64"
+            rust_target: "x86_64-apple-darwin"
+          - platform: "macos-15"
+            os: "macos"
+            arch: "aarch64"
+            file_arch: "arm64"
+            rust_target: "aarch64-apple-darwin"
+
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: "npm"
+
+      - name: Install dependencies (Ubuntu only)
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils zip
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./backend -> target"
+          key: portable-${{ matrix.os }}-${{ matrix.arch }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri (Portable)
+        if: matrix.os != 'macos'
+        run: |
+          npm run tauri build -- --features portable --target ${{ matrix.rust_target }} --no-bundle
+
+      - name: Build portable macOS app bundle
+        if: matrix.os == 'macos'
+        run: npm run tauri build -- --features portable --target ${{ matrix.rust_target }} --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Get Version
+        id: get_version
+        run: node scripts/release-version.cjs backend/desktop/tauri.conf.json
+
+      - name: Prepare Package (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $version = "${{ steps.get_version.outputs.VERSION }}"
+          $arch = "${{ matrix.file_arch }}"
+          $os = "${{ matrix.os }}"
+          $dirName = "RCloneManager"
+          New-Item -ItemType Directory -Force -Path updater-assets
+
+          # Create structure
+          New-Item -ItemType Directory -Force -Path $dirName
+          New-Item -ItemType Directory -Force -Path "$dirName/config"
+
+          # 1. Create settings.json with pre-filled onboarding status
+          $settingsJson = @'
+          {
+            "app_settings": {
+              "core": {
+                "completed_onboarding": true
+              }
+            }
+          }
+          '@
+          Set-Content -Path "$dirName/config/settings.json" -Value $settingsJson
+
+          # 2. Copy Binary (UI and shared resources are embedded)
+          Copy-Item "backend/target/${{ matrix.rust_target }}/release/rclone-manager.exe" "$dirName/RCloneManager.exe"
+
+          # 3. Copy Localized READMEs (all supported languages)
+          Get-ChildItem "resources/portable/README_*" -Exclude "*linux*", "*macos*" | ForEach-Object {
+              $destName = $_.Name
+              (Get-Content $_.FullName).Replace('${VERSION}', $version) | Set-Content "$dirName/$destName"
+          }
+
+          # Zip it
+          Compress-Archive -Path $dirName -DestinationPath "updater-assets/rclone-manager-portable-${version}-${os}-${arch}.zip"
+
+      # --- Packaging for Linux ---
+      - name: Prepare Package (Linux)
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |
+          VERSION="${{ steps.get_version.outputs.VERSION }}"
+          ARCH="${{ matrix.file_arch }}"
+          OS="${{ matrix.os }}"
+          DIR_NAME="RCloneManager"
+
+          # Create structure
+          mkdir -p "$DIR_NAME/config" updater-assets
+
+          # 1. Create settings.json
+          echo '{
+            "app_settings": {
+              "core": {
+                "completed_onboarding": true
+              }
+            }
+          }' > "$DIR_NAME/config/settings.json"
+
+          # 2. Copy Binary & Make Executable (resources are embedded)
+          cp backend/target/${{ matrix.rust_target }}/release/rclone-manager "$DIR_NAME/RCloneManager"
+          chmod +x "$DIR_NAME/RCloneManager"
+
+          # 3. Copy Localized READMEs
+          for f in resources/portable/README_linux_*.txt; do
+              dest_name=$(basename "$f")
+              cp "$f" "$DIR_NAME/$dest_name"
+              sed -i "s/\${VERSION}/$VERSION/g" "$DIR_NAME/$dest_name"
+          done
+
+          # Compress
+          zip -qr "updater-assets/rclone-manager-portable-${VERSION}-${OS}-${ARCH}.zip" "$DIR_NAME"
+
+      - name: Prepare Package (macOS)
+        if: matrix.os == 'macos'
+        shell: bash
+        env:
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+          ARCH: ${{ matrix.file_arch }}
+          TARGET: ${{ matrix.rust_target }}
+        run: |
+          mkdir -p updater-assets
+          "backend/target/$TARGET/release/bundle/macos/RClone Manager.app/Contents/MacOS/rclone-manager" --help
+          ditto -c -k --norsrc --keepParent "backend/target/$TARGET/release/bundle/macos/RClone Manager.app" "updater-assets/rclone-manager-portable-${VERSION}-macos-${ARCH}.zip"
+
+      - name: Sign portable archive and executable
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATE_OS: ${{ matrix.os }}
+          UPDATE_ARCH: ${{ matrix.arch }}
+          UPDATE_TARGET: ${{ matrix.rust_target }}
+          UPDATE_VERSION: ${{ steps.get_version.outputs.VERSION }}
+          FILE_ARCH: ${{ matrix.file_arch }}
+        run: |
+          binary="backend/target/$UPDATE_TARGET/release/rclone-manager"
+          member=RCloneManager/RCloneManager
+          if [ "$UPDATE_OS" = windows ]; then
+            binary="$binary.exe"
+            member="$member.exe"
+          elif [ "$UPDATE_OS" = macos ]; then
+            member='RClone Manager.app/Contents/MacOS/rclone-manager'
+            binary="backend/target/$UPDATE_TARGET/release/bundle/macos/$member"
+          fi
+          archive="updater-assets/rclone-manager-portable-$UPDATE_VERSION-$UPDATE_OS-$FILE_ARCH.zip"
+          node scripts/create-update-manifest.cjs portable "$UPDATE_OS" "$UPDATE_ARCH" "$UPDATE_VERSION" "$binary" updater-assets "$archive" "$member"
+
+      # --- Upload ---
+      - name: Collect portable release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: portable-${{ matrix.os }}-${{ matrix.arch }}
+          path: updater-assets/*
+          if-no-files-found: error
+
+  upload-portable:
+    needs: build-portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Android publishes into the same updater.json. Serialize read/merge/upload.
+    concurrency:
+      group: publish-custom-updater-main
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: portable-*
+          path: artifacts
+      - name: Get Version
+        id: get_version
+        run: node scripts/release-version.cjs backend/desktop/tauri.conf.json
+      - name: Check release before uploading packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+        run: node scripts/publish-custom-updater.cjs --check "v$VERSION" "$VERSION"
+      - name: Upload portable packages
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.get_version.outputs.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: "RClone Manager v${{ steps.get_version.outputs.VERSION }}"
+          draft: true
+          prerelease: ${{ steps.get_version.outputs.PRERELEASE }}
+          files: artifacts/**/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish custom update catalog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+        run: node scripts/publish-custom-updater.cjs "v$VERSION" "$VERSION" artifacts

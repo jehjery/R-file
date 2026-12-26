@@ -1,0 +1,181 @@
+<!-- The click is for the pointer; keyboard and screen reader users get the main action
+     button inside (see _card-primary-action.scss). -->
+<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+<div
+  #card
+  class="workflow-node-card"
+  [class.selected]="isSelected()"
+  [attr.data-tone]="nodeTone()"
+  [ngClass]="statusClass()"
+  (click)="onCardClick($event)"
+  (dblclick)="onInspect($event)"
+  (contextmenu)="$event.preventDefault()"
+>
+  <!-- The node's main action; its buttons sit beside it (see _card-primary-action.scss). -->
+  <button type="button" class="card-primary-action" [attr.aria-label]="displayTitle()"></button>
+  <!-- Node Header -->
+  <div class="node-header">
+    <div class="node-category-wrapper">
+      <span appPill size="xs" [tone]="nodeTone()">
+        {{ 'flow.workflow.category.' + node().category | translate }}
+      </span>
+      @if (isLiveActive()) {
+        <span class="node-live-badge" [attr.title]="liveStatusLabelKey() | translate">
+          <span class="live-dot"></span>
+          <span>{{ liveStatusLabelKey() | translate }}</span>
+        </span>
+      }
+    </div>
+
+    <!-- Quick action buttons -->
+    <div class="node-actions">
+      @if (nodeJob(); as job) {
+        <button
+          type="button"
+          class="action-button job-btn"
+          [class.is-running]="job.status === 'Running'"
+          (click)="onInspectJob($event)"
+          [attr.title]="'flow.workflow.actions.inspectJob' | translate"
+        >
+          <mat-icon svgIcon="jobs"></mat-icon>
+        </button>
+      }
+      <button
+        type="button"
+        class="action-button"
+        (click)="onInspect($event)"
+        [attr.title]="'flow.workflow.toolbar.toggleInspector' | translate"
+      >
+        <mat-icon svgIcon="gear"></mat-icon>
+      </button>
+      <button
+        type="button"
+        class="action-button"
+        (click)="onDuplicate($event)"
+        [attr.title]="'flow.workflow.actions.duplicate' | translate"
+      >
+        <mat-icon svgIcon="copy"></mat-icon>
+      </button>
+      <button
+        type="button"
+        class="action-button danger"
+        (click)="onDelete($event)"
+        [attr.title]="'flow.workflow.actions.delete' | translate"
+      >
+        <mat-icon svgIcon="trash"></mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Node Body: Icon + Title & Subtitle + Execution Feedback -->
+  <div class="node-body">
+    <div class="node-icon-box">
+      <mat-icon [svgIcon]="nodeIcon()"></mat-icon>
+    </div>
+    <div class="node-text-content">
+      <div class="node-title truncate" [attr.title]="displayTitle()">{{ displayTitle() }}</div>
+      @if (displaySubtitle()) {
+        <div class="node-subtitle truncate" [attr.title]="displaySubtitle()">
+          {{ displaySubtitle() }}
+        </div>
+      }
+    </div>
+
+    @if (node().state && node().state !== 'idle') {
+      <div
+        class="node-execution-badge"
+        [ngClass]="'badge-' + node().state"
+        [class.has-job]="!!nodeJob()"
+        role="button"
+        tabindex="0"
+        (click)="onBadgeClick($event)"
+        (keydown.enter)="onBadgeClick($event)"
+        [attr.title]="
+          nodeJob()
+            ? ('flow.workflow.status.' + node().state | translate) +
+              ' - ' +
+              ('flow.workflow.actions.inspectJob' | translate)
+            : ('flow.workflow.status.' + node().state | translate) +
+              (node().lastDurationMs ? ' (' + node().lastDurationMs + 'ms)' : '')
+        "
+      >
+        @if (node().state === 'running') {
+          <mat-icon svgIcon="spinner"></mat-icon>
+        } @else if (node().state === 'success') {
+          <mat-icon svgIcon="check-circle"></mat-icon>
+        } @else if (node().state === 'failed') {
+          <mat-icon svgIcon="circle-xmark"></mat-icon>
+        } @else if (node().state === 'skipped') {
+          <mat-icon svgIcon="pause"></mat-icon>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Dedicated Structured Port Rows -->
+  @if (portRows().length > 0) {
+    <div class="node-ports">
+      @for (row of portRows(); track row.inputPort?.id || row.outputPort?.id) {
+        <div class="port-row">
+          <!-- Left Input Port Slot (if present) -->
+          @if (row.inputPort; as inPort) {
+            <div
+              class="port-slot port-slot-in"
+              [attr.title]="
+                inPort.labelKey
+                  ? (inPort.labelKey | translate: inPort.labelParams)
+                  : inPort.label || inPort.name
+              "
+            >
+              <div
+                class="port-handle input-handle"
+                [attr.data-node-id]="node().id"
+                [attr.data-port-id]="inPort.id"
+                [attr.data-port-type]="inPort.type"
+                [attr.data-is-output]="false"
+              ></div>
+              <span class="port-label truncate">{{
+                inPort.labelKey
+                  ? (inPort.labelKey | translate: inPort.labelParams)
+                  : inPort.label || inPort.name
+              }}</span>
+            </div>
+          }
+
+          <!-- Right Output Port Slot (if present) -->
+          @if (row.outputPort; as outPort) {
+            <div
+              class="port-slot port-slot-out"
+              [attr.title]="
+                outPort.labelKey
+                  ? (outPort.labelKey | translate: outPort.labelParams)
+                  : outPort.label || outPort.name
+              "
+            >
+              <span class="port-label truncate">{{
+                outPort.labelKey
+                  ? (outPort.labelKey | translate: outPort.labelParams)
+                  : outPort.label || outPort.name
+              }}</span>
+              <div
+                class="port-handle output-handle"
+                [attr.data-node-id]="node().id"
+                [attr.data-port-id]="outPort.id"
+                [attr.data-port-type]="outPort.type"
+                [attr.data-is-output]="true"
+              ></div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Error Message Banner -->
+  @if (node().errorMessage) {
+    <div class="node-error-message" [attr.title]="errorText()">
+      <mat-icon svgIcon="warning" class="error-icon"></mat-icon>
+      <span class="error-text truncate">{{ errorText() }}</span>
+    </div>
+  }
+</div>

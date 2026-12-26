@@ -1,0 +1,104 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.location-switch,
+.disk-type {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+// The letters sit in the same grey box as a path row, so the target reads as one field.
+.path-list.drive-letters {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+}
+
+.drive-letter-resolved {
+  opacity: 0.7;
+}
+
+.explorer-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  color: var(--dim-color);
+  font-size: var(--font-size-sm);
+
+  strong {
+    color: var(--window-fg-color);
+    font-weight: 600;
+  }
+
+  mat-icon {
+    flex: none;
+    width: var(--icon-size-sm);
+    height: var(--icon-size-sm);
+  }
+}
+
+.windows-appearance {
+  .appearance-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding-block-start: var(--space-xs);
+  }
+
+  &[open] .appearance-title mat-icon {
+    transform: rotate(90deg);
+  }
+}
+
+.appearance-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--dim-color);
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  mat-icon {
+    width: var(--icon-size-sm);
+    height: var(--icon-size-sm);
+    transition: var(--transition-fast);
+  }
+}
+
+.disk-type {
+  align-items: center;
+
+  > span {
+    color: var(--dim-color);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+}
+
+.mount-target-hint {
+  color: var(--dim-color);
+  font-size: var(--font-size-sm);
+  margin-block: 0;
+
+  // The status line under the name comes and goes while typing: keep its place.
+  &.folder-hint {
+    min-block-size: 2lh;
+  }
+
+  [data-tone="warn"] {
+    color: var(--tone);
+  }
+}

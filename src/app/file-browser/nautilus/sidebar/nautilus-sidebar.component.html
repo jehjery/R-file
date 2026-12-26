@@ -1,0 +1,447 @@
+<!-- The whole sidebar, its header included, is the file browser's navigation. -->
+<div class="nautilus-layout" role="navigation" [attr.aria-label]="title() | translate">
+  <mat-toolbar data-tauri-drag-region>
+    <div class="header-start">
+      <button
+        mat-icon-button
+        (click)="onToggleSearch()"
+        [class.active]="isSearchMode()"
+        [attr.aria-pressed]="isSearchMode()"
+        [attr.title]="'nautilus.sidebar.toggleSearch' | translate"
+        [attr.aria-label]="'nautilus.sidebar.toggleSearch' | translate"
+      >
+        <mat-icon svgIcon="search"></mat-icon>
+      </button>
+      @if (showDeviceSync()) {
+        <button
+          type="button"
+          class="action-button"
+          [title]="'treeSync.title' | translate"
+          [attr.aria-label]="'treeSync.title' | translate"
+          (click)="showSyncFolders.emit()"
+        >
+          <mat-icon svgIcon="sync"></mat-icon>
+        </button>
+      }
+    </div>
+    <div class="header-center">
+      <span>{{ title() | translate }}</span>
+    </div>
+    <div class="header-end">
+      @if (!isPickerMode()) {
+        <button
+          mat-icon-button
+          [cdkMenuTriggerFor]="sidebarMainMenu"
+          [cdkMenuPosition]="[
+            { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+          ]"
+          [attr.title]="'nautilus.sidebar.configureTitle' | translate"
+          [attr.aria-label]="'nautilus.sidebar.configureTitle' | translate"
+        >
+          <mat-icon svgIcon="menu-bar"></mat-icon>
+        </button>
+      }
+    </div>
+  </mat-toolbar>
+
+  <div class="nautilus-scroll-content">
+    <div class="sidebar-nav">
+      <!-- Starred -->
+      <button
+        class="sidebar-item"
+        data-sidebar-starred="true"
+        [class.selected]="starredMode()"
+        [attr.aria-current]="starredMode() || null"
+        [class.drag-over]="isDragging() && hoveredSidebarItem() === 'starred'"
+        (click)="starredSelected.emit()"
+        (dragover)="$event.preventDefault()"
+        (drop)="droppedToStarred.emit($event)"
+        [cdkContextMenuTriggerFor]="sidebarStarredMenu"
+        (cdkContextMenuOpened)="menuCtrl.reset()"
+      >
+        <mat-icon svgIcon="star"></mat-icon>
+        <span>{{ 'nautilus.titles.starred' | translate }}</span>
+      </button>
+
+      <hr class="sidebar-rule" />
+
+      <!-- Bookmarks -->
+      <div class="sidebar-section-header">
+        {{ 'nautilus.titles.bookmarks' | translate }}
+      </div>
+
+      <div
+        class="bookmark-drop-reveal"
+        [class.expanded]="canBookmarkDrag() && !isPickerMode()"
+        [attr.aria-hidden]="!canBookmarkDrag() || isPickerMode()"
+      >
+        <div class="bookmark-drop-clip">
+          <div
+            class="bookmark-drop-target"
+            [attr.data-sidebar-bookmarks-header]="
+              canBookmarkDrag() && !isPickerMode() ? 'true' : null
+            "
+            [class.drag-over]="hoveredSidebarItem() === 'bookmarks-header'"
+          >
+            <mat-icon svgIcon="bookmark"></mat-icon>
+            <span>{{ 'nautilus.bookmarks.dropHint' | translate }}</span>
+          </div>
+        </div>
+      </div>
+
+      @for (item of bookmarkViewModels(); track item.key) {
+        <button
+          class="sidebar-item"
+          [attr.data-sidebar-bookmark-key]="getItemKey(item.bm)"
+          [class.selected]="item.key === activeBookmarkKey()"
+          [attr.aria-current]="item.key === activeBookmarkKey() || null"
+          [class.drag-over]="
+            isDragging() && hoveredSidebarItem() === 'bookmark:' + getItemKey(item.bm)
+          "
+          (click)="onOpenBookmark(item.bm)"
+          (dragover)="$event.preventDefault()"
+          (drop)="droppedToBookmark.emit({ event: $event, target: item.bm })"
+          [cdkContextMenuTriggerFor]="sidebarBookmarkMenu"
+          (cdkContextMenuOpened)="menuCtrl.reset()"
+          [cdkContextMenuTriggerData]="{ $implicit: item.bm }"
+        >
+          <mat-icon
+            [svgIcon]="
+              item.bm.meta.remoteType ? iconService.getIconName(item.bm.meta.remoteType) : 'folder'
+            "
+          ></mat-icon>
+          <span>{{ item.bm.entry.Name }}</span>
+        </button>
+      } @empty {
+        <p class="empty-hint">{{ 'nautilus.bookmarks.emptyHint' | translate }}</p>
+      }
+
+      @for (group of localGroups(); track group.title) {
+        @if (group.entries.length) {
+          <hr class="sidebar-rule" />
+          <div class="sidebar-section-header">{{ group.title | translate }}</div>
+          @for (drive of group.entries; track drive.name) {
+            <ng-container
+              [ngTemplateOutlet]="remoteItem"
+              [ngTemplateOutletContext]="{
+                remote: drive,
+                icon: group.disk ? 'hard-drive' : 'folder',
+                label: localLabel(drive),
+              }"
+            ></ng-container>
+          }
+        }
+      }
+
+      <!-- Cloud Remotes -->
+      @if (displayCloudRemotes().length > 0) {
+        <hr class="sidebar-rule" />
+        <div class="sidebar-section-header">{{ 'nautilus.titles.cloud' | translate }}</div>
+        @for (remote of displayCloudRemotes(); track remote.name) {
+          <ng-container
+            [ngTemplateOutlet]="remoteItem"
+            [ngTemplateOutletContext]="{
+              remote: remote,
+              icon: iconService.getIconName(remote.type),
+              label: remote.label,
+            }"
+          ></ng-container>
+        }
+      }
+    </div>
+  </div>
+  @if (!isPickerMode() && (deviceRows().length || transfers().length)) {
+    <section class="storage-footer">
+      @if (transfers().length) {
+        <div class="footer-heading">
+          {{ 'treeSidebar.running' | translate }} ({{ transfers().length }})
+        </div>
+        @for (row of transfers(); track row.id) {
+          <div class="transfer-row" [title]="row.name">
+            <div class="summary-line">
+              <b>{{ 'fileBrowser.operations.types.' + row.type | translate }}</b>
+              <span class="compact-name">{{ row.label }}</span>
+              <b>{{ row.percent === null ? '…' : row.percent + '%' }}</b>
+            </div>
+            <progress
+              [attr.aria-label]="row.label || row.type"
+              [attr.value]="row.percent"
+              max="100"
+            ></progress>
+            <div class="summary-line numbers">
+              <span>{{ row.amount }}</span
+              ><span>{{ row.speed }}</span>
+            </div>
+          </div>
+        }
+      }
+      @if (deviceRows().length) {
+        <div class="footer-heading">{{ 'treeSidebar.devices' | translate }}</div>
+        @for (d of deviceRows(); track d.id) {
+          <div class="summary-line device-row" [title]="d.model || d.bus">
+            <mat-icon [svgIcon]="d.bus === 'Network' ? 'link' : 'hard-drive'"></mat-icon>
+            <span class="compact-name">{{
+              d.bus === 'Network' ? ('treeSidebar.network' | translate) : d.bus
+            }}</span>
+            <b>{{ d.letters.join(' · ') }}</b>
+            @if (d.size) {
+              <span class="capacity">{{ sizeLabel(d.size) }}</span>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+</div>
+
+<!-- Remote item template -->
+<ng-template #remoteItem let-folder="folder" let-remote="remote" let-icon="icon" let-label="label">
+  @let path = folder?.entry?.Path ?? '';
+  @let opened = branch(remote, path);
+  @let current =
+    nautilusRemote()?.name === remote.name &&
+    currentPath() === path &&
+    !starredMode() &&
+    !anyBookmarkSelected();
+  <div class="tree-node">
+    <div class="tree-row" [attr.data-size-key]="branchKey(remote, path)">
+      <button
+        class="tree-toggle"
+        (keydown)="treeKey($event, remote, path)"
+        [attr.aria-expanded]="!!opened"
+        [attr.aria-label]="
+          ((opened ? 'common.hide' : 'common.show') | translate) +
+          ' ' +
+          (folder ? label : (label | translate))
+        "
+        (click)="toggleFolder(remote, path); focusRow($event)"
+        tabindex="-1"
+      >
+        <span aria-hidden="true">{{ opened ? '⌄' : '›' }}</span>
+      </button>
+      @if (folder) {
+        <button
+          class="sidebar-item tree-name"
+          [class.selected]="current"
+          [attr.aria-current]="current || null"
+          [attr.title]="path"
+          [attr.data-sidebar-bookmark-key]="getItemKey(folder)"
+          [class.drag-over]="
+            isDragging() && hoveredSidebarItem() === 'bookmark:' + getItemKey(folder)
+          "
+          (keydown)="treeKey($event, remote, path)"
+          (click)="selectFolder(remote, path)"
+          (auxclick)="$event.button === 1 && bookmarkOpenedInNewTab.emit(folder)"
+        >
+          <mat-icon svgIcon="folder"></mat-icon><span class="item-label">{{ label }}</span>
+        </button>
+      } @else {
+        <button
+          class="sidebar-item tree-name"
+          (keydown)="treeKey($event, remote, path)"
+          [attr.data-sidebar-remote-name]="remote.name"
+          [class.selected]="current"
+          [attr.aria-current]="current || null"
+          [class.drag-over]="isDragging() && hoveredSidebarItem() === 'remote:' + remote.name"
+          [attr.title]="driveTooltips().get(remote.name) ?? ''"
+          (click)="onSelectRemote(remote)"
+          (dragover)="$event.preventDefault()"
+          (drop)="droppedToRemote.emit({ event: $event, target: remote })"
+          [cdkContextMenuTriggerFor]="sidebarRemoteMenu"
+          (cdkContextMenuOpened)="menuCtrl.reset()"
+          [cdkContextMenuTriggerData]="{ $implicit: remote }"
+        >
+          <mat-icon [svgIcon]="icon"></mat-icon>
+          <span class="item-label">
+            {{ label | translate }}
+          </span>
+        </button>
+      }
+      @let info = usage().get(branchKey(remote, path));
+      <span class="tree-usage" [attr.title]="info?.detail ?? null">{{ info?.text ?? '…' }}</span>
+    </div>
+    @if (opened) {
+      @if (opened.state === 'loading') {
+        <span class="tree-message" role="status">{{ 'common.loading' | translate }}</span>
+      } @else if (opened.state === 'error') {
+        <button class="tree-message" (click)="toggleFolder(remote, path, true)">
+          {{ 'common.error' | translate }} · {{ 'common.retry' | translate }}
+        </button>
+      } @else {
+        @for (child of visibleFolders(opened); track getItemKey(child)) {
+          <ng-container
+            [ngTemplateOutlet]="remoteItem"
+            [ngTemplateOutletContext]="{
+              remote: remote,
+              folder: child,
+              label: child.entry.Name,
+              icon: 'folder',
+            }"
+          ></ng-container>
+        } @empty {
+          <span class="tree-message" role="status">—</span>
+        }
+      }
+    }
+  </div>
+</ng-template>
+
+<!-- Context menus -->
+<ng-template #sidebarStarredMenu>
+  <div
+    class="material-context-menu sliding-container sidebar-sliding-container"
+    cdkMenu
+    [style.height.px]="menuCtrl.contextMenuHeight()"
+    [appSlidingMenu]="menuCtrl.currentMenuView()"
+  >
+    <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
+      <!-- Main Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
+        <button class="menu-item" (click)="starredSelected.emit()">
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #sidebarMainMenu>
+  <div class="material-context-menu" cdkMenu>
+    <button class="menu-item" cdkMenuItem (click)="toggleVietnamese()">
+      <span class="item-label">{{
+        language.getCurrentLang() === 'vi-VN' ? 'English' : 'Tiếng Việt'
+      }}</span>
+    </button>
+    <button class="menu-item" cdkMenuItem (click)="onConfigureSidebar()">
+      <span class="item-label">{{ 'nautilus.sidebar.configureTitle' | translate }}</span>
+    </button>
+    <button class="menu-item" cdkMenuItem (click)="requestPreferences.emit()">
+      <span class="item-label">{{ 'modals.preferences.fileBrowserTitle' | translate }}</span>
+    </button>
+    <mat-divider></mat-divider>
+    <button class="menu-item" cdkMenuItem (click)="requestShortcuts.emit()">
+      <span class="item-label">{{ 'shortcuts.title' | translate }}</span>
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #sidebarRemoteMenu let-remote>
+  <div
+    class="material-context-menu sliding-container sidebar-sliding-container"
+    cdkMenu
+    [style.height.px]="menuCtrl.contextMenuHeight()"
+    [appSlidingMenu]="menuCtrl.currentMenuView()"
+  >
+    <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
+      <!-- Main Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
+        <button
+          class="menu-item space-between"
+          appPersistentMenuItem
+          data-slide-menu="open"
+          (cdkMenuItemTriggered)="menuCtrl.openSubmenu()"
+        >
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+          <mat-icon svgIcon="chevron-right"></mat-icon>
+        </button>
+        <mat-divider></mat-divider>
+        <button class="menu-item" cdkMenuItem (click)="requestIndex.emit(remote)">
+          <span class="item-label">{{ 'nautilus.contextMenu.generateIndex' | translate }}...</span>
+        </button>
+        @if (hasFeature(remote, 'CleanUp')) {
+          <button class="menu-item danger-item" cdkMenuItem (click)="requestCleanup.emit(remote)">
+            <span class="item-label">{{ 'nautilus.contextMenu.emptyTrash' | translate }}</span>
+          </button>
+          <mat-divider></mat-divider>
+        }
+        <button class="menu-item" cdkMenuItem (click)="requestAbout.emit(remote)">
+          <span class="item-label">{{ 'nautilus.contextMenu.about' | translate }}</span>
+        </button>
+      </div>
+
+      <!-- Open Submenu Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
+        <button
+          class="menu-item centered-item"
+          appPersistentMenuItem
+          data-slide-menu="back"
+          (cdkMenuItemTriggered)="menuCtrl.goBack()"
+        >
+          <span class="item-label">{{ 'common.back' | translate }}</span>
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <button class="menu-item" cdkMenuItem (click)="onSelectRemote(remote)">
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+        </button>
+        <button class="menu-item" cdkMenuItem (click)="onOpenRemoteInNewTab(remote)">
+          <span class="item-label">{{ 'nautilus.contextMenu.openNewTab' | translate }}</span>
+        </button>
+        <button class="menu-item" cdkMenuItem (click)="onOpenRemoteInNewWindow(remote)">
+          <span class="item-label">{{ 'nautilus.contextMenu.openNewWindow' | translate }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #sidebarBookmarkMenu let-bookmark>
+  <div
+    class="material-context-menu sliding-container sidebar-sliding-container"
+    cdkMenu
+    [style.height.px]="menuCtrl.contextMenuHeight()"
+    [appSlidingMenu]="menuCtrl.currentMenuView()"
+  >
+    <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
+      <!-- Main Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
+        <button
+          class="menu-item space-between"
+          appPersistentMenuItem
+          data-slide-menu="open"
+          (cdkMenuItemTriggered)="menuCtrl.openSubmenu()"
+        >
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+          <mat-icon svgIcon="chevron-right"></mat-icon>
+        </button>
+        <mat-divider></mat-divider>
+        <button class="menu-item" cdkMenuItem (click)="requestProperties.emit(bookmark)">
+          <span class="item-label">{{ 'nautilus.contextMenu.properties' | translate }}</span>
+        </button>
+        <mat-divider></mat-divider>
+        <button
+          class="menu-item danger-item"
+          cdkMenuItem
+          (click)="requestBookmarkRemoval.emit(bookmark)"
+        >
+          <span class="item-label">{{ 'nautilus.contextMenu.removeBookmark' | translate }}</span>
+        </button>
+      </div>
+
+      <!-- Open Submenu Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
+        <button
+          class="menu-item centered-item"
+          appPersistentMenuItem
+          data-slide-menu="back"
+          (cdkMenuItemTriggered)="menuCtrl.goBack()"
+        >
+          <span class="item-label">{{ 'common.back' | translate }}</span>
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <button class="menu-item" cdkMenuItem (click)="onOpenBookmark(bookmark)">
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+        </button>
+        <button class="menu-item" cdkMenuItem (click)="onOpenBookmarkInNewTab(bookmark)">
+          <span class="item-label">{{ 'nautilus.contextMenu.openNewTab' | translate }}</span>
+        </button>
+        <button class="menu-item" cdkMenuItem (click)="onOpenBookmarkInNewWindow(bookmark)">
+          <span class="item-label">{{ 'nautilus.contextMenu.openNewWindow' | translate }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</ng-template>

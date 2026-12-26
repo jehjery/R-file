@@ -1,0 +1,141 @@
+@use "../../../styles/mixins" as *;
+
+.tabs-container {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-color);
+
+  @include scroll-edge-fades(var(--view-bg-color), calc(var(--space-2xl) + var(--space-sm)));
+
+  > .action-button {
+    margin-inline: var(--space-xs) var(--space-xxs);
+    background: transparent;
+  }
+}
+
+.tabs-scroll-container {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+}
+
+.tabs-bar {
+  display: flex;
+  align-items: center;
+  padding: var(--space-xxs);
+  min-width: 100%;
+  box-sizing: border-box;
+
+  .tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) 44px var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-xs);
+    flex: 1 1 100px;
+    min-width: 100px;
+    max-width: 24ch;
+    margin: 0 2px;
+    position: relative;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+    transition:
+      var(--transition-fast),
+      transform 150ms ease,
+      flex 200ms ease,
+      min-width 200ms ease;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: 25%;
+      bottom: 25%;
+      width: 1px;
+      background-color: var(--dim-color);
+      opacity: 0.3;
+      transition: opacity 0.15s ease;
+    }
+
+    &:first-child::before {
+      display: none;
+    }
+
+    &.active::before,
+    &:hover::before {
+      opacity: 0 !important;
+    }
+
+    &.active + .tab::before,
+    &:hover + .tab::before {
+      opacity: 0 !important;
+    }
+
+    &.active {
+      background: var(--selected-bg-color);
+      font-weight: 600;
+    }
+
+    &:hover:not(.active) {
+      background: var(--hover-bg-color);
+    }
+
+    &.file-drag-over {
+      background: rgba(var(--accent-color-rgb), 0.15);
+      outline: 2px solid var(--accent-color);
+      color: var(--accent-color);
+    }
+
+    &.is-dragging {
+      opacity: 0;
+    }
+
+    .tab-title {
+      display: block;
+      max-width: calc(100% - 44px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--font-size-md);
+      text-align: center;
+      margin: 0 auto;
+      color: var(--window-fg-color);
+    }
+
+    .close-tab {
+      position: absolute;
+      right: var(--space-xs);
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--icon-size-md);
+      height: var(--icon-size-md);
+      background: none;
+      border: none;
+      border-radius: var(--radius-circle);
+      color: var(--window-fg-color);
+      cursor: pointer;
+      padding: var(--space-xxs);
+      transition: var(--transition-fast);
+
+      &:hover {
+        background: var(--selected-bg-color);
+      }
+
+      mat-icon {
+        width: var(--icon-size-xs);
+        height: var(--icon-size-xs);
+        font-size: var(--icon-size-xs);
+      }
+    }
+  }
+}

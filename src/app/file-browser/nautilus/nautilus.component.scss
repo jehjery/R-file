@@ -1,0 +1,271 @@
+/* ==========================================================================
+   1. Main Container & Sidenav
+   ========================================================================== */
+
+.nautilus-overlay-pane {
+  width: 100vw;
+  height: 100dvh;
+  --sidebar-width: clamp(210px, 24vw, 330px);
+
+  // CDK overlay is positioned against the raw viewport — needs its own insets
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+
+  @media (max-width: 679px) {
+    --sidebar-width: unset;
+  }
+}
+
+.nautilus-sidenav {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  width: var(--sidebar-width);
+  background-color: var(--sidebar-bg-color);
+}
+
+/* ==========================================================================
+   2. Main Content Area
+   ========================================================================== */
+
+.nautilus-main-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.nautilus-content {
+  display: grid;
+  // Keep pane overlays (including lasso) below the selection summary.
+  isolation: isolate;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* ==========================================================================
+   3. Split View
+   ========================================================================== */
+
+.split-divider {
+  width: var(--space-xs);
+  background: var(--sidebar-bg-color);
+  cursor: col-resize;
+  touch-action: none;
+  position: relative;
+  transition: var(--transition-fast);
+  z-index: 20;
+
+  &:hover,
+  &:active {
+    background: var(--accent-color);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 40px;
+    border-left: 1px solid var(--dim-color);
+    border-right: 1px solid var(--dim-color);
+    opacity: 0.5;
+  }
+}
+
+/* ==========================================================================
+   4. View Menu Popups
+   ========================================================================== */
+
+.icon-size-control {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  min-height: 40px;
+
+  .control-label {
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--window-fg-color);
+  }
+
+  .control-buttons {
+    display: flex;
+    gap: var(--space-xxs);
+
+    .icon-button {
+      all: unset;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-xs);
+      cursor: pointer;
+      transition: var(--transition-fast);
+      background: var(--sidebar-bg-color);
+      color: var(--window-fg-color);
+
+      mat-icon {
+        width: 18px;
+        height: 18px;
+        font-size: 18px;
+      }
+
+      &:hover:not(:disabled) {
+        background: var(--hover-bg-color);
+      }
+
+      &:active:not(:disabled) {
+        background: var(--active-bg-color);
+      }
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+    }
+  }
+}
+
+.menu-section-label {
+  padding: var(--space-xs) var(--space-sm) var(--space-xxs);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dim-color);
+}
+
+.menu-item .selection-icon {
+  margin-left: auto;
+  margin-right: 0;
+  color: var(--accent-color);
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+/* ==========================================================================
+   5. Selection Info Bar
+   ========================================================================== */
+
+// One line on any width: a long name is shortened, what is selected and its size stay.
+.selection-info-container {
+  position: absolute;
+  bottom: var(--bottom-bar-offset);
+  right: var(--space-xxs);
+  max-width: calc(100% - 2 * var(--space-xxs));
+  display: flex;
+  gap: 0.3em;
+  font-weight: 500;
+  font-size: var(--font-size-md);
+  color: var(--window-fg-color);
+  background: var(--sidebar-bg-color);
+  padding: var(--space-xxs) var(--space-md);
+  border-radius: var(--radius-sm);
+  z-index: 5;
+}
+
+.selection-detail {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   6. File Picker Actions
+   ========================================================================== */
+
+.picker-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+
+  &.desktop-picker {
+    box-shadow: inset 0 1px 0 var(--card-shade-color);
+    padding-bottom: var(--space-sm);
+  }
+}
+
+/* ==========================================================================
+   7. Android Share Banner
+   ========================================================================== */
+
+.android-share-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: color-mix(in srgb, var(--accent-color) 15%, var(--card-bg-color));
+
+  .share-label {
+    flex: 1;
+    font-size: var(--font-size-sm);
+    color: var(--window-fg-color);
+    font-weight: 500;
+  }
+
+  .share-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+  }
+}
+.scope-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-sm);
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+}
+.scope-bar button,
+.machine-results button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius-xs);
+  padding: var(--space-xs) var(--space-sm);
+  cursor: pointer;
+}
+.scope-bar button.chosen {
+  background: var(--accent-color);
+  color: var(--accent-fg-color);
+}
+.machine-results {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-xxs) var(--space-sm);
+}
+.machine-results button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.machine-results button[aria-pressed="true"] {
+  background: var(--selected-bg-color);
+  outline: 1px solid var(--accent-color);
+}
+.machine-results button:hover,
+.scope-bar button:not(.chosen):hover {
+  background: var(--hover-bg-color);
+}
+.machine-results small {
+  display: block;
+  opacity: 0.75;
+  margin: var(--space-xxs) 0 0 var(--space-xl);
+}

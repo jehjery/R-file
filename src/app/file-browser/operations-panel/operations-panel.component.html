@@ -1,0 +1,293 @@
+@if (hasJobs()) {
+  @let progress = overallProgress();
+  @let active = activeCount();
+  <button
+    type="button"
+    class="ops-indicator"
+    [class.busy]="progress !== null"
+    [cdkMenuTriggerFor]="isMobile() ? null : popover"
+    [cdkMenuPosition]="[
+      { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+    ]"
+    (click)="onIndicatorClick()"
+    [attr.title]="'fileBrowser.operations.title' | translate"
+    [attr.aria-label]="'fileBrowser.operations.title' | translate"
+  >
+    @if (progress !== null) {
+      <svg
+        class="ops-ring"
+        [class.indeterminate]="progress < 0"
+        viewBox="0 0 36 36"
+        aria-hidden="true"
+      >
+        <circle class="ops-ring-track" cx="18" cy="18" r="15" pathLength="100"></circle>
+        <circle
+          class="ops-ring-value"
+          cx="18"
+          cy="18"
+          r="15"
+          pathLength="100"
+          [attr.stroke-dasharray]="progress < 0 ? '25 75' : progress + ' 100'"
+        ></circle>
+      </svg>
+    }
+    <mat-icon svgIcon="jobs"></mat-icon>
+    @if (active > 0) {
+      <span class="ops-count" appPill="solid" tone="primary" size="xs">{{ active }}</span>
+    }
+  </button>
+}
+
+<ng-template #popover>
+  <div class="ops-popover" cdkMenu>
+    <ng-container [ngTemplateOutlet]="list" />
+  </div>
+</ng-template>
+
+<ng-template #list>
+  <section class="ops-list" [attr.aria-label]="'fileBrowser.operations.title' | translate">
+    <header class="ops-list-header">
+      <span>{{ 'fileBrowser.operations.title' | translate }}</span>
+      @if (hasFinished()) {
+        <button type="button" class="ops-clear" (click)="clearFinished()">
+          {{ 'fileBrowser.operations.clearFinished' | translate }}
+        </button>
+      }
+    </header>
+
+    <div class="ops-rows">
+      @for (upload of preparingUploads(); track upload.group) {
+        <div class="ops-row" role="status" aria-live="polite" [attr.aria-busy]="!upload.paused">
+          <div class="ops-row-head">
+            <mat-icon svgIcon="file-arrow-up" data-tone="accent"></mat-icon>
+            <div class="ops-text">
+              <div class="ops-title">
+                <span class="ops-what truncate">{{
+                  'fileBrowser.operations.filesCount' | translate: { count: upload.files }
+                }}</span>
+                <span class="ops-arrow" aria-hidden="true">→</span>
+                <span class="ops-where truncate" [title]="upload.remote + upload.path">{{
+                  uploadWhere(upload)
+                }}</span>
+              </div>
+              <div class="ops-status">
+                {{ 'fileBrowser.operations.types.upload' | translate }} ·
+                @if (upload.paused; as paused) {
+                  {{
+                    paused.missing === 0
+                      ? ('fileBrowser.operations.uploadPausedConnection' | translate)
+                      : ('fileBrowser.operations.uploadPausedReselect'
+                        | translate: { count: paused.missing })
+                  }}
+                } @else if (upload.sent > 0) {
+                  {{ upload.sent | formatFileSize }} / {{ upload.total | formatFileSize }}
+                } @else {
+                  {{ 'shared.transferActivity.status.preparing' | translate }}
+                }
+              </div>
+            </div>
+            <div class="ops-actions">
+              @if (upload.paused; as paused) {
+                @if (paused.missing === 0) {
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="resumeUpload(upload)"
+                    [attr.title]="'fileBrowser.operations.resumeUpload' | translate"
+                    [attr.aria-label]="'fileBrowser.operations.resumeUpload' | translate"
+                  >
+                    <mat-icon svgIcon="rotate-right"></mat-icon>
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="pickResumeFiles(upload, filesInput)"
+                    [attr.title]="'fileBrowser.operations.resumeWithFiles' | translate"
+                    [attr.aria-label]="'fileBrowser.operations.resumeWithFiles' | translate"
+                  >
+                    <mat-icon svgIcon="file-arrow-up"></mat-icon>
+                  </button>
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="pickResumeFiles(upload, folderInput)"
+                    [attr.title]="'fileBrowser.operations.resumeWithFolder' | translate"
+                    [attr.aria-label]="'fileBrowser.operations.resumeWithFolder' | translate"
+                  >
+                    <mat-icon svgIcon="folder-open"></mat-icon>
+                  </button>
+                }
+              }
+              <button
+                type="button"
+                class="action-button"
+                (click)="remoteOps.cancelWebUpload(upload.group)"
+                [attr.title]="'fileBrowser.operations.cancelJob' | translate"
+                [attr.aria-label]="'fileBrowser.operations.cancelJob' | translate"
+              >
+                <mat-icon svgIcon="stop" data-tone="warn"></mat-icon>
+              </button>
+            </div>
+          </div>
+          <mat-progress-bar
+            data-tone="accent"
+            [mode]="upload.paused || upload.sent > 0 ? 'determinate' : 'indeterminate'"
+            [value]="upload.total ? (upload.sent / upload.total) * 100 : 0"
+            [attr.aria-label]="'shared.transferActivity.status.preparing' | translate"
+          ></mat-progress-bar>
+        </div>
+      }
+
+      @for (row of rows(); track row.job.execute_id || row.job.jobid) {
+        @let job = row.job;
+        <!-- The click is for the pointer; keyboard and screen reader users get the main action
+             button inside (see _card-primary-action.scss). -->
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+        <div
+          class="ops-row"
+          [attr.title]="'common.viewDetails' | translate"
+          (click)="showDetails(job)"
+        >
+          <!-- The row's main action; its buttons sit beside it (see _card-primary-action.scss). -->
+          <button
+            type="button"
+            class="card-primary-action"
+            [attr.aria-label]="row.what + (row.where ? ' → ' + row.where : '')"
+          ></button>
+          <div class="ops-row-head">
+            <mat-icon [svgIcon]="row.icon" [attr.data-tone]="row.tone"></mat-icon>
+            <div class="ops-text">
+              <div class="ops-title">
+                <span class="ops-what truncate" [title]="row.sourceText">{{ row.what }}</span>
+                @if (row.where) {
+                  <span class="ops-arrow" aria-hidden="true">→</span>
+                  <span class="ops-where truncate" [title]="job.destination">{{ row.where }}</span>
+                }
+              </div>
+              <div
+                class="ops-status"
+                [class.ok]="job.status === 'Completed'"
+                [class.err]="job.status === 'Failed'"
+              >
+                {{ row.typeLabel }}
+                @if (row.running) {
+                  @if (row.indeterminate) {
+                    · {{ row.statusLabel }}
+                  } @else {
+                    · {{ job.stats.bytes | formatFileSize }} /
+                    {{ job.stats.totalBytes | formatFileSize }}
+                    @if (job.stats.speed > 0) {
+                      · {{ job.stats.speed | formatRateValue }}
+                    }
+                    @if (job.stats.eta > 0) {
+                      ·
+                      {{
+                        'fileBrowser.operations.timeLeft'
+                          | translate: { time: (job.stats.eta | formatEta) }
+                      }}
+                    }
+                  }
+                } @else {
+                  · {{ row.statusLabel }}
+                  @if (row.failed; as failed) {
+                    ·
+                    {{
+                      'fileBrowser.operations.failedOf'
+                        | translate: { count: failed.count, total: failed.total }
+                    }}
+                  } @else if (job.status === 'Completed' && job.stats.bytes > 0) {
+                    · {{ job.stats.bytes | formatFileSize }}
+                  }
+                  @if (row.relativeTime) {
+                    · {{ row.relativeTime }}
+                  }
+                }
+              </div>
+            </div>
+            <div class="ops-actions">
+              @if (row.running) {
+                <button
+                  type="button"
+                  class="action-button"
+                  (click)="stopJob(job); $event.stopPropagation()"
+                  [attr.title]="'fileBrowser.operations.cancelJob' | translate"
+                  [attr.aria-label]="'fileBrowser.operations.cancelJob' | translate"
+                >
+                  <mat-icon svgIcon="stop" data-tone="warn"></mat-icon>
+                </button>
+              } @else {
+                @if (row.canRetry) {
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="retryJob(job); $event.stopPropagation()"
+                    [attr.title]="'detailShared.jobs.actions.retry' | translate"
+                    [attr.aria-label]="'detailShared.jobs.actions.retry' | translate"
+                  >
+                    <mat-icon svgIcon="rotate-right"></mat-icon>
+                  </button>
+                }
+                @if (row.canUndo) {
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="undo(); $event.stopPropagation()"
+                    [attr.title]="'fileBrowser.operations.undo' | translate"
+                    [attr.aria-label]="'fileBrowser.operations.undo' | translate"
+                  >
+                    <mat-icon svgIcon="arrow-turn-up-left"></mat-icon>
+                  </button>
+                }
+                @if (row.openPath) {
+                  <button
+                    type="button"
+                    class="action-button"
+                    (click)="openDestination(row); $event.stopPropagation()"
+                    [attr.title]="'fileBrowser.operations.openDestination' | translate"
+                    [attr.aria-label]="'fileBrowser.operations.openDestination' | translate"
+                  >
+                    <mat-icon svgIcon="folder-open"></mat-icon>
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="action-button"
+                  (click)="removeJob(job); $event.stopPropagation()"
+                  [attr.title]="'fileBrowser.operations.removeJob' | translate"
+                  [attr.aria-label]="'fileBrowser.operations.removeJob' | translate"
+                >
+                  <mat-icon svgIcon="circle-xmark"></mat-icon>
+                </button>
+              }
+            </div>
+          </div>
+          @if (row.running) {
+            <mat-progress-bar
+              [attr.data-tone]="row.tone"
+              [mode]="row.indeterminate ? 'indeterminate' : 'determinate'"
+              [value]="row.progress"
+            ></mat-progress-bar>
+          }
+        </div>
+      }
+    </div>
+  </section>
+</ng-template>
+
+<!-- The same files or folder, selected again to continue an upload a reloaded page left paused -->
+<input
+  #filesInput
+  type="file"
+  multiple
+  style="display: none"
+  (change)="onResumeFiles(filesInput)"
+/>
+<input
+  #folderInput
+  type="file"
+  webkitdirectory
+  directory
+  style="display: none"
+  (change)="onResumeFiles(folderInput)"
+/>

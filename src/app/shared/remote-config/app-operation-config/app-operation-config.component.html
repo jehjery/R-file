@@ -1,0 +1,470 @@
+<ng-container [formGroup]="opFormGroup()">
+  @if (showAutomations()) {
+    <mat-accordion class="automation-accordion" multi="true">
+      @if (showAutoStart()) {
+        <ng-template #autoStartToggle>
+          <mat-slide-toggle formControlName="autoStart" (click)="$event.stopPropagation()">
+            {{
+              'wizards.appOperation.enableAutoStart'
+                | translate
+                  : {
+                      type:
+                        ('modals.remoteConfig.steps.' +
+                          (operationType() === 'remote' ? 'remoteConfig' : operationType())
+                        | translate),
+                    }
+            }}
+          </mat-slide-toggle>
+        </ng-template>
+        <mat-expansion-panel
+          [expanded]="autoStartPanelExpanded()"
+          (opened)="autoStartPanelExpanded.set(true)"
+          (closed)="autoStartPanelExpanded.set(false)"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <span
+                class="header-controls-slot"
+                data-header-controls-slot="autoStartToggle"
+                aria-hidden="true"
+                inert
+              >
+                <ng-container [ngTemplateOutlet]="autoStartToggle" />
+              </span>
+            </mat-panel-title>
+            @if (isAutoStartEnabled()) {
+              <mat-panel-description>
+                <span>
+                  {{ 'wizards.appOperation.autoStartDelay' | translate }}:
+                  <strong>{{
+                    autoStartDelayValue() > 0
+                      ? autoStartDelayValue() + 's'
+                      : ('wizards.appOperation.autoStartDelayNone' | translate)
+                  }}</strong>
+                </span>
+              </mat-panel-description>
+            } @else if (description()) {
+              <mat-panel-description>
+                <span class="description">{{ description() }}</span>
+              </mat-panel-description>
+            }
+          </mat-expansion-panel-header>
+          <!-- Over the header, not in it (see HeaderControlsDirective). -->
+          <span appHeaderControls="autoStartToggle" ngProjectAs="mat-expansion-panel-header">
+            <ng-container [ngTemplateOutlet]="autoStartToggle" />
+          </span>
+
+          <div class="watch-options-container">
+            <div class="watch-option-row">
+              <div class="watch-option-info">
+                <span class="watch-option-title">{{
+                  'wizards.appOperation.autoStartDelay' | translate
+                }}</span>
+                <span class="watch-option-hint">{{
+                  'wizards.appOperation.autoStartDelayHint' | translate
+                }}</span>
+              </div>
+              <div class="watch-option-control">
+                <app-number-input
+                  formControlName="autoStartDelay"
+                  [min]="0"
+                  [allowNegative]="false"
+                  [ariaLabel]="'wizards.appOperation.autoStartDelay' | translate"
+                />
+              </div>
+            </div>
+          </div>
+        </mat-expansion-panel>
+      }
+      @if (!isMount() && !isServe() && showCronSection()) {
+        <ng-template #cronToggle>
+          <mat-slide-toggle formControlName="cronEnabled" (click)="$event.stopPropagation()">
+            {{
+              'wizards.appOperation.enableScheduled'
+                | translate
+                  : {
+                      type:
+                        ('modals.remoteConfig.steps.' +
+                          (operationType() === 'remote' ? 'remoteConfig' : operationType())
+                        | translate),
+                    }
+            }}
+          </mat-slide-toggle>
+        </ng-template>
+        <ng-template #clearScheduleButton>
+          <button
+            class="action-button"
+            (click)="clearSchedule(); $event.stopPropagation()"
+            type="button"
+          >
+            <mat-icon svgIcon="circle-xmark"></mat-icon>
+          </button>
+        </ng-template>
+        <mat-expansion-panel
+          [expanded]="cronPanelExpanded()"
+          (opened)="cronPanelExpanded.set(true)"
+          (closed)="cronPanelExpanded.set(false)"
+          class="cron-panel"
+        >
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <span
+                class="header-controls-slot"
+                data-header-controls-slot="cronToggle"
+                aria-hidden="true"
+                inert
+              >
+                <ng-container [ngTemplateOutlet]="cronToggle" />
+              </span>
+            </mat-panel-title>
+
+            <mat-panel-description>
+              @if (cronExpression()) {
+                <div class="schedule-summary">
+                  <span class="human-cron">{{ cronHumanDescription() }}</span>
+                  <code appPill tone="primary">{{ cronExpression() }}</code>
+                  <span
+                    class="header-controls-slot"
+                    data-header-controls-slot="clearScheduleButton"
+                    aria-hidden="true"
+                    inert
+                  >
+                    <ng-container [ngTemplateOutlet]="clearScheduleButton" />
+                  </span>
+                </div>
+              } @else {
+                <span class="description">{{
+                  'wizards.appOperation.scheduleSubtitle' | translate
+                }}</span>
+              }
+            </mat-panel-description>
+          </mat-expansion-panel-header>
+          <!-- Over the header, not in it (see HeaderControlsDirective). -->
+          <span appHeaderControls="cronToggle" ngProjectAs="mat-expansion-panel-header">
+            <ng-container [ngTemplateOutlet]="cronToggle" />
+          </span>
+          @if (cronExpression()) {
+            <!-- Over the header, not in it (see HeaderControlsDirective). -->
+            <span appHeaderControls="clearScheduleButton" ngProjectAs="mat-expansion-panel-header">
+              <ng-container [ngTemplateOutlet]="clearScheduleButton" />
+            </span>
+          }
+
+          <p
+            class="helper-text"
+            [innerHTML]="'wizards.appOperation.scheduleDescription' | translate"
+          ></p>
+          <app-cron-input
+            [initialValue]="cronExpression()"
+            [automationName]="operationType()"
+            (cronChange)="onCronChange($event)"
+            (validationChange)="onCronValidationChange($event)"
+          />
+        </mat-expansion-panel>
+      }
+
+      @if (showWatchSection()) {
+        <ng-template #watchToggle>
+          <mat-slide-toggle formControlName="watchEnabled" (click)="$event.stopPropagation()">
+            {{ 'wizards.appOperation.enableWatch' | translate }}
+          </mat-slide-toggle>
+        </ng-template>
+        <mat-expansion-panel
+          [expanded]="watchPanelExpanded()"
+          (opened)="watchPanelExpanded.set(true)"
+          (closed)="watchPanelExpanded.set(false)"
+          [disabled]="!isWatchPossible()"
+          [class.unavailable]="!isWatchPossible()"
+        >
+          <mat-expansion-panel-header
+            [attr.title]="
+              !isWatchPossible()
+                ? ((operationType() === 'bisync'
+                    ? 'wizards.appOperation.watchRequiresLocal'
+                    : 'wizards.appOperation.watchRequiresLocalSource'
+                  ) | translate)
+                : ''
+            "
+          >
+            <mat-panel-title>
+              <span
+                class="header-controls-slot"
+                data-header-controls-slot="watchToggle"
+                aria-hidden="true"
+                inert
+              >
+                <ng-container [ngTemplateOutlet]="watchToggle" />
+              </span>
+            </mat-panel-title>
+            <mat-panel-description>
+              @if (isWatchEnabled() && isWatchPossible()) {
+                <span>
+                  {{ 'wizards.appOperation.watchDelay' | translate }}:
+                  <strong>{{ watchDelayValue() }}s</strong>
+                  @if (isWatchChangedOnly() && operationType() !== 'bisync') {
+                    · <strong>{{ 'automation.monitoring.changedOnlyShort' | translate }}</strong>
+                  }
+                </span>
+              } @else {
+                <span class="description">{{
+                  'wizards.appOperation.watchDescription' | translate
+                }}</span>
+              }
+            </mat-panel-description>
+          </mat-expansion-panel-header>
+          <!-- Over the header, not in it (see HeaderControlsDirective). -->
+          <span appHeaderControls="watchToggle" ngProjectAs="mat-expansion-panel-header">
+            <ng-container [ngTemplateOutlet]="watchToggle" />
+          </span>
+
+          @if (isWatchPossible()) {
+            <div class="watch-options-container">
+              <div class="watch-option-row">
+                <div class="watch-option-info">
+                  <span class="watch-option-title">{{
+                    'wizards.appOperation.watchDelay' | translate
+                  }}</span>
+                  <span class="watch-option-hint">{{
+                    'wizards.appOperation.watchDelayHint' | translate
+                  }}</span>
+                </div>
+                <div class="watch-option-control">
+                  <app-number-input
+                    formControlName="watchDelay"
+                    [min]="0"
+                    [allowNegative]="false"
+                    [ariaLabel]="'wizards.appOperation.watchDelay' | translate"
+                  />
+                  @if (
+                    opFormGroup().get('watchDelay')?.hasError('required') &&
+                    opFormGroup().get('watchDelay')?.touched
+                  ) {
+                    <mat-error class="validation-error">{{
+                      'shared.validation.required' | translate
+                    }}</mat-error>
+                  }
+                  @if (
+                    opFormGroup().get('watchDelay')?.hasError('min') &&
+                    opFormGroup().get('watchDelay')?.touched
+                  ) {
+                    <mat-error class="validation-error">{{
+                      'shared.validation.min' | translate: { val: 0 }
+                    }}</mat-error>
+                  }
+                </div>
+              </div>
+
+              @if (operationType() !== 'bisync') {
+                <div class="watch-option-row">
+                  <div class="watch-option-info">
+                    <span class="watch-option-title">{{
+                      'wizards.appOperation.watchChangedOnly' | translate
+                    }}</span>
+                    <span class="watch-option-hint">
+                      {{ 'wizards.appOperation.watchChangedOnlyHint' | translate }}
+                    </span>
+                  </div>
+                  <div class="watch-option-control">
+                    <mat-slide-toggle
+                      formControlName="watchChangedOnly"
+                      [attr.title]="'wizards.appOperation.watchChangedOnlyHint' | translate"
+                      [attr.aria-label]="'wizards.appOperation.watchChangedOnly' | translate"
+                    ></mat-slide-toggle>
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (watchDelayValue() === 0) {
+              <app-alert-banner
+                severity="info"
+                [description]="'wizards.appOperation.watchZeroDelayWarning' | translate"
+              />
+            }
+          }
+        </mat-expansion-panel>
+      }
+    </mat-accordion>
+  }
+
+  @if (warningBanners().length > 0 || infoBanners().length > 0) {
+    @if (warningBanners().length > 0) {
+      <app-alert-banner severity="warning">
+        @for (banner of warningBanners(); track $index) {
+          <p>{{ banner | translate }}</p>
+        }
+      </app-alert-banner>
+    }
+    @if (infoBanners().length > 0) {
+      <app-alert-banner severity="info">
+        @for (banner of infoBanners(); track $index) {
+          <p>{{ banner | translate }}</p>
+        }
+      </app-alert-banner>
+    }
+  }
+
+  @if (showSourcePath() || showDestPath()) {
+    <div class="paths-container">
+      @if (showSourcePath()) {
+        <div class="section-header">
+          <span class="section-title">
+            <mat-icon svgIcon="chevron-right" data-tone="primary"></mat-icon>
+            {{
+              (isServe()
+                ? 'wizards.appOperation.remotePathServe'
+                : 'wizards.appOperation.sourcePaths'
+              ) | translate
+            }}
+          </span>
+          @if (canAddSource()) {
+            <button appPill tone="primary" (click)="addPath('source')" type="button">
+              <mat-icon svgIcon="plus"></mat-icon>
+              {{ 'wizards.appOperation.addSource' | translate }}
+            </button>
+          }
+        </div>
+
+        <div class="path-list">
+          @if (operationType() === 'copyurl') {
+            @for (item of sourceItems(); track item.control) {
+              <div class="path-row-wrapper copyurl-path-wrapper">
+                <div class="path-item-row copyurl-row" [formGroup]="item.control">
+                  <div class="path-type-selector">
+                    <div appPill tone="primary">
+                      <mat-icon svgIcon="link" data-tone="primary"></mat-icon>
+                      <span class="truncate">{{
+                        'wizards.appOperation.urlLabel' | translate
+                      }}</span>
+                    </div>
+                  </div>
+                  <div class="copyurl-inputs-wrapper">
+                    <mat-form-field class="path-input-field url-field">
+                      <input
+                        matInput
+                        formControlName="path"
+                        [placeholder]="'wizards.appOperation.enterDownloadUrl' | translate"
+                      />
+                    </mat-form-field>
+                    <mat-form-field class="path-input-field filename-field">
+                      <input
+                        matInput
+                        formControlName="filename"
+                        [placeholder]="
+                          'wizards.appOperation.copyUrlCustomFilenamePlaceholder' | translate
+                        "
+                      />
+                    </mat-form-field>
+                  </div>
+                  @if (sourceItems().length > 1) {
+                    <div class="action-suffix">
+                      <button
+                        matIconButton
+                        (click)="removePath('source', item.index)"
+                        type="button"
+                      >
+                        <mat-icon svgIcon="trash" data-tone="warn"></mat-icon>
+                      </button>
+                    </div>
+                  }
+                </div>
+                @if (item.control.get('path')?.value) {
+                  <app-url-preview
+                    [url]="item.control.get('path')?.value"
+                    [customFilename]="item.control.get('filename')?.value"
+                    [destinationPath]="fullDestPath()"
+                  />
+                }
+              </div>
+            }
+          } @else {
+            @for (item of sourceItems(); track item.control) {
+              <ng-container
+                *ngTemplateOutlet="pathRow; context: { $implicit: item, isDest: false }"
+              />
+            }
+          }
+        </div>
+      }
+
+      @if (showDestPath()) {
+        <div class="section-header">
+          <span class="section-title">
+            <mat-icon
+              svgIcon="chevron-right"
+              [attr.data-tone]="canSelectDriveLetter() ? 'purple' : 'accent'"
+            ></mat-icon>
+            {{ 'wizards.appOperation.destinationPath' | translate }}
+          </span>
+        </div>
+
+        @if (destItem(); as item) {
+          @if (canSelectDriveLetter()) {
+            <app-windows-mount-target
+              [pathControl]="item.pathControl"
+              [networkModeControl]="networkModeControl()"
+              [volumeNameControl]="volumeNameControl()"
+              [currentRemoteName]="currentRemoteName()"
+              [currentProfileName]="currentProfileName()"
+              [currentQuickRunId]="currentQuickRunId()"
+              [mountProfiles]="mountProfiles()"
+              [folderPickerDisabled]="isItemPickerDisabled(item)"
+              (selectFolder)="selectMountParent(item)"
+            />
+          } @else {
+            <div class="path-list">
+              <ng-container
+                *ngTemplateOutlet="pathRow; context: { $implicit: item, isDest: true }"
+              />
+              @if (isWindowsMount()) {
+                <button
+                  matButton
+                  class="mount-parent-picker"
+                  type="button"
+                  [disabled]="isItemPickerDisabled(item)"
+                  (click)="selectMountParent(item)"
+                >
+                  <mat-icon svgIcon="folder"></mat-icon>
+                  {{ 'wizards.appOperation.mountParentFolder' | translate }}
+                </button>
+                <p class="mount-target-hint">
+                  {{ 'wizards.appOperation.mountFolderHint' | translate }}
+                </p>
+              }
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+</ng-container>
+
+<ng-template #pathRow let-item let-isDest="isDest">
+  <div class="path-row-wrapper">
+    <app-path-field
+      [inList]="true"
+      [control]="item.control"
+      [fieldId]="item.group + '-' + item.index"
+      [currentRemote]="currentRemoteName()"
+      [otherRemotes]="otherRemotes()"
+      [defaultType]="isDest ? 'local' : 'currentRemote'"
+      [lock]="pathLock(item)"
+      [placeholderKey]="pathPlaceholder(item)"
+      [pickerSelection]="item.group === 'source' && supportsFileSource() ? 'both' : 'folders'"
+      [multi]="item.group === 'source' && canAddSource()"
+      [requireEmpty]="requiresEmptyDest(item)"
+      [restrictToCurrentRemote]="(isMount() || isServe()) && item.group === 'source'"
+      [localOnly]="isMount() && item.group === 'dest'"
+      [pickerDisabled]="isItemPickerDisabled(item)"
+      [showPicker]="!(isDest && isWindowsMount())"
+      [suggest]="!(isNewRemote() && item.type === 'currentRemote')"
+      [inspect]="inspectOp()"
+      [profileName]="currentProfileName() ?? undefined"
+      [quickRunId]="currentQuickRunId()"
+      [removable]="item.group === 'source' && canAddSource() && sourceItems().length > 1"
+      (dirty)="opFormGroup().markAsDirty()"
+      (morePicked)="addPaths(item.group, $event)"
+      (removed)="removePath('source', item.index)"
+    />
+  </div>
+</ng-template>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">R-file</string>
+    <string name="main_activity_title">R-file</string>
+    <string name="saf_keepalive_text">Há arquivos abertos em outro aplicativo</string>
+    <string name="saf_upload_text">Enviando arquivos salvos em outro aplicativo</string>
+    <string name="keepalive_title">R-file</string>
+    <string name="keepalive_text">Em execução em segundo plano</string>
+    <string name="keepalive_locked_text">Cofre bloqueado. Toque para desbloquear.</string>
+    <string name="keepalive_channel_name">Serviço em Segundo Plano do RClone</string>
+    <string name="keepalive_channel_desc">Mantém montagens ativas, transferências e tarefas em segundo plano</string>
+    <string name="shortcut_file_manager_short">Arquivos</string>
+    <string name="shortcut_file_manager_long">Abrir o gerenciador de arquivos</string>
+    <string name="shortcut_open_remote">Abrir %1$s</string>
+    <string name="saf_folder_load_failed">Não foi possível carregar esta pasta. Verifique a conexão e tente novamente.</string>
+    <string name="action_quit">Sair</string>
+    <string name="action_stop_jobs">Parar tarefas</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="quit_confirm_title">Sair do R-file?</string>
+    <string name="quit_confirm_message">As transferências, montagens e servidores em execução serão interrompidos.</string>
+    <string name="alerts_channel_name">Notificações</string>
+    <string name="app_closed_title">O aplicativo foi fechado em segundo plano</string>
+    <plurals name="jobs_interrupted">
+        <item quantity="one">%d tarefa foi interrompida.</item>
+        <item quantity="many">%d de tarefas foram interrompidas.</item>
+        <item quantity="other">%d tarefas foram interrompidas.</item>
+    </plurals>
+    <plurals name="serves_stopped">
+        <item quantity="one">%d servidor foi interrompido.</item>
+        <item quantity="many">%d de servidores foram interrompidos.</item>
+        <item quantity="other">%d servidores foram interrompidos.</item>
+    </plurals>
+    <string name="autostart_restarts">Os servidores configurados para iniciar automaticamente voltam a iniciar com o aplicativo.</string>
+</resources>

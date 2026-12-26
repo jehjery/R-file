@@ -1,0 +1,148 @@
+<mat-expansion-panel
+  [expanded]="expanded()"
+  (opened)="expanded.set(true)"
+  (closed)="expanded.set(false)"
+  class="job-info-panel"
+>
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      <mat-icon svgIcon="jobs" [attr.data-tone]="tone" aria-hidden="true"></mat-icon>
+      <span>{{ 'generalOverview.panels.jobs' | translate }}</span>
+    </mat-panel-title>
+    <mat-panel-description>
+      @let activeJobs = activeJobsCount();
+      <span appPill [tone]="activeJobs > 0 ? tone : 'dim'">
+        {{
+          activeJobs > 0
+            ? ('generalOverview.jobs.activeCount' | translate: { count: activeJobs })
+            : ('generalOverview.jobs.noActive' | translate)
+        }}
+      </span>
+    </mat-panel-description>
+  </mat-expansion-panel-header>
+
+  @if (isLoadingStats()) {
+    <div class="loading-container fade-in" aria-live="polite">
+      <mat-icon
+        svgIcon="spinner"
+        [attr.aria-label]="'generalOverview.jobs.aria.loading' | translate"
+      ></mat-icon>
+      <span>{{ 'generalOverview.jobs.loading' | translate }}</span>
+    </div>
+  } @else {
+    @let stats = jobStats();
+    <div class="job-grid">
+      @if (showFilterChips() && availableOrigins().length > 1) {
+        <app-origin-filter-bar
+          [selected]="selectedOriginFilter()"
+          [origins]="availableOrigins()"
+          (selectedChange)="originFilters.set('jobs', $event)"
+          [hiddenCount]="hiddenCount()"
+        ></app-origin-filter-bar>
+      }
+
+      @if (stats.totalBytes > 0) {
+        <div class="job-progress-section">
+          <div class="progress-header">
+            <span class="label">{{ 'generalOverview.jobs.progress' | translate }}</span>
+            <span class="value">{{ jobCompletionPercentage() | formatNumber: 1 }}%</span>
+          </div>
+          <mat-progress-bar
+            mode="determinate"
+            [attr.data-tone]="tone"
+            [value]="jobCompletionPercentage()"
+            [attr.aria-valuenow]="jobCompletionPercentage()"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          ></mat-progress-bar>
+          <div class="progress-details">
+            <span>
+              {{ stats.bytes | formatFileSize }}
+              {{ 'generalOverview.jobs.of' | translate }}
+              {{ stats.totalBytes | formatFileSize }}
+            </span>
+            <span>
+              {{ 'generalOverview.jobs.eta' | translate }}
+              {{ stats.eta | formatEta }}
+            </span>
+          </div>
+        </div>
+      }
+
+      <div class="job-stats-grid">
+        @for (item of jobStatsItems(); track $index) {
+          <div class="info-item">
+            <span class="label">{{ item.labelKey | translate }}</span>
+            <span class="value" [class.error]="item.error">
+              @if (item.formatAsBytes) {
+                {{ $any(item.value) | formatRateValue }}
+              } @else {
+                {{ item.value }}
+              }
+            </span>
+          </div>
+        }
+      </div>
+
+      @if (stats.lastError) {
+        <app-alert-banner
+          severity="error"
+          [title]="'generalOverview.jobs.lastError' | translate"
+          [description]="stats.lastError"
+          [appCopyToClipboard]="stats.lastError"
+          [attr.title]="'common.copy' | translate"
+          class="last-error-banner"
+        >
+        </app-alert-banner>
+      }
+
+      @if (runningJobs().length > 0) {
+        <div class="running-jobs-section">
+          <div class="section-heading">
+            <mat-icon svgIcon="download" aria-hidden="true"></mat-icon>
+            <span>{{ 'generalOverview.jobs.runningJobs' | translate }}</span>
+            <span appPill size="xs" tone="dim">{{ runningJobs().length }}</span>
+          </div>
+
+          <app-jobs-panel [config]="{ jobs: runningJobs(), hideTitle: true }"></app-jobs-panel>
+        </div>
+      }
+
+      @if (recentJobs().length > 0) {
+        <details
+          #recent
+          class="recent-jobs"
+          [open]="recentOpen()"
+          (toggle)="setRecentOpen(recent.open)"
+        >
+          <summary class="section-heading">
+            <mat-icon svgIcon="chevron-right" class="disclosure-icon" aria-hidden="true"></mat-icon>
+            <mat-icon svgIcon="clock-rotate-left" aria-hidden="true"></mat-icon>
+            <span>{{ 'generalOverview.jobs.recentJobs' | translate }}</span>
+            <span appPill size="xs" tone="dim">{{ recentJobs().length }}</span>
+          </summary>
+          @if (recentOpen()) {
+            <div class="recent-jobs-body">
+              <app-jobs-panel
+                [config]="{ jobs: recentJobs(), hideTitle: true }"
+                (deleteJob)="onDeleteJob($event)"
+              ></app-jobs-panel>
+            </div>
+          }
+        </details>
+      } @else if (runningJobs().length === 0) {
+        <div class="empty-state" role="status">
+          <mat-icon svgIcon="circle-info" aria-hidden="true"></mat-icon>
+          <p>
+            {{
+              (hiddenCount() > 0
+                ? 'generalOverview.originFilter.empty'
+                : 'generalOverview.jobs.noRunning'
+              ) | translate
+            }}
+          </p>
+        </div>
+      }
+    </div>
+  }
+</mat-expansion-panel>

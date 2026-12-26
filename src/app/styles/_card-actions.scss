@@ -1,0 +1,14 @@
+@use "card-action-mixins" as mixins;
+
+.quick-actions {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  padding: var(--space-xs) var(--space-md) var(--space-md);
+
+  button[matMiniFab] {
+    @include mixins.action-fab;
+  }
+}

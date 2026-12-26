@@ -1,0 +1,179 @@
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
+import { EventListenersService } from '../infrastructure/system/event-listeners.service';
+import {
+  FLAG_TYPES,
+  FlagType,
+  RcConfigOption,
+  GroupedRCloneOptions,
+  OPERATION_REGISTRY,
+} from '@app/types';
+import { TauriBaseService } from '../infrastructure/platform/tauri-base.service';
+import { MountManagementService } from '../operations/mount-management.service';
+import { ServeManagementService } from '../operations/serve-management.service';
+import { serveTranslationKeys, staticFlagDefinitions } from './flag-definitions';
+import { MemoizedLoader, memoizedLoader } from './utils/memoized-loader.util';
+
+const SYNC_FLAG_TYPES: ReadonlySet<string> = new Set(
+  OPERATION_REGISTRY.filter(op => op.isSyncType).map(op => op.key)
+);
+
+@Injectable({
+  providedIn: 'root',
+})
+export class FlagConfigService extends TauriBaseService {
+  private readonly mountManagementService = inject(MountManagementService);
+  private readonly serveManagementService = inject(ServeManagementService);
+
+  private readonly mountTypesLoader: MemoizedLoader<string[]> = memoizedLoader(() =>
+    this.mountManagementService.getMountTypes()
+  );
+  readonly mountTypes = this.mountTypesLoader.signal;
+
+  private readonly serveTypesLoader: MemoizedLoader<string[]> = memoizedLoader(() =>
+    this.serveManagementService.getServeTypes()
+  );
+  readonly availableServeTypes = this.serveTypesLoader.signal;
+
+  private readonly fieldLoaders = new Map<FlagType, MemoizedLoader<RcConfigOption[]>>();
+  private readonly allFlagFieldsLoader: MemoizedLoader<Record<FlagType, RcConfigOption[]>> =
+    memoizedLoader(
+      async () => this.loadConfigFields(FLAG_TYPES) as Promise<Record<FlagType, RcConfigOption[]>>
+    );
+
+  private readonly groupedOptionsLoader: MemoizedLoader<GroupedRCloneOptions> = memoizedLoader(() =>
+    this.invokeCommand<GroupedRCloneOptions>('get_grouped_options_with_values')
+  );
+  readonly groupedOptions = this.groupedOptionsLoader.signal;
+
+  private readonly serveFlagsLoaders = new Map<string, MemoizedLoader<RcConfigOption[]>>();
+
+  constructor() {
+    super();
+    const events = inject(EventListenersService);
+    // A started engine has its options from its flags and the saved settings again.
+    merge(events.listenToBackendSwitched(), events.listenToRcloneEngineReady())
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.invalidate());
+    events
+      .listenToVaultState()
+      .pipe(takeUntilDestroyed())
+      .subscribe(state => {
+        if (state.isLocked) this.invalidate();
+      });
+    inject(DestroyRef).onDestroy(() => this.invalidate());
+  }
+
+  /** Forgets the loaded options and flags, so the next read asks the engine again. */
+  invalidate(): void {
+    this.mountTypesLoader.invalidate();
+    this.serveTypesLoader.invalidate();
+    this.allFlagFieldsLoader.invalidate();
+    this.groupedOptionsLoader.invalidate();
+    for (const loader of this.serveFlagsLoaders.values()) loader.invalidate();
+    for (const loader of this.fieldLoaders.values()) loader.invalidate();
+  }
+
+  private getOrCreateServeFlagsLoader(serveType: string): MemoizedLoader<RcConfigOption[]> {
+    const existing = this.serveFlagsLoaders.get(serveType);
+    if (existing) return existing;
+
+    const loader = memoizedLoader(async () => {
+      const [flags, serveTypes] = await Promise.all([
+        this.invokeCommand<RcConfigOption[]>('get_serve_flags', { serveType }),
+        this.serveTypesLoader.load(),
+      ]);
+      const staticFlags = (staticFlagDefinitions['serve'] || []).map(option => ({ ...option }));
+      const translationKeys = serveTranslationKeys[serveType] ?? {};
+      const combined = [
+        ...staticFlags,
+        ...(flags ?? []).map(flag =>
+          translationKeys[flag.Name]
+            ? { ...flag, TranslationKey: translationKeys[flag.Name] }
+            : flag
+        ),
+      ];
+      this.decorateServeTypeOption(combined, serveTypes);
+      return combined;
+    });
+
+    this.serveFlagsLoaders.set(serveType, loader);
+    return loader;
+  }
+
+  async getGroupedOptions(): Promise<GroupedRCloneOptions> {
+    return this.groupedOptionsLoader.load();
+  }
+
+  async applyOption(block: string, fullFieldName: string, value: unknown): Promise<void> {
+    await this.invokeCommand('set_rclone_option', {
+      blockName: block,
+      optionName: fullFieldName,
+      value,
+    });
+    this.invalidate();
+  }
+
+  async loadAllFlagFields(): Promise<Record<FlagType, RcConfigOption[]>> {
+    return this.allFlagFieldsLoader.load();
+  }
+
+  async loadFlagFields(type: FlagType): Promise<RcConfigOption[]> {
+    const flags = SYNC_FLAG_TYPES.has(type)
+      ? await this.invokeCommand<RcConfigOption[]>('get_operation_flags', { operation: type })
+      : await this.invokeCommand<RcConfigOption[]>(`get_${type}_flags`);
+    return flags ?? [];
+  }
+
+  async loadServeFlagFields(serveType: string): Promise<RcConfigOption[]> {
+    return this.getOrCreateServeFlagsLoader(serveType).load();
+  }
+
+  /** Loads only requested sections, sharing the same cache with full configuration editors. */
+  async loadConfigFields(
+    types: readonly FlagType[]
+  ): Promise<Partial<Record<FlagType, RcConfigOption[]>>> {
+    const entries = await Promise.all(
+      [...new Set(types)].map(async type => {
+        if (type === 'serve') return [type, await this.loadServeFlagFields('http')] as const;
+        let loader = this.fieldLoaders.get(type);
+        if (!loader) {
+          loader = memoizedLoader(async () => {
+            const [dynamic, mountTypes] = await Promise.all([
+              this.loadFlagFields(type),
+              type === 'mount' ? this.mountTypesLoader.load() : Promise.resolve([]),
+            ]);
+            const fields = [
+              ...(staticFlagDefinitions[type] ?? []).map(field => ({ ...field })),
+              ...dynamic,
+            ];
+            const mount = fields.find(
+              field => field.Name === 'mountType' || field.FieldName === 'mountType'
+            );
+            if (mount && mountTypes.length) {
+              mount.Examples = mountTypes.map(value => ({
+                Value: value,
+                Help: this.translate.instant(`mount_type_${value}.title`),
+              }));
+            }
+            return fields;
+          });
+          this.fieldLoaders.set(type, loader);
+        }
+        return [type, await loader.load()] as const;
+      })
+    );
+    return Object.fromEntries(entries);
+  }
+
+  private decorateServeTypeOption(options: RcConfigOption[], serveTypes: string[]): void {
+    const sOpt = options.find(f => f.Name === 'type' || f.FieldName === 'type');
+    if (sOpt && serveTypes.length) {
+      sOpt.Examples = serveTypes.map(t => ({
+        Value: t,
+        Help: this.translate.instant(`serve_type_${t}.title`) || t,
+      }));
+    }
+  }
+}

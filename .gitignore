@@ -1,0 +1,74 @@
+# See http://help.github.com/ignore-files/ for more about ignoring files.
+
+# Compiled output
+/dist
+/tmp
+/out-tsc
+/bazel-out
+/target
+/manifests
+
+# Update staging and generated release packages
+.rcman-update-*/
+/updater-assets/
+/artifacts/
+/staging/
+/dist_apks/
+/RClone.Manager_*_portable/
+/RClone.Manager_*_portable.zip
+/RClone.Manager_*_portable.tar.gz
+
+# Local release signing material (public test fixtures remain tracked)
+/release.keystore
+/*.key
+/*.key.pub
+
+# Node
+/node_modules
+npm-debug.log
+yarn-error.log
+
+# IDEs and editors
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/*
+
+# Miscellaneous
+/.angular/cache
+.sass-cache/
+/connect.lock
+/coverage
+/libpeerconnection.log
+testem.log
+/typings
+
+# System files
+.DS_Store
+Thumbs.db
+
+# R-file local packages, sync metadata and credentials
+/Bo-cai/
+/desktop-tree/LocalSendWindow.exe
+.stfolder/
+.stignore
+.stversions/
+*.sync-conflict-*
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+rclone.conf

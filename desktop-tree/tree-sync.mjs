@@ -1,0 +1,798 @@
+import { execFile, spawn } from 'node:child_process';
+import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
+import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
+import { createServer as createHttpServer } from 'node:http';
+import { request as httpRequest } from 'node:http';
+import { createServer as createTcpServer, isIPv4 } from 'node:net';
+import { homedir, networkInterfaces } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { connect as tlsConnect } from 'node:tls';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { localSendPaths } from './tree-localsend.mjs';
+import {
+  encodeRemoteInvitation,
+  openPairing,
+  openPairingTunnel,
+  redeemRemoteInvitation,
+  sealPairing,
+} from './tree-sync-remote.mjs';
+
+const run = promisify(execFile);
+const invitationPeriod = 5 * 60 * 1000;
+const deviceIdPattern = /^[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}$/;
+const folderIdPattern = /^rfile-[a-f0-9]{16}$/;
+const fastSyncSettings = { fsWatcherEnabled: true, fsWatcherDelayS: 0.25, pullerDelayS: 0.25 };
+const historyLimit = 500;
+const localOperations = new Map([
+  ['added', 'create'],
+  ['modified', 'update'],
+  ['deleted', 'delete'],
+]);
+const syncOperations = new Set(['update', 'metadata', 'delete']);
+const privateAddressPattern =
+  /^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)(?:\d{1,3}\.)?\d{1,3}\.\d{1,3}$/;
+const validPort = port => Number.isInteger(port) && port >= 1024 && port <= 65535;
+
+function privateAddress(address) {
+  return typeof address === 'string' && privateAddressPattern.test(address) && isIPv4(address);
+}
+
+const syncMetadata = /^\.st(?:folder|ignore|versions)$|^\.syncthing\..*\.tmp$/i;
+
+function selectionRules(names) {
+  if (
+    !Array.isArray(names) ||
+    !names.length ||
+    names.length > 100 ||
+    names.some(
+      name =>
+        typeof name !== 'string' ||
+        !name ||
+        Buffer.byteLength(name) > 255 ||
+        syncMetadata.test(name) ||
+        /[\\/:*?"<>|\[\]{}\p{Cc}]/u.test(name) ||
+        /^[ ]|[. ]$/.test(name) ||
+        /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)
+    ) ||
+    new Set(names.map(name => name.normalize().toLowerCase())).size !== names.length
+  )
+    throw Error('Invalid selection');
+  return (
+    [...names]
+      .sort()
+      .map(name => '!/' + name + '\n')
+      .join('') + '*\n'
+  );
+}
+
+export async function prepareDirect(paths) {
+  const files = await localSendPaths(paths);
+  if (!files.length) throw Error('Invalid selection');
+  const path = dirname(files[0]);
+  if (files.some(file => dirname(file) !== path)) throw Error('Select items from one folder');
+  const names = files.map(file => basename(file));
+  selectionRules(names);
+  return { path, names };
+}
+
+async function validateLocation(config, direct, root, state) {
+  const { path, names, receiving } = direct;
+  const rules = selectionRules(names);
+  if (
+    !isAbsolute(path) ||
+    relative(path, await realpath(path)) ||
+    !(await lstat(path)).isDirectory()
+  )
+    throw Error('Unsafe directory');
+  const match = config.folders.find(
+    f => f.path === path && folderIdPattern.test(f.id) && f.markerName === '.stignore'
+  );
+  const inside = (parent, child) => {
+    const offset = relative(parent, child);
+    return !isAbsolute(offset) && offset !== '..' && !offset.startsWith('..' + sep);
+  };
+  if (
+    [state, root, ...config.folders.filter(f => f !== match).map(f => f.path)].some(
+      other => inside(path, other) || inside(other, path)
+    )
+  )
+    throw Error('Overlapping paths');
+  const marker = join(path, '.stignore');
+  if (match || existsSync(marker)) {
+    const info = await lstat(marker);
+    if (!info.isFile() || info.nlink !== 1 || (await readFile(marker, 'utf8')) !== rules)
+      throw Error('Different selection');
+  }
+  for (const name of names) {
+    const info = await lstat(join(path, name)).catch(e => {
+      if (e.code !== 'ENOENT') throw e;
+    });
+    if (receiving && !match && info) throw Error('Destination exists');
+    if (!receiving && !info) throw Error('Missing source');
+    if (info && !(info.isDirectory() || (info.isFile() && info.nlink === 1)))
+      throw Error('Unsafe selection');
+  }
+  return match;
+}
+
+async function writeRules({ path, names }) {
+  const marker = join(path, '.stignore');
+  const rules = selectionRules(names);
+  if (!existsSync(marker)) await writeFile(marker, rules, { flag: 'wx' });
+  else if ((await readFile(marker, 'utf8')) !== rules) throw Error('Different selection');
+}
+
+async function readJson(message) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of message) {
+    length += chunk.length;
+    if (length > 65536) throw Error('Pairing message too large');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+function listen(server, host) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, host, () => {
+      server.removeListener('error', reject);
+      resolve(server.address().port);
+    });
+  });
+}
+
+export function decodeInvitation(code) {
+  const encoded = typeof code === 'string' && /^RFILE1\.([A-Za-z0-9_-]{1,1800})$/.exec(code.trim());
+  if (!encoded) throw Error('Invalid invitation');
+  const { hosts, port, pin, token } = JSON.parse(Buffer.from(encoded[1], 'base64url'));
+  if (
+    !Array.isArray(hosts) ||
+    hosts.length < 1 ||
+    hosts.length > 8 ||
+    !hosts.every(privateAddress) ||
+    !validPort(port) ||
+    typeof pin !== 'string' ||
+    !/^[A-F\d:]{95}$/.test(pin) ||
+    typeof token !== 'string' ||
+    !/^[a-f\d]{64}$/.test(token)
+  ) {
+    throw Error('Invalid invitation');
+  }
+  return { hosts, port, pin, token };
+}
+
+async function connectWithPin(host, port, pin) {
+  return new Promise((resolve, reject) => {
+    // A peer uses a self-signed certificate. Verify the fingerprint from the
+    // invitation before the caller can send the secret over this socket.
+    const socket = tlsConnect({ host, port, rejectUnauthorized: false, minVersion: 'TLSv1.2' });
+    socket.once('error', reject);
+    socket.setTimeout(3500, () => socket.destroy(Error('Pairing connection timed out')));
+    socket.once('secureConnect', () => {
+      if (socket.getPeerCertificate().fingerprint256 !== pin) {
+        socket.destroy(Error('Pairing certificate mismatch'));
+        return;
+      }
+      resolve(socket);
+    });
+  });
+}
+
+async function redeemInvitation(host, invitation, local, phase) {
+  const socket = await connectWithPin(host, invitation.port, invitation.pin);
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = httpRequest(
+        {
+          hostname: host,
+          port: invitation.port,
+          method: 'POST',
+          path: '/pair',
+          headers: { 'Content-Type': 'application/json', Connection: 'close' },
+          createConnection: () => socket,
+        },
+        response => {
+          if (response.statusCode !== 200) {
+            response.resume();
+            reject(Error('Invitation rejected'));
+            return;
+          }
+          readJson(response).then(peer => resolve({ ...peer, host }), reject);
+        }
+      );
+      request.setTimeout(10000, () => request.destroy(Error('Pairing timed out')));
+      request.on('error', reject);
+      request.end(
+        JSON.stringify({ phase, token: invitation.token, deviceID: local.id, port: local.port })
+      );
+    });
+  } finally {
+    socket.destroy();
+  }
+}
+
+export function createDeviceSync({ state, root, binary, tunnel = openPairingTunnel }) {
+  let engine;
+  let startup;
+  let invitation;
+  let stopping = false;
+  // Serialize config writes so adding a computer cannot replace concurrent changes.
+  let saveTail = Promise.resolve();
+  const isManagedFolder = folder =>
+    typeof folder?.path === 'string' &&
+    folderIdPattern.test(folder.id) &&
+    (relative(root, folder.path) === folder.id ||
+      (folder.markerName === '.stignore' && isAbsolute(folder.path)));
+  const logPath = join(state, 'rfile-history.json');
+  const readHistory = async () => {
+    try {
+      const data = JSON.parse(await readFile(logPath, 'utf8'));
+      return Array.isArray(data) ? data.slice(0, historyLimit) : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeHistory = async entries => {
+    const next = logPath + '.next';
+    await writeFile(next, JSON.stringify(entries), { mode: 0o600 });
+    await rename(next, logPath);
+  };
+  const appendHistory = async (kind, folder) => {
+    const entries = [{ kind, folder, time: new Date().toISOString() }, ...(await readHistory())];
+    await writeHistory(entries.slice(0, historyLimit));
+  };
+
+  async function startEngine() {
+    const configPath = join(state, 'config.xml');
+    await mkdir(state, { recursive: true });
+    if (!existsSync(configPath)) {
+      await run(binary, ['generate', '--home', state], {
+        env: { ...process.env, STNODEFAULTFOLDER: '1' },
+        windowsHide: true,
+        timeout: 10000,
+      });
+    }
+    const config = await readFile(configPath, 'utf8');
+    const key = /<apikey>([\w-]+)<\/apikey>/.exec(config)?.[1];
+    if (!key) throw Error('Missing local Syncthing credentials');
+    const probe = createTcpServer();
+    const port = await listen(probe, '127.0.0.1');
+    await new Promise(resolve => probe.close(resolve));
+    const base = 'http://127.0.0.1:' + port;
+    const child = spawn(
+      binary,
+      [
+        'serve',
+        '--no-restart',
+        '--no-browser',
+        '--no-upgrade',
+        '--home',
+        state,
+        '--gui-address',
+        base,
+      ],
+      {
+        env: { ...process.env, STNODEFAULTFOLDER: '1' },
+        stdio: 'ignore',
+        windowsHide: true,
+      }
+    );
+    let failed = false;
+    child.once('error', () => {
+      failed = true;
+    });
+    child.once('exit', () => {
+      failed = true;
+      if (engine?.child === child) engine = undefined;
+    });
+    const api = async (path, method = 'GET', body) => {
+      const response = await fetch(base + '/rest/' + path, {
+        method,
+        headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw Error('Syncthing API rejected the request');
+      const text = await response.text();
+      return text ? JSON.parse(text) : undefined;
+    };
+    for (let attempt = 0; attempt < 50 && !failed; attempt++) {
+      const status = await api('system/status').catch(() => undefined);
+      const address = Object.entries(status?.connectionServiceStatus ?? {}).find(
+        ([address, listener]) => address.startsWith('tcp:') && listener.lanAddresses?.length
+      )?.[0];
+      const syncPort = address ? Number(new URL(address).port) : 0;
+      if (deviceIdPattern.test(status?.myID ?? '') && validPort(syncPort)) {
+        try {
+          const folders = await api('config/folders');
+          for (const folder of folders.filter(isManagedFolder)) {
+            if (Object.entries(fastSyncSettings).some(([key, value]) => folder[key] !== value)) {
+              await api('config/folders/' + folder.id, 'PATCH', fastSyncSettings);
+            }
+          }
+        } catch {
+          // A transient configuration failure must not stop existing transfers.
+        }
+        engine = { child, api, id: status.myID, port: syncPort, historyCursors: [0, 0] };
+        return engine;
+      }
+      await delay(200);
+    }
+    child.kill();
+    throw Error('Syncthing did not start');
+  }
+
+  async function ready() {
+    if (engine) return engine;
+    startup ??= startEngine().finally(() => {
+      startup = undefined;
+    });
+    return startup;
+  }
+
+  function addPeer(local, deviceID, folderID, host, port, direct) {
+    const save = saveTail.then(async () => {
+      if (
+        !deviceIdPattern.test(deviceID) ||
+        deviceID === local.id ||
+        !folderIdPattern.test(folderID) ||
+        (host !== null && (!privateAddress(host) || !validPort(port)))
+      ) {
+        throw Error('Invalid pairing device or folder');
+      }
+      const config = await local.api('config');
+      const existing = config.folders.find(folder => folder.id === folderID);
+      if (existing && !existing.devices.some(device => device.deviceID === deviceID)) {
+        throw Error('Folder identifier already in use');
+      }
+      if (direct) {
+        const match = await validateLocation(config, direct, root, state);
+        if ((existing || match) && (!match || match.id !== folderID))
+          throw Error('Folder mismatch');
+      } else if (existing?.markerName === '.stignore') throw Error('Selection required');
+      if (existing) return;
+      if (!config.devices.some(device => device.deviceID === deviceID)) {
+        const device = await local.api('config/defaults/device');
+        config.devices.push({
+          ...device,
+          deviceID,
+          addresses: host === null ? ['dynamic'] : ['tcp://' + host + ':' + port, 'dynamic'],
+        });
+      }
+      const folder = await local.api('config/defaults/folder');
+      const path = direct ? direct.path : join(root, folderID);
+      if (direct) await writeRules(direct);
+      else await mkdir(path, { recursive: true });
+      config.folders.push({
+        ...folder,
+        ...fastSyncSettings,
+        id: folderID,
+        path,
+        label: direct ? 'R-file · ' + basename(path) : 'R-file ' + folderID.slice(-8),
+        type: 'sendreceive',
+        ignorePerms: true,
+        devices: [{ deviceID: local.id }, { deviceID }],
+        ...(direct
+          ? { markerName: '.stignore', versioning: { ...folder.versioning, type: '' } }
+          : { versioning: { ...folder.versioning, type: 'simple', params: { keep: '5' } } }),
+      });
+      await local.api('config', 'PUT', config);
+      await appendHistory('paired', folderID).catch(() => {});
+    });
+    saveTail = save.catch(() => {});
+    return save;
+  }
+
+  async function closeInvitation() {
+    if (!invitation) return;
+    const { transfer, relay } = invitation;
+    clearTimeout(invitation.timer);
+    invitation.server.close();
+    invitation.server.closeAllConnections();
+    relay?.stop();
+    invitation = undefined;
+    await transfer?.catch(() => {});
+  }
+
+  return {
+    root,
+    paired: () => invitation?.paired === true,
+    async panel(selectedFolder) {
+      const history = await readHistory();
+      if (!engine && !startup) return { folders: [], history };
+      const local = await ready();
+      const [folders, connections, ...eventStreams] = await Promise.all([
+        local.api('config/folders'),
+        local.api('system/connections').catch(() => ({})),
+        ...['events', 'events/disk'].map((endpoint, index) =>
+          local
+            .api(endpoint + '?limit=500&timeout=1&since=' + local.historyCursors[index])
+            .catch(() => [])
+        ),
+      ]);
+      const owned = folders.filter(isManagedFolder);
+      const activeFolder = owned.find(folder => folder.id === selectedFolder);
+      const activePeer = activeFolder?.devices.find(
+        device =>
+          device.deviceID !== local.id &&
+          connections.connections?.[device.deviceID]?.connected === true
+      );
+      const progress =
+        activeFolder &&
+        Promise.all([
+          local.api('db/completion?folder=' + activeFolder.id).catch(() => null),
+          activePeer &&
+            local
+              .api(
+                'db/completion?folder=' +
+                  activeFolder.id +
+                  '&device=' +
+                  encodeURIComponent(activePeer.deviceID)
+              )
+              .catch(() => null),
+        ]);
+      const changes = eventStreams.flat().flatMap(({ type, data, time }) => {
+        if (
+          !owned.some(folder => folder.id === data?.folder) ||
+          !Number.isFinite(Date.parse(time))
+        ) {
+          return [];
+        }
+        if (type === 'LocalChangeDetected') {
+          const operation = localOperations.get(data.action);
+          return operation && typeof data.path === 'string'
+            ? [
+                {
+                  kind: 'local',
+                  operation,
+                  folder: data.folder,
+                  item: data.path.slice(0, 512),
+                  time,
+                },
+              ]
+            : [];
+        }
+        if (type !== 'ItemFinished') return [];
+        return [
+          {
+            kind: data.error ? 'error' : 'finished',
+            folder: data.folder,
+            item: typeof data.item === 'string' ? data.item.slice(0, 512) : '',
+            time,
+            operation: syncOperations.has(data.action) ? data.action : undefined,
+          },
+        ];
+      });
+      const save = saveTail.then(async () => {
+        const recent = await readHistory();
+        const distinct = new Map(
+          [...recent, ...changes].map(entry => [
+            JSON.stringify([entry.kind, entry.folder, entry.item, entry.time]),
+            entry,
+          ])
+        );
+        const merged = [...distinct.values()]
+          .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+          .slice(0, historyLimit);
+        if (changes.length && JSON.stringify(merged) !== JSON.stringify(recent)) {
+          await writeHistory(merged).catch(() => {});
+        }
+        return merged;
+      });
+      saveTail = save.catch(() => {});
+      const savedHistory = await save;
+      const [localCompletion, peerCompletion] = progress ? await progress : [];
+      for (const [index, events] of eventStreams.entries()) {
+        const lastId = events.at(-1)?.id;
+        if (Number.isSafeInteger(lastId)) {
+          local.historyCursors[index] = Math.max(local.historyCursors[index], lastId);
+        }
+      }
+      return {
+        folders: owned.map(folder => ({
+          id: folder.id,
+          label: folder.label,
+          path: folder.path,
+          progress:
+            folder === activeFolder && localCompletion
+              ? {
+                  items: localCompletion.globalItems,
+                  incoming: localCompletion.needItems + localCompletion.needDeletes,
+                  outgoing:
+                    peerCompletion?.remoteState === 'valid'
+                      ? peerCompletion.needItems + peerCompletion.needDeletes
+                      : undefined,
+                }
+              : undefined,
+          connected: folder.devices.some(
+            device =>
+              device.deviceID !== local.id &&
+              connections.connections?.[device.deviceID]?.connected === true
+          ),
+        })),
+        history: savedHistory,
+      };
+    },
+    async openFolder(folderID) {
+      if (!existsSync(root) && !engine && !startup) return null;
+      if (folderID && (typeof folderID !== 'string' || !folderIdPattern.test(folderID)))
+        return null;
+      if (!folderID && !engine && !startup) return root;
+      const local = await ready();
+      const folders = (await local.api('config/folders')).filter(isManagedFolder);
+      const target = folderID
+        ? folders.find(folder => folder.id === folderID)
+        : folders.length === 1
+          ? folders[0]
+          : { path: root };
+      return target && (await lstat(target.path).catch(() => null))?.isDirectory()
+        ? target.path
+        : null;
+    },
+    async disconnect(folderID) {
+      if (typeof folderID !== 'string' || !folderIdPattern.test(folderID))
+        throw Error('Invalid sync folder');
+      const local = await ready();
+      const save = saveTail.then(async () => {
+        const folder = await local.api('config/folders/' + folderID);
+        if (!isManagedFolder(folder)) throw Error('Unknown sync folder');
+        await local.api('config/folders/' + folderID, 'DELETE');
+        await appendHistory('disconnected', folderID).catch(() => {});
+      });
+      saveTail = save.catch(() => {});
+      await save;
+    },
+    async bindFiles(previousID, directory, names) {
+      if (
+        !folderIdPattern.test(previousID) ||
+        !isAbsolute(directory) ||
+        !Array.isArray(names) ||
+        !names.length ||
+        names.some(
+          name =>
+            typeof name !== 'string' ||
+            !/^[\p{L}\p{N}_()-][\p{L}\p{N} ._()-]*$/u.test(name) ||
+            /[. ]$/.test(name)
+        ) ||
+        new Set(names.map(name => name.toLowerCase())).size !== names.length
+      )
+        throw Error('Invalid direct selection');
+      const path = await realpath(directory);
+      if (relative(path, directory) || !(await lstat(directory)).isDirectory())
+        throw Error('Unsafe directory');
+      const local = await ready();
+      const config = await local.api('config');
+      const previous = config.folders.find(folder => folder.id === previousID);
+      const sorted = [...names].sort();
+      const id =
+        'rfile-' +
+        createHash('sha256')
+          .update(JSON.stringify([previousID, sorted]))
+          .digest('hex')
+          .slice(0, 16);
+      const rules = [...sorted.map(name => '!/' + name), '*', ''].join('\n');
+      const marker = join(path, '.stignore');
+      const existing = config.folders.find(folder => folder.id === id);
+      if (
+        existing &&
+        existing.path === path &&
+        existing.markerName === '.stignore' &&
+        (await lstat(marker)).isFile() &&
+        (await readFile(marker, 'utf8')) === rules
+      )
+        return id;
+      if (!previous || !isManagedFolder(previous) || previous.devices.length !== 2 || existing)
+        throw Error('Check original pairing');
+      const inside = (parent, child) => {
+        const offset = relative(parent, child);
+        return !isAbsolute(offset) && offset !== '..' && !offset.startsWith('..' + sep);
+      };
+      if (
+        [state, root, ...config.folders.map(folder => folder.path)].some(
+          other => inside(other, path) || inside(path, other)
+        )
+      )
+        throw Error('Overlapping paths');
+      for (const name of names) {
+        const info = await lstat(join(path, name)).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (info && (!info.isFile() || info.nlink !== 1)) throw Error('Unsafe file');
+      }
+      await writeFile(marker, rules, { flag: 'wx' });
+      const folder = await local.api('config/defaults/folder');
+      config.folders = config.folders.filter(item => item.id !== previousID);
+      config.folders.push({
+        ...folder,
+        ...fastSyncSettings,
+        id,
+        path,
+        label: 'R-file · ' + basename(path),
+        markerName: '.stignore',
+        type: 'sendreceive',
+        ignorePerms: true,
+        devices: previous.devices,
+        versioning: { ...folder.versioning, type: '' },
+      });
+      await local.api('config', 'PUT', config);
+      return id;
+    },
+    async resume() {
+      if (!existsSync(join(state, 'config.xml'))) return;
+      const folders = await readdir(root, { withFileTypes: true }).catch(() => []);
+      if (
+        folders.some(folder => folder.isDirectory() && folderIdPattern.test(folder.name)) ||
+        (await readFile(join(state, 'config.xml'), 'utf8')).includes(
+          '<markerName>.stignore</markerName>'
+        )
+      ) {
+        await ready();
+      }
+    },
+    async stop() {
+      stopping = true;
+      await closeInvitation().catch(() => {});
+      const local = engine ?? (startup && (await startup.catch(() => undefined)));
+      if (local) await local.api('system/shutdown', 'POST').catch(() => local.child.kill());
+    },
+    async invite(paths = [], online = false) {
+      if (stopping) throw Error('Sync is closing');
+      const hosts = Object.values(networkInterfaces())
+        .flat()
+        .filter(
+          entry => !entry.internal && entry.family === 'IPv4' && privateAddress(entry.address)
+        )
+        .map(entry => entry.address)
+        .slice(0, 8);
+      if (!online && !hosts.length) throw Error('No private LAN address');
+      const local = await ready();
+      await closeInvitation();
+      const cert = online ? undefined : await readFile(join(state, 'https-cert.pem'));
+      const key = online ? undefined : await readFile(join(state, 'https-key.pem'));
+      const pin = cert ? new X509Certificate(cert).fingerprint256 : undefined;
+      const token = randomBytes(32).toString('hex');
+      const secret = online ? randomBytes(32) : undefined;
+      let direct;
+      let folderID = 'rfile-' + randomBytes(8).toString('hex');
+      if (!Array.isArray(paths) || paths.length) {
+        direct = await prepareDirect(paths);
+        const match = await validateLocation(await local.api('config'), direct, root, state);
+        if (match) folderID = match.id;
+      }
+      if (stopping) {
+        throw Error('Sync is closing');
+      }
+      let expires = 0;
+      let peer;
+      const server = (online ? createHttpServer : createHttpsServer)(
+        { cert, key, requestTimeout: 8000, headersTimeout: 5000 },
+        async (request, reply) => {
+          try {
+            if (online && request.method === 'GET' && request.url === '/ready') {
+              reply.writeHead(204, { 'X-RFile-Pairing': '1', 'Cache-Control': 'no-store' }).end();
+              return;
+            }
+            if (request.method !== 'POST' || request.url !== '/pair' || Date.now() >= expires) {
+              reply.writeHead(404).end();
+              return;
+            }
+            const packet = await readJson(request);
+            const input = online ? openPairing(secret, 'rfile-request', packet.envelope) : packet;
+            if (
+              (online
+                ? typeof input.nonce !== 'string' || !/^[a-f\d]{32}$/.test(input.nonce)
+                : typeof input.token !== 'string' ||
+                  !/^[a-f\d]{64}$/.test(input.token) ||
+                  !timingSafeEqual(Buffer.from(input.token), Buffer.from(token))) ||
+              typeof input.deviceID !== 'string' ||
+              !deviceIdPattern.test(input.deviceID) ||
+              (!online &&
+                (!validPort(input.port) || !privateAddress(request.socket.remoteAddress))) ||
+              input.deviceID === local.id ||
+              (peer && peer !== input.deviceID)
+            ) {
+              reply.writeHead(403).end();
+              return;
+            }
+            if (direct && !['preview', 'commit'].includes(input.phase))
+              throw Error('Update required');
+            if (input.phase !== 'preview') {
+              peer = input.deviceID;
+              const transfer = addPeer(
+                local,
+                peer,
+                folderID,
+                online ? null : request.socket.remoteAddress,
+                input.port,
+                direct
+              );
+              if (invitation?.server === server) invitation.transfer = transfer;
+              await transfer;
+              if (invitation?.server === server) invitation.paired = true;
+            }
+            reply.writeHead(200, {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            });
+            const payload = {
+              deviceID: local.id,
+              folderID,
+              port: local.port,
+              names: direct?.names,
+            };
+            reply.end(
+              JSON.stringify(
+                online
+                  ? { envelope: sealPairing(secret, 'rfile-reply:' + input.nonce, payload) }
+                  : payload
+              )
+            );
+          } catch {
+            reply.writeHead(400).end();
+          }
+        }
+      );
+      let port;
+      let relay;
+      try {
+        port = await listen(server, online ? '127.0.0.1' : '0.0.0.0');
+        if (online) relay = await tunnel(port);
+        if (stopping) throw Error('Sync is closing');
+      } catch (error) {
+        server.close();
+        relay?.stop();
+
+        throw error;
+      }
+      expires = Date.now() + invitationPeriod;
+      invitation = {
+        server,
+        relay,
+        paired: false,
+        timer: setTimeout(() => void closeInvitation().catch(() => {}), invitationPeriod),
+      };
+      if (online) return encodeRemoteInvitation(relay.endpoint, secret);
+      return (
+        'RFILE1.' + Buffer.from(JSON.stringify({ hosts, port, pin, token })).toString('base64url')
+      );
+    },
+    async join(code, chooseDirectory) {
+      const online = typeof code === 'string' && code.trim().startsWith('RFILE2.');
+      const local = await ready();
+      const invite = online ? null : decodeInvitation(code);
+      const redeem = phase =>
+        online
+          ? redeemRemoteInvitation(code, local.id, phase)
+          : Promise.any(invite.hosts.map(host => redeemInvitation(host, invite, local, phase)));
+      let direct, preview;
+      if (chooseDirectory) {
+        preview = await redeem('preview');
+        selectionRules(preview.names);
+        const path = await chooseDirectory(preview.names);
+        if (!path) return false;
+        direct = { path, names: preview.names, receiving: true };
+        await validateLocation(await local.api('config'), direct, root, state);
+      }
+      const peer = await redeem('commit');
+      if (
+        JSON.stringify(peer.names) !== JSON.stringify(preview?.names) ||
+        (preview && (preview.deviceID !== peer.deviceID || preview.folderID !== peer.folderID))
+      )
+        throw Error('Selection mismatch');
+      await addPeer(
+        local,
+        peer.deviceID,
+        peer.folderID,
+        online ? null : peer.host,
+        peer.port,
+        direct
+      );
+      return true;
+    },
+  };
+}

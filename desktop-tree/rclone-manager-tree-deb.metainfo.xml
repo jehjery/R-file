@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.rclone.manager.tree</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>R-file</name>
+  <summary>Manage local files and cloud storage</summary>
+  <summary xml:lang="vi">Quản lý tệp trên máy và kho lưu trữ đám mây</summary>
+  <description>
+    <p>Browse local drives and cloud folders, transfer files, and manage multiple locations in tabs.</p>
+    <p xml:lang="vi">Duyệt ổ đĩa và thư mục đám mây, chuyển tệp và quản lý nhiều vị trí bằng tab.</p>
+  </description>
+  <launchable type="desktop-id">rclone-manager-tree-deb.desktop</launchable>
+</component>

@@ -1,0 +1,10 @@
+@media (max-width: 450px) {
+  footer {
+    flex-direction: column;
+    gap: var(--space-sm);
+
+    button {
+      width: 100%;
+    }
+  }
+}

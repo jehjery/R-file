@@ -1,0 +1,59 @@
+@let servesList = allServes();
+@let total = totalCount();
+
+<mat-expansion-panel
+  [expanded]="expanded()"
+  (opened)="expanded.set(true)"
+  (closed)="expanded.set(false)"
+  class="serves-panel"
+>
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      <mat-icon svgIcon="satellite-dish" [attr.data-tone]="tone" aria-hidden="true"></mat-icon>
+      <span>{{ 'generalOverview.panels.serves' | translate }}</span>
+    </mat-panel-title>
+    <mat-panel-description>
+      <span appPill [tone]="total > 0 ? tone : 'dim'">
+        {{
+          total > 0
+            ? ('generalOverview.serves.activeCount' | translate: { count: total })
+            : ('generalOverview.serves.noActive' | translate)
+        }}
+      </span>
+    </mat-panel-description>
+  </mat-expansion-panel-header>
+
+  @if (showFilterChips() && availableOrigins().length > 1) {
+    <app-origin-filter-bar
+      [selected]="selectedOriginFilter()"
+      [origins]="availableOrigins()"
+      (selectedChange)="originFilters.set('serves', $event)"
+      [hiddenCount]="hiddenCount()"
+    ></app-origin-filter-bar>
+  }
+
+  @if (servesList.length === 0) {
+    <div class="empty-state" role="status">
+      <mat-icon svgIcon="satellite-dish" aria-hidden="true"></mat-icon>
+      <p>
+        {{
+          (hiddenCount() > 0
+            ? 'generalOverview.originFilter.empty'
+            : 'generalOverview.serves.noRunning'
+          ) | translate
+        }}
+      </p>
+    </div>
+  } @else {
+    <div class="grid">
+      @for (serve of servesList; track serve.id) {
+        <app-serve-card
+          [serve]="serve"
+          [showRemoteName]="true"
+          (stopServe)="stopServe.emit($event)"
+          (cardClick)="navigationDispatcher.navigateToServe($event)"
+        ></app-serve-card>
+      }
+    </div>
+  }
+</mat-expansion-panel>

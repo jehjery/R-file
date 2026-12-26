@@ -1,0 +1,674 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.zarestia_dev.rclone-manager</id>
+  <name>RClone Manager</name>
+  <summary>Browse and sync cloud storage</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.zarestia_dev.rclone-manager">
+    <name>Zarestia Dev</name>
+  </developer>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">320</display_length>
+  </requires>
+  <description>
+    <p>
+      A graphical interface for rclone that lets you manage cloud storage accounts without using the command line. Supports dozens of providers including Google Drive, Dropbox, OneDrive, and S3.
+    </p>
+    <p>Key features:</p>
+    <ul>
+      <li>Visual workflow builder: design multi-step automations with an interactive node-based canvas, triggers, logic, and notifications</li>
+      <li>Quick Runs &amp; Flow automation hub: one-click operation execution, CLI command import, and reusable templates</li>
+      <li>Built-in file manager (Nautilus): browse, copy, move, rename, delete, archive, and preview remote files</li>
+      <li>Rich media preview: support for images, videos, audio, PDFs, Markdown, and code with syntax highlighting</li>
+      <li>Mount cloud storage as a local drive with VFS cache controls</li>
+      <li>Automations: schedule operations using cron expressions or trigger transfers with real-time file system watchers</li>
+      <li>Serve remote storage over HTTP or WebDAV</li>
+      <li>Power management: prevents automatic system sleep while active transfers, mounts, or servers are running</li>
+      <li>System tray integration and customizable keyboard shortcuts for quick control</li>
+      <li>Theme support: dark and light modes with automatic system theme synchronization</li>
+      <li>Encrypted configuration storage with full backup and restore support</li>
+      <li>Multi-backend management with customizable per-operation profiles</li>
+    </ul>
+    <p>
+      Troubleshooting: If you encounter an "Invalid binary" error during setup, it is likely caused by an outdated system rclone binary. Go to Settings → Core, clear the rclone binary path, and click Save &amp; Reset Engine. When prompted, let the app download and install the latest rclone version automatically.
+    </p>
+    <p>
+      For other issues such as a blank screen or freezes on Linux, refer to the Linux Troubleshooting Guide linked below.
+    </p>
+  </description>
+  <categories>
+    <category>Network</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>rclone</keyword>
+    <keyword>s3</keyword>
+    <keyword>onedrive</keyword>
+    <keyword>dropbox</keyword>
+    <keyword>sync</keyword>
+    <keyword>cloud</keyword>
+    <keyword>backup</keyword>
+    <keyword>storage</keyword>
+  </keywords>
+  <branding>
+    <color type="primary" scheme_preference="light">#016fee</color>
+    <color type="primary" scheme_preference="dark">#093a7b</color>
+  </branding>
+  <content_rating type="oars-1.1" />
+  <url type="help">https://hakanismail.info/zarestia/rclone-manager/docs/troubleshooting-linux</url>
+  <url type="bugtracker">https://github.com/Zarestia-Dev/rclone-manager/issues</url>
+  <url type="homepage">https://github.com/Zarestia-Dev/rclone-manager</url>
+  <url type="vcs-browser">https://github.com/Zarestia-Dev/rclone-manager</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/desktop-ui.png</image>
+      <caption>Dashboard with connected cloud remotes</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/workflow-builder.png</image>
+      <caption>Visual workflow builder and automation canvas</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/nautilus.png</image>
+      <caption>Browse and manage remote files</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/general-home.png</image>
+      <caption>Overview of connected cloud services</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/general-remote.png</image>
+      <caption>Add and configure cloud storage providers</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/serve-control.png</image>
+      <caption>Serve storage over HTTP or WebDAV</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/job-watcher.png</image>
+      <caption>Monitor active and scheduled operations</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/mount-control.png</image>
+      <caption>Mount cloud storage as a local drive</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Zarestia-Dev/rclone-manager/refs/tags/v0.3.3/assets/file-viewer.png</image>
+      <caption>Preview images, PDFs, and text files</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.3.8" date="2026-12-07">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Sign In From Another Device: A remote that needs a sign-in shows the provider's page with Open Link and Copy Link, and accepts the address pasted back when the browser is on another device.</li>
+          <li>Arch Linux package for the desktop app, which updates itself with pacman.</li>
+          <li>Start early at sign-in on Windows, and a single click on the tray icon opens the window.</li>
+          <li>Notification when the rclone engine stops responding.</li>
+          <li>--version and --print-paths options, and any setting from an environment variable.</li>
+          <li>Template Manager shortcut (Ctrl + Alt + M).</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Fewer pop-up messages and system notifications, with two new default rules: Problems and Updates, and Finished Work.</li>
+          <li>The app installs its own updates on every system from one signed catalog.</li>
+          <li>The tray appears before the engine starts, and startup waits for the engine as long as it takes.</li>
+          <li>Redesigned Template Manager and a clearer CLI import.</li>
+          <li>Docker image comes with rclone and restarts faster.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Alert rules limited to some workflows never fired.</li>
+          <li>MQTT alerts were lost after a quiet moment.</li>
+          <li>Mounts set to start with the app were skipped when rclone was slow.</li>
+          <li>Start at login now works with a space in the path and reports failures.</li>
+          <li>The window no longer stays blank after the WebView2 process exits on Windows.</li>
+          <li>Escape no longer closes a dialog over a control that used the key.</li>
+          <li>A bisync that stopped after an error now says how to recover.</li>
+          <li>Better keyboard and screen reader support: sidebar cards, sliding menus, onboarding steps, the repair sheet and the shortcuts table.</li>
+          <li>Selected controls show in forced colors, menus scroll at large scales, backend status no longer relies on color, and scrollbars stay on narrow windows.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.7" date="2026-11-27">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>"What do you want to do?" Wizard: A step-by-step guide sets up a mount, a backup, a two-way copy, a download, a copy or move between clouds, a share, or a check.</li>
+          <li>Mounted Remotes Panel: Open, copy the path of, or unmount a mounted remote from the dashboard and Quick Run overviews.</li>
+          <li>Name Conflicts in the File Browser: Copy, move, paste, drag, and upload ask whether to replace, skip, or keep both when a name already exists.</li>
+          <li>Interface Scale: Set the size of the interface from 50 to 200 % in Preferences › General.</li>
+          <li>Windows Mount Targets: Pick a drive letter, take a free letter automatically, or mount into a folder.</li>
+          <li>Slovak translation.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>RClone Manager Headless is now RClone Manager Server. Your settings and remotes stay where they are.</li>
+          <li>The server listens only on this computer by default.</li>
+          <li>Job lists are smaller, and the web UI starts faster.</li>
+          <li>Dates and numbers follow the interface language everywhere.</li>
+          <li>Icon buttons have names, and colours meet contrast requirements in both themes.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Syncing several sources into one folder no longer deletes each other's files.</li>
+          <li>Undo after a merge no longer deletes the folder's old files, and a folder pasted into itself is refused.</li>
+          <li>Drives are unmounted before the engine stops when quitting on Windows.</li>
+          <li>The title bar shows the window buttons your Linux desktop asks for.</li>
+          <li>RC credentials are no longer visible on the command line.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.6" date="2026-11-13">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>RC Console: Run any rclone remote-control call with suggestions, help, and job following. It starts read-only and asks before dangerous calls.</li>
+          <li>Job Monitor: One card shows the progress, speed, time, and file counts that matter for each kind of job.</li>
+          <li>Resolve Check Differences and BiSync Conflicts: Copy a file with one click or choose which version to keep.</li>
+          <li>File Report: Finished sync, copy, and move jobs list new, different, missing, matching, and failed files.</li>
+          <li>Directory Listings: Write browsable HTML or JSON listings into every folder of a remote.</li>
+          <li>Android: Start on boot, a live status chip, notification actions, and optional permissions in the first-run wizard.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Update checks and downloads no longer have a total time limit, and use fewer requests.</li>
+          <li>Updater errors are translated in all ten languages.</li>
+          <li>The Android background service keeps jobs, mounts, and schedules running while the window is closed.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>The tray icon now appears when the app is started by KDE Plasma autostart before the compositor is ready.</li>
+          <li>DEB and RPM installations update in the app again.</li>
+          <li>A failed rclone update no longer leaves the engine stopped.</li>
+          <li>Start on startup is restored when the autostart entry went missing.</li>
+          <li>Quick Run jobs show their own name instead of "Default".</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.5" date="2026-10-29">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Auto-Start Delay: Profiles and Quick Runs with auto-start can now wait a set number of seconds after the app starts. Off by default.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Faster Startup: Removed repeated loading of caches and settings at startup, and the wait for the rclone engine now backs off instead of sleeping 500 ms each time.</li>
+          <li>Per-Backend Quick Runs and Workflows: Quick Runs and Workflows now belong to the selected backend. Existing ones become the Local backend's.</li>
+          <li>Workflow Engine: Split into modules with less copying and polling while a workflow runs. Stored workflows are unchanged.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>A file watcher or cron scheduler that fails to start no longer aborts the rest of app startup.</li>
+          <li>Workflow messages are translated, runs are more reliable, and Stop and Cancel behave consistently.</li>
+          <li>Operations no longer fail with "Invalid rclone flags detected: default" for remotes saved by 0.3.3 or earlier.</li>
+          <li>Backends with names that differ only by case, or that match Local's default profile, are rejected to avoid deleting each other's settings.</li>
+          <li>Android background crash after about six hours, file manager data safety, release build native methods, and in-app updates on older Android versions.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.4" date="2026-10-26">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Standalone Web Server: Added a dedicated server executable with independent Linux, Windows, and macOS builds, plus a Linux systemd service template.</li>
+          <li>Configuration Vault: Added master-password protection for application settings and sub-settings, including locking, password changes, inactivity auto-lock, and backup guidance.</li>
+          <li>Empty Directory Uploads: Nautilus and web server uploads now preserve empty directories.</li>
+          <li>Optional Mount Driver Checks: Added an option to skip mount plugin checks and related setup warnings.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Separate Rust Desktop, Server, and Shared Core: Reorganized the backend into a Cargo workspace with dedicated desktop, server, and shared core packages.</li>
+          <li>Embedded Release Resources: Release binaries now embed the Angular interface, backend translations, and shared templates.</li>
+          <li>Server Build and Distribution: Server builds now embed the frontend, and Docker uses the standalone server executable.</li>
+          <li>Frontend Maintenance: Consolidated shared frontend components and styles and expanded regression coverage.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Cryptcheck and Quick Run delete operations now respect task filters and preserve nonmatching files and directories.</li>
+          <li>Linux X11 rendering no longer disables WebKitGTK compositing and DMABUF automatically on NVIDIA systems.</li>
+          <li>Improved update cancellation, navigation history, file browser state, template context handling, upload cleanup, typed server errors, and standalone server shutdown.</li>
+          <li>Fixed macOS packaging metadata and Android bisync workdir permissions.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.3" date="2026-09-23">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Workflow Engine &amp; Visual Canvas UI: Introduced an interactive node-based canvas for automation, an in-process native Rust execution engine, comprehensive triggers, tasks, and logic nodes, pre-built recipes, and live execution logging.</li>
+          <li>Centralized Keyboard Shortcut Management System: Unified keyboard shortcut handling, contextual key bindings for global navigation, and visual shortcut viewer modal.</li>
+          <li>Power Management &amp; Fast Actions Modal: Added a quick power and lifecycle management modal (accessible via long-press on About) for safe app termination, relaunch, emergency stop, and host power actions.</li>
+          <li>Rclone Port Collision Detection &amp; Auto-Repair Flow: Automatic occupied TCP port detection before spawning local Rclone engines, with instant suggestion of available ports and one-click apply &amp; restart.</li>
+          <li>Smart Remote vs. Local Authentication Error Handling: Differentiated rclone_auth repair flow guiding users directly to backend settings for remote backends.</li>
+          <li>URL Preview Component &amp; Utilities: Real-time URL inspection, domain and protocol extraction, and destination path previewing across download and transfer dialogs.</li>
+          <li>Binary File Inspector &amp; MIME Sniffing: In-depth file header inspection, MIME signature detection, and hex/byte dumps for unknown files in Nautilus file browser.</li>
+          <li>Missing Remote Detection &amp; UI Alerts for Quick Runs: Automated detection and warning badges for unconfigured remotes referenced by Quick Run configurations.</li>
+          <li>System Theme Event Synchronization: Real-time native OS theme change listeners forwarding theme transition events for instant dark/light mode switching.</li>
+          <li>Linux NVIDIA WebKit Environment Auto-Configuration: Automatically configures WebKitGTK rendering environment variables at startup when an NVIDIA GPU is detected.</li>
+          <li>Graceful Unix SIGTERM Shutdown Handling: Added unified SIGTERM and SIGINT signal listeners on Unix systems to trigger a clean shutdown sequence before exit.</li>
+          <li>New Traditional Chinese language translations.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Decoupled Async Runtime from UI Framework: Migrated to an application-owned Tokio runtime for background tasks, improving stability.</li>
+          <li>Export Modal UI Overhaul: Redesigned with a Libadwaita-inspired selection list, item counters, and category-level selection controls.</li>
+          <li>Multi-Rename Modal Enhancements: Upgraded with multi-pattern search &amp; replace, prefix/suffix additions, automatic sequence numbering, and live preview table.</li>
+          <li>Dedicated Contributors section in the About modal under Credits.</li>
+          <li>Polished responsive layouts and type safety across jobs overview, logs, and core dialogs.</li>
+        </ul>
+        <p>Removed</p>
+        <ul>
+          <li>Removed deprecated PathValidationService in favor of centralized path resolution utilities and backend validation.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Resolved Linux shutdown deadlock and improved power inhibitor handling across all platforms: switched to idle-sleep inhibition to prevent automatic system sleep during active operations while ensuring clean shutdown.</li>
+          <li>Fixed Tray Quit action window restoration when active transfers or mounts are running with window destruction enabled.</li>
+          <li>Fixed blank page in Nautilus &amp; UI when accessing over non-secure HTTP / remote IP addresses by replacing direct crypto.randomUUID calls with generatePrefixedId.</li>
+          <li>Corrected preset flag definitions for macOS mounts (noappledouble, noapplexattr) and S3 backend (use_server_modtime).</li>
+          <li>Fixed Docker FUSE mount failures with --allow-other and non-root PUID/PGID by enabling user_allow_other in /etc/fuse.conf.</li>
+          <li>Various bug fixes and stability improvements.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.2" date="2026-08-24">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Flow Overlay &amp; Automation Hub: Dedicated Flow overlay system for streamlined automation, Quick Run execution, and template management.</li>
+          <li>Quick Run Execution &amp; Management: Launch one-click operations with real-time job tracking, comprehensive Quick Run editor, card organization, tagging, and CLI command import.</li>
+          <li>Modular Dashboard Overview Panels: Modular panels with sticky headers and toolbar layout customization controls (drag-and-drop ordering and visibility toggles).</li>
+          <li>Power Inhibitor Integration: Prevents system sleep and shutdown during active file transfers (Linux systemd logind, Windows, macOS).</li>
+          <li>Android Storage Access Framework (SAF): Added native SAF tree picker, DocumentsProvider, VFS mount bridge, and background keep-alive service.</li>
+          <li>Template Management: Support for managing and applying operation templates in Quick Run Editor and Remote Config.</li>
+          <li>Subdirectory-Scoped Real-time Monitoring: Synchronize only modified subdirectories when triggered by real-time file watcher events.</li>
+          <li>Theme-Aware System Tray Icon: Added configurable tray icon theme options (Color, System Auto Monochrome, Light, Dark).</li>
+          <li>Dedicated Remote Deletion Confirmation Modal with dependency awareness and warnings.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Optimized CLI command import and flag mapping parser across Quick Run and Remote Config modals.</li>
+          <li>Standardized backend command bridge with centralized error mapping and structured localization payloads.</li>
+          <li>Automatic snake_case flat option mapping for CLI flags across operations and profiles.</li>
+          <li>Native Rclone OAuth endpoint integration (Rclone v1.75+).</li>
+          <li>Updated minimum supported Rclone version to 1.75.0.</li>
+        </ul>
+        <p>Removed</p>
+        <ul>
+          <li>Removed legacy keyring migrations, legacy 7z/zip 1.0.0 backup format restore, and sevenz-rust2 dependency.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Fixed File Browser freeze and missing drive lists on wakeup or encountering stale/hung mounts.</li>
+          <li>Fixed premature deletion of job stats groups on operation finish or stop.</li>
+          <li>Fixed Docker entrypoint privilege dropping and supplementary groups (PGIDS) for ZFS and NFSv4 ACL datasets.</li>
+          <li>Fixed dynamic reloading of remotes list on rclone configuration and backend settings changes.</li>
+          <li>Fixed reactive system theme detection and synchronization using native matchMedia listeners.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-07-26">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Android Beta Release: Added separated Android Beta APK builds (arm64-v8a, armeabi-v7a, x86_64, x86) powered by in-process librclone FFI bindings. Tested on Samsung Galaxy S23 FE. iOS status is currently unverified</li>
+          <li>Nautilus Sidebar Drives &amp; Remotes Customization: Added ability to reorder and hide/show local disks and cloud remotes in the Nautilus sidebar via a dedicated configuration modal.</li>
+          <li>Nautilus Context Menu System Clipboard Integration: Added support for pasting OS system clipboard file paths and URIs directly from the context menu, with automatic paste button visibility.</li>
+          <li>New Russian, Brazilian Portuguese and Japanese language translations.</li>
+          <li>System Default Viewer: Support for opening files directly in the OS system default viewer.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Nautilus Detached Dialogs &amp; Multi-Tasking: Configurable detached file browser windows and overlay modes.</li>
+          <li>Universal Interactive Remote Configuration: Enhanced remote creation wizard for all interactive rclone providers.</li>
+          <li>Preserve file modification dates on local rclone instance uploads.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Fixed remote connection payload unmarshaling with boolean/numeric runtime overrides.</li>
+          <li>Fixed multi-select string option inputs (e.g., Google Drive scope).</li>
+          <li>Fixed Rclone auth error detection and HTTP 401 classification.</li>
+          <li>Fixed undecorated window resize handles on Linux.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-07-14">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Bot-less Telegram &amp; WhatsApp Alerts: Direct Telegram alerts via CallMeBot API and WhatsApp alert notification channel.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Resolved Linux zbus D-Bus panics.</li>
+          <li>Fixed encryption detection in non-librclone mode.</li>
+          <li>Fixed task state and status refreshing for automated watchers and scheduled jobs.</li>
+          <li>Fixed desktop remote file downloads to local PC filesystem.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.9" date="2026-07-11">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Context Menu Integration: Native context menu support across Windows, Linux, and macOS to upload files/folders directly from system file managers.</li>
+          <li>Operations Support: Added check, delete, copyurl, archivecreate, and cryptcheck operations with action selection modal and check results table.</li>
+          <li>Manual Obscure Support: Built-in Obscure Tool utility in remote config wizard to encrypt sensitive fields.</li>
+          <li>Librclone Support: Support for librclone (Beta feature for Android/iOS), including Android build/cross-compilation and DoH resolver.</li>
+          <li>Deeplink support: Mobile custom URI scheme handler (rclone-manager://oauth) for OAuth redirection (Needs Rclone 1.75 Beta and later.)</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Upgraded frontend dependencies to Angular v22, TypeScript v6.0, and ngx-translate v18.</li>
+          <li>Updated Rust backend crate constraints.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Strict ESLint compliance: Resolved all strict lint errors and removed unsafe assertions.</li>
+          <li>Fixed overloaded time for DirCacheTime to default rclone value.</li>
+          <li>Fixed issue where Rclone Flags modals did not save numbers.</li>
+          <li>Fixed path inputs handling in remote config wizard on Windows.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.8" date="2026-06-15">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Added Ukrainian language support.</li>
+          <li>Added a multi-OS GitHub Actions workflow (`ci.yml`) to automatically validate lints, formatting, and compilation checks across Linux, Windows, and macOS on push and pull request triggers. Rust code validating all linux, windows and macos platforms, frontend code validating is only linux platform.</li>
+          <li>Added PowerShell 7+ (pwsh) support for mount plugin installer. If pwsh is not available on Windows, default to Windows PowerShell (powershell.exe).</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Gate the application and Rclone update system behind "updater" feature.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Detached dialog and other dialog fixes.</li>
+          <li>Fixed restart problem after apply update the application</li>
+          <li>Fixed silent update crash for windows.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.7" date="2026-06-13">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Smart, OS-aware performance presets applied automatically during remote creation.</li>
+          <li>Local filesystem watchers for sync, copy, move, and bisync automations.</li>
+          <li>Net-change debounce window to suppress temporary and atomic save file transfers.</li>
+          <li>Support for detached dialog windows (progress, logs, etc.) that persist after closing the main window.</li>
+          <li>Cancel button support during update downloads.</li>
+          <li>Enhanced rclone binary version validation and minimum version enforcement.</li>
+          <li>French language translation from Crowdin.</li>
+        </ul>
+        <p>Security</p>
+        <ul>
+          <li>Transient random in-memory credentials for local Rclone engines when no credentials are configured.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Migrated scheduled tasks to the new Automations Manager system.</li>
+          <li>macOS dock icon visibility controls based on window visibility.</li>
+          <li>Profile configuration values aligned with native Rclone RC properties.</li>
+          <li>Moved temporary view preferences to client-side local storage to optimize disk I/O.</li>
+          <li>Removed Snap package support.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Fixed missing localization values and cleaned up unused translation keys.</li>
+          <li>Fixed incorrect mapping of rclone flags on backends and sync types.</li>
+          <li>Workaround for VFS options being ignored during serve startup.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.6" date="2026-05-19">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Dry run toggle on Operation Control Panel for sync, copy, move, and bisync.</li>
+          <li>New component to map CLI rclone commands to application values.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Shortcut option to toggle window visibility, in addition to the tray menu.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Aligned JSON editor flag formats to PascalCase matching Rclone structures.</li>
+          <li>Fixed destination path loading on remote configuration modal.</li>
+          <li>Fixed ordering issues on UI remote list load.</li>
+          <li>Fixed UI thread freeze when updating the system tray menu.</li>
+          <li>Various update process bug fixes.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.5" date="2026-05-16">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Unified Command Registry: Synchronized Tauri IPC and headless HTTP endpoints for parity between modes.</li>
+          <li>Alert &amp; Actions: Define custom actions (OS Toast, Webhook, Script) triggered by alert rules.</li>
+          <li>Layout Editor: Customize the dashboard and remote cards with drag-and-drop reordering.</li>
+          <li>Secure Macros: Secure POSIX-style shell command interpolation for paths and options.</li>
+          <li>Nautilus: Lasso selection, archive integration (create/list/extract), and context menu upload support.</li>
+          <li>PWA Support: Offline page and Progressive Web App support for headless mode.</li>
+          <li>Local Disk Identification: Improved volume labeling and intelligent user folder detection.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Unified Monitoring System: Faster, more responsive status updates with significantly lower resource usage.</li>
+          <li>Nautilus: Removed batch upload limits for drag-and-drop file transfers.</li>
+          <li>Background Management: Switched to D-Bus Background portal for improved Flatpak compatibility.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Audio Cover Support: Enhanced extraction for FLAC and optimized native streaming architecture.</li>
+          <li>Error Reporting: File viewer now displays detailed rclone-specific error messages.</li>
+          <li>Drag and Drop: Resolved various cross-platform stability issues.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.4" date="2026-04-14">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Nautilus: Added external OS drag-into-app file upload support.</li>
+          <li>Nautilus: Added "spring-loaded folder" behavior for easier navigation during drag operations.</li>
+          <li>Nautilus: Now supports multiple independent file browser windows.</li>
+          <li>Job Detail: Introduced a detailed view modal for granular operation monitoring.</li>
+          <li>Language: Added Simplified Chinese support.</li>
+          <li>Tray: Added "Open File Browser" quick access menu item.</li>
+          <li>Security: Support for environment-based secret management (RCLONE_MANAGER_SECRET).</li>
+          <li>Core: Support for generic Rclone Environment Variables and upload batch size settings.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Nautilus: Switched to native HTML5 Drag and Drop for a more responsive, system-native feel.</li>
+          <li>Detailed Remote Card variant added, configurable from the layout editor.</li>
+          <li>JSON editor for rclone fields is back with optional toggle and improved usability.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Headless mode fixes: file/path selection absolute path resolution and native browser downloads.</li>
+          <li>AppImage stability improvements for better compatibility across Linux distributions.</li>
+          <li>Multi-profile mounting fix and various core scheduler improvements.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.3" date="2026-03-17">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Runtime Remote profile settings: override remote configuration for the current session without changing the rclone config file.</li>
+          <li>Windows version of headless builds and Homebrew tap for macOS now available.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Replaced custom date-time picker with native Angular Material component.</li>
+          <li>Security updates and dependency maintenance.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>UI responsiveness following configuration changes.</li>
+          <li>RPM dependency resolution and CLI tray argument fixes.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.2" date="2026-03-11">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>CLI flags: --data-dir, --cache-dir, and --logs-dir for custom directory paths.</li>
+          <li>Platform-native paths for configuration, cache, and logs.</li>
+          <li>Improved environment variable support for containerized deployments.</li>
+          <li>File manager: split-view and improved operation tracking.</li>
+          <li>Spanish language support (thanks to @dikler).</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Headless build optimized by feature-gating desktop dependencies.</li>
+          <li>System tray performance and visual indicators improved.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-02-05">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Jobs are now grouped by remote name and profile (e.g., "sync/Google Drive/default"), making it easier to track per-remote stats.</li>
+          <li>Disk usage display inside Mount Control when a remote is mounted (rclone rc core/du).</li>
+          <li>New file manager icons from the Morewaita icon theme.</li>
+          <li>Additional notifications for app events.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>When memory optimization is enabled, the app only reopens from the tray icon.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>The app now checks if the configured rclone path is writable; falls back to the default path if not.</li>
+          <li>Path handling fixed for containerized deployments.</li>
+          <li>Other small fixes and improvements.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-02-01">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Settings management extracted into a standalone Rust library (rcman) with schema-based configuration, backup/restore, secret storage, and a derive macro for schema generation.</li>
+          <li>File manager: preview support for dot files, text files, Markdown, and code files with syntax highlighting.</li>
+          <li>File manager: bulk hash calculation for files in a directory.</li>
+          <li>Multiple backend support: connect to multiple remote rclone instances from a single app.</li>
+          <li>Multiple profiles per backend with export and import support.</li>
+          <li>Multi-language support with community translation.</li>
+          <li>Log file support for both app and rclone logs.</li>
+          <li>Modals convert to bottom sheets on mobile, matching GNOME conventions.</li>
+          <li>Window size is saved on close and restored on next launch.</li>
+          <li>Support for passing custom rclone flags through settings (reserved flags are blocked).</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Replaced legacy settings manager with the new rcman library.</li>
+          <li>Mount plugin detector improved with dynamic version checks.</li>
+          <li>Terminal remote support removed; all remote operations handled in-app.</li>
+          <li>UI simplified.</li>
+          <li>Tray icon now available in headless mode.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Theme setting now applies correctly.</li>
+          <li>Access denied error when opening local files in headless mode resolved.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.9" date="2025-12-20">
+      <description>
+        <p>Note: Old profiles are automatically migrated to the new profile system. Back up your profiles before updating.</p>
+        <p>Added</p>
+        <ul>
+          <li>Multiple profiles for all operations (Sync, Copy, Move, Bisync, Mount, Serve), configurable per remote.</li>
+          <li>Flatpak autostart desktop entry (fixes #63).</li>
+          <li>File manager: hash calculation with clipboard copy in the properties dialog.</li>
+          <li>File manager: public link generation for files and directories (where supported by the remote).</li>
+          <li>File manager: download button for remote files.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>System rclone no longer a required dependency on deb/rpm; the app manages its own rclone binary.</li>
+          <li>Encrypted export now uses the sevenz-rust crate instead of a standalone 7zip binary. Old exports remain compatible.</li>
+          <li>Tray icon now shows "Browse (In App)" for unmounted remotes, opening the built-in file manager.</li>
+          <li>Angular and Angular Material updated to v21.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Provider-specific fields now filter correctly when a provider is selected (fixes #59 and #1).</li>
+          <li>Reduce animations fixed (fixes #60).</li>
+          <li>Links in the About modal now open in the default browser.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.8" date="2025-11-06">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Memory optimization option (Developer Settings): destroys the window on close instead of hiding it, reducing background RAM usage. On Linux, also cleans up lingering WebKit processes.</li>
+          <li>Built-in file manager with preview support for images, text files, and PDFs.</li>
+          <li>Markdown rendering in the About modal for formatted release notes from GitHub.</li>
+          <li>Local path navigation when configuring remotes that use local file systems.</li>
+          <li>Flatpak detection with a dismissible warning banner about permission limitations.</li>
+          <li>VFS Control Panel in mount and serve pages for managing VFS instances and monitoring queues.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Charts removed from sync/copy/move/bisync activity panels; Chart.js dependency removed.</li>
+          <li>Remote Logs Modal redesigned.</li>
+          <li>Export Modal redesigned.</li>
+          <li>Dashboard General Overview panel now supports layout customization.</li>
+          <li>App update now supports restarting. Windows users are prompted to close the app before updating.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Windows scrollbars now use Fluent Overlay style and no longer push content on appearance.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.7" date="2025-11-14">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Schedule support for sync, copy, move, and bisync using cron expressions (e.g., <code>15,45 8-18/2 * 1,11 1-5</code>).</li>
+          <li>New time picker for clock-based scheduling.</li>
+          <li>rclone serve support: start/stop serve commands with status shown in the sidebar.</li>
+        </ul>
+        <p>Changed</p>
+        <ul>
+          <li>Backup and restore system fully rewritten. Old backup files are not compatible; create a new backup after updating.</li>
+          <li>Rust backend refactored for better performance and maintainability.</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Critical fix for process management.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.6" date="2025-10-13">
+      <url type="details">https://github.com/Zarestia-Dev/rclone-manager/releases/tag/v0.1.6</url>
+      <description>
+        <p>Initial Flathub release.</p>
+      </description>
+    </release>
+  </releases>
+  <launchable type="desktop-id">io.github.zarestia_dev.rclone-manager.desktop</launchable>
+</component>

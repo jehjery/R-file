@@ -1,0 +1,331 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createDeviceSync, decodeInvitation, prepareDirect } from './tree-sync.mjs';
+import {
+  decodeRemoteInvitation,
+  encodeRemoteInvitation,
+  openPairing,
+  sealPairing,
+} from './tree-sync-remote.mjs';
+
+test('authenticates pairing messages and binds replies to their request', () => {
+  const key = Buffer.alloc(32, 42);
+  const body = { folderID: 'rfile-aaaabbbbccccdddd' };
+  const code = encodeRemoteInvitation('https://test.trycloudflare.com', key);
+  assert.deepEqual(decodeRemoteInvitation(code).secret, key);
+  const packet = sealPairing(key, 'rfile-reply:request-A', body);
+  assert.deepEqual(openPairing(key, 'rfile-reply:request-A', packet), body);
+  assert.throws(() => openPairing(key, 'rfile-reply:request-B', packet));
+  assert.throws(() => openPairing(Buffer.alloc(32), 'rfile-reply:request-A', packet));
+  assert.throws(() =>
+    decodeRemoteInvitation(encodeRemoteInvitation('https://test.trycloudflare.com.evil.test', key))
+  );
+});
+
+const invitation = {
+  hosts: ['192.168.10.123', '10.0.0.5', '172.16.1.2'],
+  port: 24000,
+  pin: Array(32).fill('AB').join(':'),
+  token: 'ab'.repeat(32),
+};
+const encode = input => 'RFILE1.' + Buffer.from(JSON.stringify(input)).toString('base64url');
+
+test('decodes an R-File LAN invitation without leaking its secret', () => {
+  assert.deepEqual(decodeInvitation(' ' + encode(invitation) + ' '), invitation);
+});
+
+test('rejects invalid codes, non-LAN hosts, and unsafe ports', () => {
+  for (const code of [
+    '',
+    null,
+    'RFILE1.----',
+    encode({ ...invitation, hosts: [] }),
+    encode({ ...invitation, hosts: ['127.0.0.1'] }),
+    encode({ ...invitation, hosts: ['8.8.8.8'] }),
+    encode({ ...invitation, hosts: ['192.168.1.999'] }),
+    encode({ ...invitation, port: 80 }),
+    encode({ ...invitation, pin: 'wrong' }),
+    encode({ ...invitation, token: 'wrong' }),
+  ])
+    assert.throws(() => decodeInvitation(code));
+});
+
+test('validates original paths without copying', async t => {
+  const d = await mkdtemp(join(tmpdir(), 'rfile-src-'));
+  t.after(() => rm(d, { recursive: true, force: true }));
+  const a = join(d, 'Tệp 1.txt');
+  await writeFile(a, 'original');
+  await mkdir(join(d, 'other'));
+  const b = join(d, 'other', 'b');
+  await writeFile(b, 'other');
+  await symlink(
+    join(d, 'other'),
+    join(d, 'link'),
+    process.platform === 'win32' ? 'junction' : 'dir'
+  );
+  assert.deepEqual(await prepareDirect([a]), { path: d, names: ['Tệp 1.txt'] });
+  for (const invalid of [null, [], [a, b], [join(d, 'link')], [join(d, 'missing')]])
+    await assert.rejects(prepareDirect(invalid));
+  assert.equal(await readFile(a, 'utf8'), 'original');
+});
+test(
+  'downloads selected files when a second Syncthing device redeems the code',
+  {
+    skip: !process.env.RFILE_TEST_SYNCTHING,
+    timeout: 130000,
+  },
+  async t => {
+    const fixture = await mkdtemp(join(tmpdir(), 'rfile-stage-e2e-'));
+    const pair = ['a', 'b'].map(name =>
+      createDeviceSync({
+        state: join(fixture, name + '-state'),
+        root: join(fixture, name + '-files'),
+        binary: process.env.RFILE_TEST_SYNCTHING,
+      })
+    );
+    t.after(async () => {
+      await Promise.allSettled(pair.map(device => device.stop()));
+      await delay(1000);
+      await rm(fixture, { recursive: true, maxRetries: 4, retryDelay: 200 });
+    });
+    const source = join(fixture, 'ảnh QA.txt');
+    await writeFile(source, 'R-File automatic transfer test');
+    await mkdir(pair[0].root);
+    const code = await pair[0].invite([], process.env.RFILE_TEST_WAN === '1');
+    assert.equal(
+      (await readdir(pair[0].root)).some(name => name.startsWith('rfile-')),
+      false
+    );
+    await pair[1].join(code);
+    const [folder] = await readdir(pair[1].root);
+    await writeFile(join(pair[0].root, folder, 'ảnh QA.txt'), await readFile(source));
+    const target = join(pair[1].root, folder, 'ảnh QA.txt');
+    let received;
+    for (let attempt = 0; attempt < 45 && !received; attempt++) {
+      received = await readFile(target, 'utf8').catch(() => undefined);
+      if (!received) await delay(1000);
+    }
+    assert.equal(received, 'R-File automatic transfer test');
+    const reply = join(pair[0].root, folder, 'reply.txt');
+    await writeFile(join(pair[1].root, folder, 'reply.txt'), 'synced in reverse');
+    const sender = await pair[0].panel(folder);
+    assert.equal(sender.folders[0].id, folder);
+    assert.equal(sender.folders[0].path, join(pair[0].root, folder));
+    assert.equal(sender.folders[0].progress?.items >= 1, true);
+    assert.equal(await pair[1].openFolder(folder), join(pair[1].root, folder));
+    assert.equal(await pair[1].openFolder(), join(pair[1].root, folder));
+    assert.equal(await pair[1].openFolder('../outside'), null);
+    await writeFile(join(pair[1].root, folder, '.stignore'), '// QA trigger');
+    for (let attempt = 0; attempt < 55 && !(await readFile(reply).catch(() => null)); attempt++) {
+      await delay(1000);
+    }
+    assert.equal(await readFile(reply, 'utf8'), 'synced in reverse');
+    const completed = await pair[0].panel();
+    assert.ok(
+      completed.history.some(
+        entry =>
+          entry.kind === 'finished' &&
+          entry.operation === 'update' &&
+          entry.item === 'reply.txt' &&
+          Number.isFinite(Date.parse(entry.time))
+      )
+    );
+    const persisted = JSON.parse(await readFile(join(fixture, 'a-state', 'rfile-history.json')));
+    assert.ok(persisted.some(entry => entry.kind === 'finished' && entry.item === 'reply.txt'));
+    const local = await pair[1].panel();
+    assert.ok(
+      local.history.some(
+        entry =>
+          entry.kind === 'local' &&
+          ['create', 'update'].includes(entry.operation) &&
+          entry.item === 'reply.txt'
+      )
+    );
+    await unlink(reply);
+    let deleted = false;
+    for (let attempt = 0; attempt < 35 && !deleted; attempt++) {
+      const panel = await pair[1].panel();
+      deleted = panel.history.some(
+        entry =>
+          entry.kind === 'finished' && entry.operation === 'delete' && entry.item === 'reply.txt'
+      );
+      if (!deleted) await delay(1000);
+    }
+    assert.ok(deleted, 'logs a synchronized delete');
+    await pair[1].disconnect(folder);
+    const receiver = await pair[1].panel();
+    assert.deepEqual(receiver.folders, []);
+    assert.ok(
+      receiver.history.some(entry => entry.kind === 'disconnected' && entry.folder === folder)
+    );
+    assert.equal(await readFile(target, 'utf8'), 'R-File automatic transfer test');
+    assert.equal(await pair[1].openFolder(folder), null);
+    await pair[0].stop();
+    await delay(800);
+    const config = join(fixture, 'a-state', 'config.xml');
+    const fastConfig = await readFile(config, 'utf8');
+    assert.match(fastConfig, /fsWatcherDelayS="0\.25"/);
+    await writeFile(config, fastConfig.replace('fsWatcherDelayS="0.25"', 'fsWatcherDelayS="10"'));
+    const restarted = createDeviceSync({
+      state: join(fixture, 'a-state'),
+      root: pair[0].root,
+      binary: process.env.RFILE_TEST_SYNCTHING,
+    });
+    try {
+      await restarted.resume();
+      assert.match(await readFile(config, 'utf8'), /fsWatcherDelayS="0\.25"/);
+    } finally {
+      await restarted.stop();
+    }
+  }
+);
+
+test(
+  'direct selection stays in two separate folders and excludes other files',
+  { skip: !process.env.RFILE_TEST_SYNCTHING, timeout: 120000 },
+  async t => {
+    const fixture = await mkdtemp(join(tmpdir(), 'rfile-direct-'));
+    const pair = ['a', 'b'].map(name =>
+      createDeviceSync({
+        state: join(fixture, name + '-state'),
+        root: join(fixture, name + '-files'),
+        binary: process.env.RFILE_TEST_SYNCTHING,
+      })
+    );
+    t.after(async () => {
+      await Promise.allSettled(pair.map(d => d.stop()));
+      await delay(1200);
+      await rm(fixture, { recursive: true, maxRetries: 5 });
+    });
+    const dirs = ['Thử nghiệm 1', 'nested/Another Path'].map(d => join(fixture, d));
+    for (const d of dirs) await mkdir(d, { recursive: true });
+    const names = ['file (1).exe', 'file.exe'];
+    const file = (i, n) => join(dirs[i], names[n]);
+    await writeFile(file(0, 0), 'one');
+    await writeFile(file(1, 1), 'two');
+    await writeFile(join(dirs[0], 'private.txt'), 'excluded');
+    await writeFile(join(dirs[1], 'private2.txt'), 'excluded');
+    await pair[1].join(await pair[0].invite());
+    const old = (await pair[0].panel()).folders[0].id;
+    for (const bad of [[], null, ['..'], ['../abc'], ['*'], ['abc', 'ABC'], ['abc\n!/**']])
+      await assert.rejects(pair[0].bindFiles(old, dirs[0], bad));
+    await assert.rejects(pair[0].bindFiles(old, fixture, names), /Overlapping/);
+    const id = await pair[0].bindFiles(old, dirs[0], names);
+    assert.equal(await pair[1].bindFiles(old, dirs[1], [...names].reverse()), id);
+    const check = async (p, value) => {
+      const start = Date.now();
+      while (Date.now() - start < 35000) {
+        const data = await readFile(p, 'utf8').catch(e => {
+          if (e.code !== 'ENOENT') throw e;
+        });
+        if (data === value) {
+          console.log(value ?? 'delete', Date.now() - start);
+          return;
+        }
+        await delay(50);
+      }
+      assert.fail('Transfer timeout ' + p);
+    };
+    await check(file(1, 0), 'one');
+    await check(file(0, 1), 'two');
+    for (const i of [0, 1]) {
+      assert.equal(await pair[i].openFolder(), dirs[i]);
+      await writeFile(file(i, i), 'edited' + i);
+      await check(file(1 - i, i), 'edited' + i);
+      await unlink(file(i, i));
+      await check(file(1 - i, i), undefined);
+      await writeFile(file(i, i), 'new' + i);
+      await check(file(1 - i, i), 'new' + i);
+      assert.ok(!(await readdir(dirs[i])).includes(i ? 'private.txt' : 'private2.txt'));
+    }
+  }
+);
+
+test(
+  'code pairs selected paths directly, without staging or overwriting',
+  { skip: !process.env.RFILE_TEST_SYNCTHING, timeout: 120000 },
+  async t => {
+    const fixture = await mkdtemp(join(tmpdir(), 'rfile-auto-'));
+    const pair = ['a', 'b'].map(name =>
+      createDeviceSync({
+        state: join(fixture, name + '-state'),
+        root: join(fixture, name + '-files'),
+        binary: process.env.RFILE_TEST_SYNCTHING,
+      })
+    );
+    t.after(async () => {
+      await Promise.allSettled(pair.map(d => d.stop()));
+      await delay(1200);
+      await rm(fixture, { recursive: true, maxRetries: 5 });
+    });
+    const dirs = ['Thử nghiệm 1', 'nested/Another Path'].map(d => join(fixture, d));
+    for (const d of dirs) await mkdir(d, { recursive: true });
+    const names = ['file (1).exe', 'ảnh QA.txt'];
+    const file = (i, n) => join(dirs[i], names[n]);
+    await writeFile(file(0, 0), 'one');
+    await writeFile(file(0, 1), 'two');
+    await writeFile(join(dirs[0], 'private.txt'), 'excluded');
+    await writeFile(join(dirs[1], 'private2.txt'), 'excluded');
+    const send = () =>
+      pair[0].invite(
+        names.map((_, i) => file(0, i)),
+        process.env.RFILE_TEST_WAN === '1'
+      );
+    const code = await send();
+    assert.equal(await pair[1].join(code, () => undefined), false);
+    await writeFile(file(1, 0), 'mine');
+    await assert.rejects(
+      pair[1].join(code, () => dirs[1]),
+      /Destination exists/
+    );
+    assert.equal(await readFile(file(1, 0), 'utf8'), 'mine');
+    await unlink(file(1, 0));
+    assert.equal((await pair[0].panel()).folders.length, 0);
+    await pair[1].join(code, selection => {
+      assert.deepEqual(selection, names);
+      return dirs[1];
+    });
+    const check = async (p, value) => {
+      const start = Date.now();
+      while (Date.now() - start < 35000) {
+        const data = await readFile(p, 'utf8').catch(e => {
+          if (e.code !== 'ENOENT') throw e;
+        });
+        if (data === value) {
+          console.log(value ?? 'delete', Date.now() - start);
+          return;
+        }
+        await delay(50);
+      }
+      assert.fail('Transfer timeout ' + p);
+    };
+    await check(file(1, 0), 'one');
+    await check(file(1, 1), 'two');
+    await pair[1].join(await send(), () => dirs[1]);
+    for (const i of [0, 1]) {
+      assert.equal(await pair[i].openFolder(), dirs[i]);
+      assert.equal((await pair[i].panel()).folders.length, 1);
+      await assert.rejects(readdir(pair[i].root), { code: 'ENOENT' });
+      await writeFile(file(i, i), 'edited' + i);
+      await check(file(1 - i, i), 'edited' + i);
+      await unlink(file(i, i));
+      await check(file(1 - i, i), undefined);
+      await writeFile(file(i, i), 'new' + i);
+      await check(file(1 - i, i), 'new' + i);
+      assert.ok(!(await readdir(dirs[i])).includes(i ? 'private.txt' : 'private2.txt'));
+    }
+  }
+);

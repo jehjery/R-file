@@ -1,0 +1,641 @@
+<ng-template #fileMenuTemplate>
+  <div
+    class="material-context-menu sliding-container nautilus-sliding-container"
+    cdkMenu
+    [style.height.px]="menuCtrl.contextMenuHeight()"
+    [appSlidingMenu]="menuCtrl.currentMenuView()"
+  >
+    <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
+      <!-- Main Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
+        @if (!tabSvc.errorState()) {
+          @if (actions.contextMenuItem()) {
+            <!-- Multiple Selection Mode -->
+            @if (activeSelectionCount() > 1) {
+              @if (sync) {
+                <button class="menu-item" cdkMenuItem (click)="openSync(shareableSelection())">
+                  <span class="item-label">{{ 'treeSync.title' | translate }}</span>
+                </button>
+              }
+              @if (sync && shareableSelection().length) {
+                <button class="menu-item" cdkMenuItem (click)="openSelectedShare()">
+                  <span class="item-label">{{ 'nautilus.contextMenu.share' | translate }}…</span>
+                </button>
+              }
+              <button class="menu-item" cdkMenuItem (click)="copyItems()">
+                <span class="item-label">{{ 'nautilus.contextMenu.copy' | translate }}</span>
+                <span class="shortcut">Ctrl+C</span>
+              </button>
+              <button class="menu-item" cdkMenuItem (click)="cutItems()">
+                <span class="item-label">{{ 'nautilus.contextMenu.cut' | translate }}</span>
+                <span class="shortcut">Ctrl+X</span>
+              </button>
+
+              <mat-divider></mat-divider>
+
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [disabled]="tabSvc.activeStarredMode()"
+                (click)="actions.createFolderWithSelectedItems()"
+              >
+                <span class="item-label">{{
+                  'nautilus.contextMenu.createFolderWithItems' | translate
+                }}</span>
+              </button>
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [disabled]="tabSvc.activeStarredMode()"
+                (click)="actions.openMultiRename()"
+              >
+                <span class="item-label">{{
+                  'nautilus.contextMenu.renameMultiple' | translate
+                }}</span>
+              </button>
+            } @else {
+              <!-- Single Selection Mode -->
+              @if (actions.contextMenuItem(); as item) {
+                <button class="menu-item" cdkMenuItem (click)="actions.favorite(item)">
+                  <span class="item-label">{{
+                    actions.isFavorite(item) ? '★ Bỏ gắn sao' : '☆ Gắn sao'
+                  }}</span>
+                </button>
+              }
+              @if (actions.contextMenuItem()?.entry?.IsDir) {
+                <button
+                  class="menu-item space-between"
+                  appPersistentMenuItem
+                  data-slide-menu="open"
+                  (cdkMenuItemTriggered)="menuCtrl.openSubmenu()"
+                >
+                  <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+                  <mat-icon svgIcon="chevron-right"></mat-icon>
+                </button>
+              } @else {
+                <button class="menu-item" cdkMenuItem (click)="openContextMenuOpen()">
+                  <span class="item-label">{{
+                    (!isPickerMode() && actions.isWindowsLaunchable(actions.contextMenuItem())
+                      ? 'nautilus.contextMenu.runFile'
+                      : 'nautilus.contextMenu.open'
+                    ) | translate
+                  }}</span>
+                  <span class="shortcut">Return</span>
+                </button>
+
+                @if (!isServer) {
+                  <button class="menu-item" cdkMenuItem (click)="actions.openNativeContextItem()">
+                    <span class="item-label">{{
+                      'fileBrowser.fileViewer.openNative' | translate
+                    }}</span>
+                  </button>
+                  <button class="menu-item" cdkMenuItem (click)="actions.shareContextItem()">
+                    <span class="item-label">{{ 'nautilus.contextMenu.share' | translate }}</span>
+                  </button>
+                }
+              }
+
+              @if (actions.contextMenuItem()?.entry?.IsDir) {
+                <button
+                  class="menu-item"
+                  cdkMenuItem
+                  [disabled]="tabSvc.activeStarredMode()"
+                  (click)="actions.removeEmptyDirs()"
+                >
+                  <span class="item-label">{{
+                    'nautilus.contextMenu.removeEmptyDirs' | translate
+                  }}</span>
+                </button>
+              }
+
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [appCopyToClipboard]="getFormattedPath(actions.contextMenuItem())"
+              >
+                <span class="item-label">{{ 'nautilus.contextMenu.copyPath' | translate }}</span>
+              </button>
+
+              @if (
+                isServer &&
+                (!actions.contextMenuItem()?.entry?.IsDir ||
+                  (sync && actions.contextMenuItem()?.meta?.isLocal))
+              ) {
+                @if (sync) {
+                  <button
+                    class="menu-item"
+                    cdkMenuItem
+                    (click)="openSync([actions.contextMenuItem()])"
+                  >
+                    <span class="item-label">{{ 'treeSync.title' | translate }}</span>
+                  </button>
+                }
+                <button class="menu-item" cdkMenuItem (click)="openShare()">
+                  <span class="item-label">{{ 'nautilus.contextMenu.share' | translate }}…</span>
+                </button>
+              } @else if (supportsPublicLink()) {
+                <button class="menu-item" cdkMenuItem (click)="actions.copyPublicLink()">
+                  <span class="item-label">{{
+                    'nautilus.contextMenu.copyPublicLink' | translate
+                  }}</span>
+                </button>
+              }
+
+              <mat-divider></mat-divider>
+
+              <button class="menu-item" cdkMenuItem (click)="copyItems()">
+                <span class="item-label">{{ 'nautilus.contextMenu.copy' | translate }}</span>
+                <span class="shortcut">Ctrl+C</span>
+              </button>
+              <button class="menu-item" cdkMenuItem (click)="cutItems()">
+                <span class="item-label">{{ 'nautilus.contextMenu.cut' | translate }}</span>
+                <span class="shortcut">Ctrl+X</span>
+              </button>
+
+              @if (actions.contextMenuItem()?.entry?.IsDir && fileOps.hasClipboard()) {
+                <button class="menu-item" cdkMenuItem (click)="pasteItems.emit()">
+                  <span class="item-label">{{ 'nautilus.contextMenu.paste' | translate }}</span>
+                </button>
+              }
+              <button
+                class="menu-item"
+                cdkMenuItem
+                [disabled]="tabSvc.activeStarredMode()"
+                (click)="actions.openRename()"
+              >
+                <span class="item-label">{{ 'nautilus.contextMenu.rename' | translate }}</span>
+                <span class="shortcut">F2</span>
+              </button>
+            }
+
+            <button
+              class="menu-item"
+              cdkMenuItem
+              [disabled]="tabSvc.activeStarredMode()"
+              (click)="actions.openArchiveCreate()"
+            >
+              <span class="item-label">{{ 'nautilus.contextMenu.compress' | translate }}</span>
+            </button>
+
+            <mat-divider></mat-divider>
+
+            @if (activeSelectionCount() <= 1 && isArchive()) {
+              <button class="menu-item" cdkMenuItem (click)="actions.extractToFolder()">
+                <span class="item-label">{{ 'fileBrowser.fileViewer.extract' | translate }}…</span>
+              </button>
+            }
+            <button
+              class="menu-item danger-item"
+              cdkMenuItem
+              [disabled]="tabSvc.activeStarredMode()"
+              (click)="actions.deleteSelectedItems()"
+            >
+              <span class="item-label">{{ 'nautilus.contextMenu.delete' | translate }}</span>
+              <span class="shortcut">Delete</span>
+            </button>
+
+            <mat-divider></mat-divider>
+
+            <button
+              class="menu-item"
+              cdkMenuItem
+              (click)="actions.openPropertiesDialog('contextMenu')"
+            >
+              <span class="item-label">{{ 'nautilus.contextMenu.properties' | translate }}</span>
+              <span class="shortcut">Alt+Return</span>
+            </button>
+          }
+          @if (!actions.contextMenuItem()) {
+            <button
+              class="menu-item"
+              cdkMenuItem
+              (click)="tabSvc.refresh(tabSvc.activePaneIndex())"
+            >
+              <span class="item-label">{{ 'nautilus.contextMenu.refresh' | translate }}</span>
+              <span class="shortcut">F5</span>
+            </button>
+          }
+
+          @if (!actions.contextMenuItem() && !tabSvc.activeStarredMode()) {
+            @if (tabSvc.activePath() && tabSvc.activePath() !== '/') {
+              <button class="menu-item" cdkMenuItem (click)="actions.removeEmptyDirs(true)">
+                <span class="item-label">{{
+                  'nautilus.contextMenu.removeEmptyDirs' | translate
+                }}</span>
+              </button>
+            }
+            <button class="menu-item" cdkMenuItem (click)="actions.openNewFolder()">
+              <span class="item-label">{{ 'nautilus.contextMenu.newFolder' | translate }}</span>
+              <span class="shortcut">Ctrl+Shift+N</span>
+            </button>
+
+            <mat-divider></mat-divider>
+
+            <button class="menu-item" cdkMenuItem (click)="uploadFiles.emit()">
+              <span class="item-label"
+                >{{ 'nautilus.contextMenu.uploadFiles' | translate }}...</span
+              >
+            </button>
+            <button class="menu-item" cdkMenuItem (click)="uploadFolder.emit()">
+              <span class="item-label"
+                >{{ 'nautilus.contextMenu.uploadFolder' | translate }}...</span
+              >
+            </button>
+
+            @if (fileOps.hasClipboard()) {
+              <button class="menu-item" cdkMenuItem (click)="pasteItems.emit()">
+                <span class="item-label">{{ 'nautilus.contextMenu.paste' | translate }}</span>
+                <span class="shortcut">Ctrl+V</span>
+              </button>
+            }
+
+            <mat-divider></mat-divider>
+
+            <button
+              class="menu-item"
+              cdkMenuItem
+              (click)="actions.openPropertiesDialog('contextMenu')"
+            >
+              <span class="item-label">{{ 'nautilus.contextMenu.properties' | translate }}</span>
+            </button>
+          }
+        }
+      </div>
+
+      <!-- Open Submenu Page -->
+      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
+        <button
+          class="menu-item centered-item"
+          appPersistentMenuItem
+          data-slide-menu="back"
+          (cdkMenuItemTriggered)="menuCtrl.goBack()"
+        >
+          <span class="item-label">{{ 'common.back' | translate }}</span>
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <button class="menu-item" cdkMenuItem (click)="openContextMenuOpen()">
+          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
+          <span class="shortcut">Return</span>
+        </button>
+
+        @if (actions.contextMenuItem()?.entry?.IsDir) {
+          <button class="menu-item" cdkMenuItem (click)="actions.openContextMenuOpenInNewTab()">
+            <span class="item-label">{{ 'nautilus.contextMenu.openNewTab' | translate }}</span>
+            <span class="shortcut">Ctrl+Return</span>
+          </button>
+          <button class="menu-item" cdkMenuItem (click)="actions.openContextMenuOpenInNewWindow()">
+            <span class="item-label">{{ 'nautilus.contextMenu.openNewWindow' | translate }}</span>
+            <span class="shortcut">Shift+Return</span>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #pathOptionsMenuTemplate>
+  <div class="material-context-menu" cdkMenu>
+    @if (sync && !isPickerMode()) {
+      <button class="menu-item" cdkMenuItem (click)="openSync()">
+        <span class="item-label">{{ 'treeSync.title' | translate }}</span>
+      </button>
+    }
+    @if (!isPickerMode() && !tabSvc.activeStarredMode() && tabSvc.activeRemote()) {
+      <button class="menu-item" cdkMenuItem (click)="actions.toggleCurrentPathBookmark()">
+        <span class="item-label">{{
+          (actions.isCurrentPathBookmarked()
+            ? 'nautilus.contextMenu.removeBookmark'
+            : 'nautilus.bookmarks.add'
+          ) | translate
+        }}</span>
+      </button>
+      <mat-divider></mat-divider>
+    }
+    @if (!tabSvc.errorState()) {
+      @if (!tabSvc.activeStarredMode()) {
+        <button class="menu-item" cdkMenuItem (click)="actions.openNewFolder()">
+          <span class="item-label">{{ 'nautilus.contextMenu.newFolder' | translate }}...</span>
+        </button>
+
+        <mat-divider></mat-divider>
+
+        <button class="menu-item" cdkMenuItem (click)="uploadFiles.emit()">
+          <span class="item-label">{{ 'nautilus.contextMenu.uploadFiles' | translate }}...</span>
+        </button>
+        <button class="menu-item" cdkMenuItem (click)="uploadFolder.emit()">
+          <span class="item-label">{{ 'nautilus.contextMenu.uploadFolder' | translate }}...</span>
+        </button>
+
+        <button class="menu-item" cdkMenuItem (click)="actions.openCopyUrlDialog()">
+          <span class="item-label">{{ 'nautilus.modals.copyUrl.title' | translate }}...</span>
+        </button>
+
+        @if (!isPickerMode()) {
+          <button class="menu-item" cdkMenuItem (click)="actions.openIndex()">
+            <span class="item-label"
+              >{{ 'nautilus.contextMenu.generateIndex' | translate }}...</span
+            >
+          </button>
+        }
+
+        <mat-divider></mat-divider>
+
+        @if (fileOps.hasClipboard()) {
+          <button class="menu-item" cdkMenuItem (click)="pasteItems.emit()">
+            <span class="item-label">{{ 'nautilus.contextMenu.paste' | translate }}</span>
+          </button>
+        }
+      }
+    }
+
+    <button class="menu-item" cdkMenuItem (click)="tabSvc.refresh(tabSvc.activePaneIndex())">
+      <span class="item-label">{{ 'nautilus.contextMenu.reload' | translate }}</span>
+    </button>
+
+    @if (!tabSvc.errorState()) {
+      @if (!tabSvc.activeStarredMode()) {
+        <button class="menu-item" cdkMenuItem [appCopyToClipboard]="fullPathInput()">
+          <span class="item-label">{{ 'nautilus.contextMenu.copyLocation' | translate }}</span>
+        </button>
+      }
+
+      <mat-divider></mat-divider>
+
+      <button
+        class="menu-item"
+        cdkMenuItem
+        (click)="selectAll.emit()"
+        [disabled]="isPickerMode() && !pickerOptions().multi"
+      >
+        <span class="item-label">{{ 'nautilus.contextMenu.selectAll' | translate }}</span>
+      </button>
+
+      @if (!tabSvc.activeStarredMode()) {
+        @if (tabSvc.activeRemote() && !tabSvc.activeRemote()?.isLocal) {
+          <mat-divider></mat-divider>
+          <button class="menu-item" cdkMenuItem (click)="toggleSendTo.emit()">
+            <span class="item-label">
+              {{
+                (isCurrentPathRegistered()
+                  ? 'nautilus.contextMenu.removeFromSendTo'
+                  : 'nautilus.contextMenu.addToSendTo'
+                ) | translate
+              }}
+            </span>
+          </button>
+        }
+        <mat-divider></mat-divider>
+        <button class="menu-item" cdkMenuItem (click)="actions.openPropertiesDialog('contextMenu')">
+          <span class="item-label">{{ 'nautilus.contextMenu.properties' | translate }}</span>
+        </button>
+      }
+    }
+  </div>
+</ng-template>
+
+<ng-template #shareTemplate>
+  @if (sharing(); as item) {
+    <section class="share-panel">
+      <h2>{{ 'nautilus.contextMenu.share' | translate }}</h2>
+      <div class="share-files">
+        @for (file of sharedFiles(); track $index) {
+          <div class="truncate" [title]="file.entry.Name">
+            {{ file.entry.Name }}{{ file.entry.IsDir ? '/' : '' }}
+          </div>
+        }
+      </div>
+      @if (sync || canSendLocal()) {
+        <div class="share-options">
+          @if (canSendLocal()) {
+            <button type="button" [disabled]="sendingLocal()" (click)="sendWithLocalSend()">
+              {{ 'treeShare.localSend' | translate }}
+            </button>
+          }
+          @if (sync) {
+            <button type="button" (click)="openSync(sharedFiles())">
+              {{ 'treeSync.title' | translate }}
+            </button>
+          }
+        </div>
+      }
+      <input
+        [placeholder]="busy() ? ('treeShare.preparing' | translate) : ''"
+        readonly
+        [value]="link()"
+        [attr.aria-label]="'treeShare.create' | translate"
+        (focus)="$any($event.target).select()"
+      />
+      <div class="share-options" [attr.aria-busy]="busy()">
+        @if (!link()) {
+          <button
+            data-tone="accent"
+            data-variant="solid"
+            [disabled]="busy()"
+            (click)="createLink()"
+          >
+            {{ (busy() ? 'treeShare.preparing' : 'treeShare.create') | translate }}
+          </button>
+        } @else if (item.meta.isLocal) {
+          <button (click)="revokeLocal()">{{ 'treeShare.revoke' | translate }}</button>
+        }
+        <div class="share-options" style="display: contents" [attr.inert]="link() ? null : ''">
+          <button
+            data-tone="accent"
+            data-variant="solid"
+            [disabled]="!link()"
+            [attr.aria-expanded]="emailOptions()"
+            (click)="emailOptions.set(!emailOptions())"
+          >
+            Email
+          </button>
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            [href]="'https://www.facebook.com/sharer/sharer.php?u=' + encoded()"
+            >Facebook</a
+          >
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://www.messenger.com/"
+            (click)="copyLink()"
+            >Messenger</a
+          >
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href="https://chat.zalo.me/"
+            (click)="copyLink()"
+            >Zalo</a
+          >
+        </div>
+      </div>
+      @if (link()) {
+        @if (emailOptions()) {
+          <div class="share-options">
+            <a target="_blank" rel="noopener noreferrer" [href]="emailUrl('gmail')">Gmail</a>
+            <a target="_blank" rel="noopener noreferrer" [href]="emailUrl('system')"
+              >Ứng dụng thư</a
+            >
+          </div>
+        }
+        <p>{{ 'treeShare.paste' | translate }}</p>
+      } @else if (busy()) {
+        <p>{{ (item.meta.isLocal ? 'treeShare.upload' : 'treeShare.access') | translate }}</p>
+      }
+      <span role="status">{{ status() ? (status() | translate) : '' }}</span>
+      <button mat-dialog-close>{{ 'common.close' | translate }}</button>
+    </section>
+  }
+</ng-template>
+
+<ng-template #syncTemplate>
+  <section class="share-panel">
+    <h2>{{ 'treeSync.title' | translate }}</h2>
+    @if (selectedSyncFolder(); as folder) {
+      <div class="share-options">
+        <button type="button" (click)="selectedSyncFolderId.set(''); pendingDisconnect.set('')">
+          {{ 'common.back' | translate }}
+        </button>
+      </div>
+      <div class="detail-section">
+        <h3>{{ folder.label }}</h3>
+        <p>{{ (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate }}</p>
+        @if (folder.path) {
+          <code class="sync-path">{{ folder.path }}</code>
+          <p>{{ 'treeSync.folderHint' | translate }}</p>
+        }
+        @if (folder.progress; as progress) {
+          @if (progress.incoming > 0 || (progress.outgoing ?? 0) > 0) {
+            <p>{{ 'treeSync.transferring' | translate }}</p>
+          } @else if (progress.items === 0) {
+            <p>{{ 'treeSync.emptyFolder' | translate }}</p>
+          } @else if (folder.connected && progress.outgoing === 0) {
+            <p>{{ 'treeSync.upToDate' | translate }}</p>
+          }
+        }
+      </div>
+      <div class="detail-section">
+        <h3 class="section-title">{{ 'treeSync.history' | translate }}</h3>
+        <div class="share-files">
+          @for (entry of selectedSyncHistory(); track $index) {
+            <div class="detail-section">
+              <time [attr.datetime]="entry.time">{{ entry.time | date: 'medium' }}</time>
+              <span>
+                {{ 'treeSync.event.' + entry.kind | translate }}
+                @if (entry.operation) {
+                  · {{ 'treeSync.operation.' + entry.operation | translate }}
+                }
+              </span>
+              @if (entry.item) {
+                <p>{{ entry.item }}</p>
+              }
+            </div>
+            @if (!$last) {
+              <mat-divider />
+            }
+          } @empty {
+            <div class="empty-state">{{ 'treeSync.noHistory' | translate }}</div>
+          }
+        </div>
+      </div>
+      @if (pendingDisconnect() === folder.id) {
+        <p>{{ 'treeSync.keepFiles' | translate }}</p>
+        <div class="share-options">
+          <button
+            type="button"
+            [disabled]="syncBusy()"
+            (click)="syncDevice('disconnect', folder.id)"
+          >
+            {{ 'common.confirm' | translate }}
+          </button>
+          <button type="button" (click)="pendingDisconnect.set('')">
+            {{ 'common.cancel' | translate }}
+          </button>
+        </div>
+      } @else {
+        <div class="share-options">
+          <button type="button" [disabled]="syncBusy()" (click)="syncDevice('open', folder.id)">
+            {{ 'treeSync.open' | translate }}
+          </button>
+          <button type="button" [disabled]="syncBusy()" (click)="pendingDisconnect.set(folder.id)">
+            {{ 'treeSync.disconnect' | translate }}
+          </button>
+        </div>
+      }
+    } @else {
+      <div class="detail-section sync-folders">
+        <h3 class="section-title">{{ 'treeSync.folders' | translate }}</h3>
+        @for (folder of syncPanel().folders; track folder.id) {
+          <button
+            class="card-row-item"
+            type="button"
+            (click)="selectedSyncFolderId.set(folder.id); refreshSyncPanel()"
+          >
+            <span>{{ folder.label }}</span>
+            <span>{{
+              (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate
+            }}</span>
+          </button>
+        } @empty {
+          <div class="empty-state">{{ 'treeSync.noFolders' | translate }}</div>
+        }
+      </div>
+      <p>{{ 'treeSync.details' | translate }}</p>
+      @if (syncFiles().length) {
+        <p>{{ 'treeSync.sendOnPairing' | translate }}</p>
+        <div class="share-files">
+          @for (item of syncFiles(); track $index) {
+            <div class="truncate" [title]="item.entry.Name">{{ item.entry.Name }}</div>
+          }
+        </div>
+      }
+      <label for="rfile-sync-invite">{{ 'treeSync.enter' | translate }}</label>
+      <div class="share-options">
+        <input
+          id="rfile-sync-invite"
+          type="text"
+          [value]="syncInput()"
+          (input)="syncInput.set($any($event.target).value)"
+          autocomplete="off"
+        />
+        <button
+          type="button"
+          [disabled]="syncBusy() || !syncInput().trim()"
+          (click)="syncDevice('join')"
+        >
+          {{ 'treeSync.connect' | translate }}
+        </button>
+      </div>
+      @if (canInviteSync) {
+        <div class="share-options">
+          <button type="button" [disabled]="syncBusy()" (click)="syncDevice('invite')">
+            {{ 'treeSync.create' | translate }}
+          </button>
+          @if (syncCode()) {
+            <button type="button" (click)="copySyncCode()">{{ 'common.copy' | translate }}</button>
+          }
+        </div>
+      }
+      @if (syncCode()) {
+        <input
+          readonly
+          [value]="syncCode()"
+          [attr.aria-label]="'treeSync.create' | translate"
+          (focus)="$any($event.target).select()"
+        />
+      }
+    }
+    <span role="status">{{ syncStatus() ? (syncStatus() | translate) : '' }}</span>
+    <div class="share-options">
+      @if (!selectedSyncFolder()) {
+        <button type="button" [disabled]="syncBusy()" (click)="syncDevice('open')">
+          {{ 'treeSync.open' | translate }}
+        </button>
+      }
+      <button mat-dialog-close>{{ 'common.close' | translate }}</button>
+    </div>
+  </section>
+</ng-template>

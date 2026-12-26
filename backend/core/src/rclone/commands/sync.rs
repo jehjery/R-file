@@ -1,0 +1,2093 @@
+use std::collections::HashMap;
+
+use crate::context::AppHandle;
+use futures::future::join_all;
+use serde_json::{Map, Value, json};
+
+use crate::rclone::backend::{routing_transport::RoutingTransport, types::Backend};
+use crate::rclone::endpoints::operations;
+use crate::utils::json_helpers::build_full_path;
+use crate::utils::types::jobs::JobType;
+use crate::utils::types::remotes::OperationType;
+use crate::utils::types::remotes::ProfileParams;
+use crate::utils::types::starter::Starter;
+
+use super::common::{
+    ResolvedProfile, backend_os, connect_path, is_directory, parse_fs, remote_connections,
+    split_file_path,
+};
+use super::index::{move_index_options, narrow_to_changes};
+use super::job::{JobMetadata, SubmitJobOptions};
+use super::job_chain::{ChainJob, ChainMode, run_chain};
+
+/// The names a dry run was saved under before `dry_run`, rclone's own name for it.
+const LEGACY_DRY_RUN: [&str; 2] = ["dryRun", "DryRun"];
+
+/// Renames a dry run saved under an older name in `options` to `dry_run`; a `dry_run` already
+/// there wins.
+pub(crate) fn normalize_dry_run(options: &mut Map<String, Value>) {
+    for legacy in LEGACY_DRY_RUN {
+        if let Some(value) = options.remove(legacy) {
+            options.entry("dry_run").or_insert(value);
+        }
+    }
+}
+
+/// The dry run a set of options (read with `get`) asks for, under any name it was saved under.
+fn dry_run_in<'a>(get: impl Fn(&str) -> Option<&'a Value>) -> Option<bool> {
+    ["dry_run", "dryRun", "DryRun"]
+        .into_iter()
+        .find_map(&get)
+        .or_else(|| get("_config").and_then(|config| config.get("DryRun")))
+        .and_then(Value::as_bool)
+}
+
+/// Whether a profile runs as a dry run. Bisync keeps it with its own options; the others with
+/// the backend options (rclone's global flags), then their own.
+#[must_use]
+pub fn lookup_dry_run(
+    rclone_config: &Value,
+    backend_options: Option<&HashMap<String, Value>>,
+    transfer_type: OperationType,
+) -> bool {
+    let own = dry_run_in(|key| rclone_config.get(key));
+    if transfer_type == OperationType::Bisync {
+        return own.unwrap_or(false);
+    }
+    backend_options
+        .and_then(|options| dry_run_in(|key| options.get(key)))
+        .or(own)
+        .unwrap_or(false)
+}
+
+/// The path inside a remote. A named remote has no leading slash; a local path keeps its own.
+fn relative_to_remote(fs: &str, remote: String) -> String {
+    if fs.ends_with(':') {
+        remote.trim_start_matches('/').to_string()
+    } else {
+        remote
+    }
+}
+
+/// Unified parameter structure for all transfer operations
+#[derive(Debug, Clone)]
+pub struct GenericTransferParams {
+    pub source: String,
+    pub dest: String,
+    pub rclone_config: Value,
+    pub filter_options: Option<HashMap<String, Value>>,
+    pub backend_options: Option<HashMap<String, Value>>,
+    pub runtime_remote_options: Option<HashMap<String, Value>>,
+    pub transfer_type: OperationType,
+    pub is_dir: bool,
+    pub dry_run: Option<bool>,
+}
+
+impl GenericTransferParams {
+    /// Resolves the effective dry_run flag. An explicit override on the params
+    /// takes precedence; otherwise auto-detects from configs.
+    #[must_use]
+    pub fn resolve_dry_run(&self) -> bool {
+        if let Some(explicit) = self.dry_run {
+            return explicit;
+        }
+        lookup_dry_run(
+            &self.rclone_config,
+            self.backend_options.as_ref(),
+            self.transfer_type,
+        )
+    }
+
+    pub fn to_rclone_body(&self, windows: bool) -> Result<Value, String> {
+        let mut builder = crate::rclone::commands::common::RclonePayloadBuilder::from_rclone_config(
+            &self.rclone_config,
+        );
+
+        // A dry run reaches rclone under one name, the flat `dry_run` every call reads; the
+        // names it was saved under go.
+        let is_dry_run = self.resolve_dry_run();
+        let mut backend_opts = self.backend_options.clone();
+        let body = builder.as_map_mut();
+        for key in ["dry_run", "dryRun", "DryRun"] {
+            body.remove(key);
+            if let Some(config) = body.get_mut("_config").and_then(Value::as_object_mut) {
+                config.remove(key);
+            }
+            if let Some(options) = backend_opts.as_mut() {
+                options.remove(key);
+            }
+        }
+        if is_dry_run || self.dry_run.is_some() {
+            builder.insert("dry_run", json!(is_dry_run));
+        }
+
+        match self.transfer_type {
+            OperationType::Delete if self.is_dir => {
+                // Delete takes the complete filesystem root, not a separate remote path.
+                // Unlike purge it obeys filters and leaves directories in place.
+                builder.insert("fs", self.source.clone());
+                builder.insert("_path", operations::DELETE);
+            }
+            OperationType::Delete => {
+                let Some((fs, remote)) = split_file_path(&self.source, windows) else {
+                    return Err(crate::localized_error!(
+                        "backendErrors.operations.sourcePathInvalid",
+                        "path" => &self.source
+                    ));
+                };
+                builder.insert("fs", fs.clone());
+                builder.insert("remote", relative_to_remote(&fs, remote));
+                builder.insert("_path", operations::DELETEFILE);
+            }
+            OperationType::Copyurl => {
+                let auto_filename = self
+                    .rclone_config
+                    .get("autoFilename")
+                    .or_else(|| self.rclone_config.get("auto_filename"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let parsed = if auto_filename {
+                    parse_fs(&self.dest, windows)
+                } else {
+                    split_file_path(&self.dest, windows)
+                };
+                let Some((fs, remote)) = parsed else {
+                    return Err(crate::localized_error!(
+                        "backendErrors.operations.destinationPathInvalid",
+                        "path" => &self.dest
+                    ));
+                };
+                builder.insert("url", self.source.clone());
+                builder.insert("fs", fs.clone());
+                builder.insert("remote", relative_to_remote(&fs, remote));
+                builder.insert("autoFilename", auto_filename);
+                builder.insert("_path", operations::COPYURL);
+            }
+            OperationType::Archivecreate => {
+                builder.insert("action", "create");
+                builder.insert("src", self.source.clone());
+                builder.insert("dst", self.dest.clone());
+                if let Some(full_path) = self.rclone_config.get("fullPath") {
+                    builder.insert("full_path", full_path.clone());
+                    builder.as_map_mut().remove("fullPath");
+                }
+                builder.insert("_path", operations::ARCHIVE);
+            }
+            OperationType::Index => {
+                builder.insert("fs", self.source.clone());
+                builder.insert("_path", operations::INDEX);
+                move_index_options(builder.as_map_mut(), &self.source);
+            }
+            OperationType::Cryptcheck => {
+                // The form names these options as operations/check does; cryptcheck takes
+                // the CLI's names, which the patched endpoint and `--one-way` etc. share.
+                for (form, cli) in [
+                    ("oneWay", "one_way"),
+                    ("missingOnSrc", "missing_on_src"),
+                    ("missingOnDst", "missing_on_dst"),
+                ] {
+                    if let Some(value) = builder.as_map_mut().remove(form) {
+                        builder.insert(cli, value);
+                    }
+                }
+                builder.insert("src", self.source.clone());
+                builder.insert("dst", self.dest.clone());
+                builder.insert("_path", operations::CRYPTCHECK);
+            }
+            OperationType::Copy | OperationType::Move if !self.is_dir => {
+                self.build_file_transfer_body(builder.as_map_mut(), windows)?;
+            }
+            _ => self.build_directory_transfer_body(builder.as_map_mut())?,
+        }
+
+        builder
+            .with_filter_options(self.filter_options.as_ref())
+            .with_backend_options(backend_opts.as_ref());
+        builder.with_runtime_remote_options(self.runtime_remote_options.as_ref())?;
+        Ok(builder.build())
+    }
+
+    fn build_file_transfer_body(
+        &self,
+        body: &mut Map<String, Value>,
+        windows: bool,
+    ) -> Result<(), String> {
+        let endpoint = if self.transfer_type == OperationType::Copy {
+            operations::COPYFILE
+        } else {
+            operations::MOVEFILE
+        };
+        let src_parsed = split_file_path(&self.source, windows);
+        let dst_parsed = parse_fs(&self.dest, windows);
+
+        if let (Some((src_fs, mut src_remote)), Some((dst_fs, mut dst_root))) =
+            (src_parsed, dst_parsed)
+        {
+            if src_fs.ends_with(':') {
+                src_remote = src_remote.trim_start_matches('/').to_string();
+            }
+            if dst_fs.ends_with(':') {
+                dst_root = dst_root.trim_start_matches('/').to_string();
+            }
+            // Both sides are named from the file's folder, so the transfer rclone lists points
+            // at the file on each side (it takes the source's name and the destination's root).
+            let (src_dir, filename) = src_remote.rsplit_once('/').unwrap_or(("", &src_remote));
+
+            body.insert(
+                "srcFs".to_string(),
+                Value::String(build_full_path(&src_fs, src_dir)),
+            );
+            body.insert("srcRemote".to_string(), Value::String(filename.to_string()));
+            body.insert(
+                "dstFs".to_string(),
+                Value::String(build_full_path(&dst_fs, dst_root.trim_end_matches('/'))),
+            );
+            body.insert("dstRemote".to_string(), Value::String(filename.to_string()));
+            body.insert("_path".to_string(), Value::String(endpoint.to_string()));
+            Ok(())
+        } else {
+            Err(crate::localized_error!(
+                "backendErrors.operations.filePathsInvalid",
+                "source" => &self.source,
+                "destination" => &self.dest
+            ))
+        }
+    }
+
+    fn build_directory_transfer_body(&self, body: &mut Map<String, Value>) -> Result<(), String> {
+        let endpoint = self.transfer_type.endpoint().ok_or_else(|| {
+            crate::localized_error!(
+                "backendErrors.operations.unsupportedOperation",
+                "operation" => format!("{:?}", self.transfer_type)
+            )
+        })?;
+        if self.transfer_type == OperationType::Bisync {
+            body.insert("path1".to_string(), Value::String(self.source.clone()));
+            body.insert("path2".to_string(), Value::String(self.dest.clone()));
+        } else {
+            body.insert("srcFs".to_string(), Value::String(self.source.clone()));
+            body.insert("dstFs".to_string(), Value::String(self.dest.clone()));
+        }
+
+        body.insert("_path".to_string(), Value::String(endpoint.to_string()));
+        Ok(())
+    }
+}
+
+const ARCHIVE_EXTENSIONS: &[&str] = &[
+    ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.zst",
+    ".tar.br", ".tar.sz", ".tar.mz", ".tar.lz", ".tar.lz4",
+];
+
+fn has_archive_extension(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    ARCHIVE_EXTENSIONS
+        .iter()
+        .any(|extension| lower.ends_with(extension))
+}
+
+fn build_archive_final_dest(source: &str, dest: &str, format: &str) -> String {
+    if has_archive_extension(dest) {
+        return dest.to_string();
+    }
+    let name = source
+        .trim_end_matches(['/', '\\', ':'])
+        .split(['/', '\\', ':'])
+        .rfind(|part| !part.is_empty())
+        .unwrap_or("archive");
+    let separator = if dest.ends_with(['/', '\\', ':']) {
+        ""
+    } else {
+        "/"
+    };
+    format!("{dest}{separator}{name}.{format}")
+}
+
+fn invalid_option(key: &str) -> String {
+    crate::localized_error!("backendErrors.rclone.invalidFlags", "error" => key)
+}
+
+fn scalar_option(key: &str, value: &Value) -> Result<String, String> {
+    match value {
+        Value::String(value) => Ok(value.clone()),
+        Value::Bool(_) | Value::Number(_) => Ok(value.to_string()),
+        _ => Err(invalid_option(key)),
+    }
+}
+
+/// Translate legacy RC field names using the target daemon's schema. Names such
+/// as BWLimit and IncludeRule cannot be reliably converted by changing case.
+fn command_flags(body: &Value, schema: &Value) -> Result<Vec<String>, String> {
+    let mut flags = std::collections::BTreeMap::new();
+    let mut collect = |key: &str, value: &Value, block: Option<&str>| -> Result<(), String> {
+        let name = if let Some(block) = block {
+            schema
+                .get(block)
+                .and_then(Value::as_array)
+                .and_then(|options| {
+                    options.iter().find(|option| {
+                        option["FieldName"]
+                            .as_str()
+                            .and_then(|field| field.rsplit('.').next())
+                            == Some(key)
+                            || option["Name"].as_str() == Some(key)
+                    })
+                })
+                .and_then(|option| option["Name"].as_str())
+                .ok_or_else(|| invalid_option(key))?
+                .replace('_', "-")
+        } else {
+            key.replace('_', "-")
+        };
+        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || name.is_empty() {
+            return Err(invalid_option(key));
+        }
+        let values = if let Some(values) = value.as_array() {
+            // Omitting an empty list can re-enable filters inherited by the
+            // subprocess. The CLI has no equivalent for clearing that list.
+            if values.is_empty() {
+                return Err(invalid_option(key));
+            }
+            values
+                .iter()
+                .map(|value| scalar_option(key, value))
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            vec![scalar_option(key, value)?]
+        };
+        flags.insert(name, values);
+        Ok(())
+    };
+    let body = body.as_object().ok_or_else(|| invalid_option("payload"))?;
+    for (key, value) in body {
+        if matches!(
+            key.as_str(),
+            "src" | "dst" | "action" | "_path" | "_config" | "_filter"
+        ) {
+            continue;
+        }
+        collect(key, value, None)?;
+    }
+    // Nested blocks have the same precedence as in rclone's RC context parser.
+    for (key, block) in [("_config", "main"), ("_filter", "filter")] {
+        if let Some(options) = body.get(key) {
+            for (key, value) in options.as_object().ok_or_else(|| invalid_option(key))? {
+                collect(key, value, Some(block))?;
+            }
+        }
+    }
+    Ok(flags
+        .into_iter()
+        .flat_map(|(name, values)| {
+            values
+                .into_iter()
+                .map(move |value| format!("--{name}={value}"))
+        })
+        .collect())
+}
+
+pub(crate) async fn build_special_transfer_payload(
+    app: &AppHandle,
+    backend: &Backend,
+    params: &GenericTransferParams,
+) -> Result<(&'static str, Value), String> {
+    let (endpoint, command) = match params.transfer_type {
+        OperationType::Archivecreate => (operations::ARCHIVE, "archive"),
+        OperationType::Cryptcheck => (operations::CRYPTCHECK, "cryptcheck"),
+        _ => return Err(invalid_option("operation")),
+    };
+    let os = backend_os(app, backend).await?;
+    let mut body = params.to_rclone_body(os == "windows")?;
+    if backend.is_librclone_local() {
+        let object = body.as_object_mut().ok_or_else(|| invalid_option("body"))?;
+        object.remove("_path");
+        return Ok((endpoint, body));
+    }
+    let transport = RoutingTransport::for_backend(app.clone(), backend.clone());
+    let schema = transport.rpc(crate::rclone::endpoints::options::INFO, Some(&json!({"blocks": "main,filter"})))
+        .await.map_err(|error| crate::localized_error!("backendErrors.rclone.invalidFlags", "error" => error.to_string()))?;
+    let mut args = Vec::new();
+    if params.transfer_type == OperationType::Archivecreate {
+        args.push("create".to_string());
+    }
+    for key in ["src", "dst"] {
+        let value = body
+            .get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid_option(key))?;
+        args.push(value.to_string());
+    }
+    args.extend(command_flags(&body, &schema)?);
+    Ok((
+        crate::rclone::endpoints::core::COMMAND,
+        backend.build_core_command_payload(command, args, Some(os)),
+    ))
+}
+
+/// One read-only `union` remote over several sync sources (`:union,upstreams='…':`), so the sync
+/// sees them as one tree and deletes in the destination only what none of them holds. A path that
+/// is in more than one source is taken from the first listed one (search policy `ff`).
+fn union_of(
+    sources: &[String],
+    runtime_remote_options: Option<&HashMap<String, Value>>,
+) -> Result<String, String> {
+    let connections = remote_connections(runtime_remote_options)?;
+    let upstreams = sources
+        .iter()
+        .map(|source| {
+            let source = connect_path(source, &connections);
+            // A space separated CSV list (rclone's SpaceSepList); a quoted field doubles `"`.
+            format!("\"{}:ro\"", source.replace('"', "\"\""))
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(format!(
+        ":union,upstreams='{}':",
+        upstreams.replace('\'', "''")
+    ))
+}
+
+/// Whether one path is inside the other on the same remote. rclone refuses such a sync itself
+/// (`OverlappingFilterCheck`), but not when the source is a union, which is a remote of its own.
+fn overlaps(a: &str, b: &str, windows: bool) -> bool {
+    let split = |path: &str| {
+        let (fs, root) = parse_fs(path, windows)?;
+        // A local path comes back whole as the filesystem; it is compared as a path, without
+        // case on Windows. A remote's name and paths keep their case: the remote decides.
+        let (fs, root, fold) = if fs.ends_with(':') {
+            (fs, root, false)
+        } else {
+            (String::new(), fs, windows)
+        };
+        let segments: Vec<String> = root
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .map(|segment| {
+                if fold {
+                    segment.to_lowercase()
+                } else {
+                    segment.to_string()
+                }
+            })
+            .collect();
+        Some((fs, segments))
+    };
+    let (Some((a_fs, a)), Some((b_fs, b))) = (split(a), split(b)) else {
+        return false;
+    };
+    let shorter = a.len().min(b.len());
+    a_fs == b_fs && a[..shorter] == b[..shorter]
+}
+
+/// Core runner to execute batch transfers with directory checking, dry-run resolution,
+/// payload generation, and batch job submission across Remote Profiles, Quick Runs, and Workflows.
+pub async fn submit_transfer_batch(
+    app: AppHandle,
+    backend: Backend,
+    transfer_type: OperationType,
+    target_pairs: Vec<(String, String)>,
+    common: &crate::rclone::commands::common::CommonConfigParams,
+    chain: ChainMode,
+    metadata: JobMetadata,
+) -> Result<u64, String> {
+    let dry_run = metadata.dry_run;
+    if target_pairs.is_empty()
+        || target_pairs
+            .iter()
+            .any(|(source, _)| source.trim().is_empty())
+    {
+        return Err(invalid_option("source"));
+    }
+    if transfer_type.takes_destination()
+        && target_pairs.iter().any(|(_, dest)| dest.trim().is_empty())
+    {
+        return Err(invalid_option("destination"));
+    }
+    if (transfer_type == OperationType::Bisync || transfer_type == OperationType::Archivecreate)
+        && target_pairs.len() != 1
+    {
+        return Err(crate::localized_error!(
+            "backendErrors.operations.singleSourceOnly",
+            "operation" => format!("{transfer_type:?}")
+        ));
+    }
+
+    let transport = RoutingTransport::for_backend(app.clone(), backend.clone());
+    let windows = backend_os(&app, &backend).await? == "windows";
+    let mut tasks = Vec::with_capacity(target_pairs.len());
+    for (source, _) in &target_pairs {
+        let transport = transport.as_ref();
+        let runtime_remote_options = common.runtime_remote_options.as_ref();
+        tasks.push(async move {
+            if transfer_type == OperationType::Copyurl {
+                Ok(false)
+            } else {
+                is_directory(transport, source, runtime_remote_options, windows).await
+            }
+        });
+    }
+
+    let dir_results = join_all(tasks)
+        .await
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // Validate that Sync, Bisync, Check and Index do not contain files
+    if matches!(
+        transfer_type,
+        OperationType::Sync | OperationType::Bisync | OperationType::Check | OperationType::Index
+    ) {
+        for ((source, _), is_dir) in target_pairs.iter().zip(&dir_results) {
+            if !*is_dir {
+                return Err(crate::localized_error!(
+                    "backendErrors.operations.directoriesOnly",
+                    "operation" => format!("{transfer_type:?}"),
+                    "source" => source
+                ));
+            }
+        }
+    }
+
+    // Sources synced into the same destination run as one union source: separate syncs would
+    // each delete there what the others copied. The probes above still stop a missing source,
+    // which a union would otherwise skip and so delete its files from the destination.
+    let (target_pairs, dir_results) = if transfer_type == OperationType::Sync {
+        let mut groups: Vec<(Vec<String>, String)> = Vec::new();
+        for (source, dest) in target_pairs {
+            match groups
+                .iter_mut()
+                .find(|(_, group_dest)| *group_dest == dest)
+            {
+                Some((sources, _)) => sources.push(source),
+                None => groups.push((vec![source], dest)),
+            }
+        }
+        let pairs = groups
+            .into_iter()
+            .map(|(mut sources, dest)| {
+                let source = if sources.len() == 1 {
+                    sources.remove(0)
+                } else {
+                    if let Some(source) = sources.iter().find(|s| overlaps(s, &dest, windows)) {
+                        return Err(crate::localized_error!(
+                            "backendErrors.operations.sourceOverlapsDestination",
+                            "source" => source,
+                            "destination" => &dest
+                        ));
+                    }
+                    union_of(&sources, common.runtime_remote_options.as_ref())?
+                };
+                Ok((source, dest))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let dirs = vec![true; pairs.len()];
+        (pairs, dirs)
+    } else {
+        (target_pairs, dir_results)
+    };
+
+    let filenames = common
+        .rclone_config
+        .get("filenames")
+        .and_then(Value::as_array);
+
+    // Copies or moves of several sources into one destination run one after another: at the
+    // same time they race for a path that is in more than one source, and which file ends up
+    // there is chance. They run last source first, so the first listed one ends up there, as in
+    // a sync of several sources. A move still deletes every source's file; only `--backup-dir`
+    // keeps the versions it replaced.
+    let one_by_one = matches!(transfer_type, OperationType::Copy | OperationType::Move)
+        && target_pairs
+            .iter()
+            .enumerate()
+            .any(|(i, (_, dest))| target_pairs[..i].iter().any(|(_, other)| other == dest));
+
+    let mut inputs = Vec::new();
+    let mut chain_jobs = Vec::new();
+
+    for (i, ((source, mut dest), is_dir)) in target_pairs.into_iter().zip(dir_results).enumerate() {
+        let mut config = common.rclone_config.clone();
+        if transfer_type == OperationType::Archivecreate {
+            let format = config
+                .get("format")
+                .and_then(Value::as_str)
+                .unwrap_or("zip");
+            dest = build_archive_final_dest(&source, &dest, format);
+        }
+        if transfer_type == OperationType::Copyurl
+            && let Some(filename) = filenames.and_then(|names| names.get(i))
+        {
+            let filename = filename.as_str().unwrap_or("");
+            if !filename.is_empty() {
+                dest = format!(
+                    "{}/{}",
+                    dest.trim_end_matches(|ch| ch == '/' || (windows && ch == '\\')),
+                    filename
+                );
+            }
+            if let Some(map) = config.as_object_mut() {
+                map.insert("autoFilename".to_string(), json!(filename.is_empty()));
+            }
+        }
+
+        let params = GenericTransferParams {
+            source: source.clone(),
+            dest: dest.clone(),
+            rclone_config: config,
+            filter_options: common.filter_options.clone(),
+            backend_options: common.backend_options.clone(),
+            runtime_remote_options: common.runtime_remote_options.clone(),
+            transfer_type,
+            is_dir,
+            dry_run: Some(dry_run),
+        };
+        let (endpoint, payload) = if matches!(
+            transfer_type,
+            OperationType::Archivecreate | OperationType::Cryptcheck
+        ) {
+            let (endpoint, payload) =
+                build_special_transfer_payload(&app, &backend, &params).await?;
+            (endpoint.to_string(), payload)
+        } else if one_by_one {
+            let mut payload = params.to_rclone_body(windows)?;
+            let endpoint = payload
+                .as_object_mut()
+                .and_then(|body| body.remove("_path"))
+                .and_then(|path| path.as_str().map(str::to_string))
+                .ok_or_else(|| invalid_option("_path"))?;
+            (endpoint, payload)
+        } else {
+            inputs.push(params.to_rclone_body(windows)?);
+            continue;
+        };
+        let mut job_metadata = metadata.clone();
+        job_metadata.source = vec![source];
+        job_metadata.destination = dest;
+        chain_jobs.push(ChainJob {
+            endpoint,
+            payload,
+            metadata: job_metadata,
+        });
+    }
+    if one_by_one {
+        chain_jobs.reverse();
+    }
+
+    // Every input is validated and encoded above, before the first mutating request is sent.
+    if !chain_jobs.is_empty() {
+        return run_chain(app, backend, chain_jobs, chain).await;
+    }
+    crate::rclone::commands::job::submit_batch_job_with_options(
+        app,
+        inputs,
+        metadata,
+        SubmitJobOptions {
+            backend: Some(backend),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
+pub async fn start_profile_batch(
+    app: AppHandle,
+    transfer_type: OperationType,
+    params: ProfileParams,
+) -> Result<u64, String> {
+    let resolved = crate::rclone::commands::common::resolve_profile_settings(
+        &app,
+        &params.remote_name,
+        &params.profile_name,
+        transfer_type,
+        params.backend_name.as_deref(),
+    )
+    .await?;
+
+    start_resolved_profile_batch(app, resolved, transfer_type, params).await
+}
+
+pub(crate) async fn start_resolved_profile_batch(
+    app: AppHandle,
+    resolved: ResolvedProfile,
+    transfer_type: OperationType,
+    params: ProfileParams,
+) -> Result<u64, String> {
+    let backend = resolved.backend;
+    let mut common = resolved.params;
+
+    // A changed folder of one source has to be synced with the same folder of every other
+    // source, so a sync of several sources runs whole, as one union.
+    let several_sync_sources = transfer_type == OperationType::Sync && common.source.len() > 1;
+    let mut scoped = params
+        .scoped_targets
+        .filter(|t| !t.is_empty() && !several_sync_sources);
+    // An index run keeps the whole folder as its source and tells rclone what changed in it.
+    if transfer_type == OperationType::Index
+        && let Some(targets) = scoped.take()
+    {
+        narrow_to_changes(&mut common.source, &mut common.rclone_config, targets);
+    }
+
+    let (target_pairs, is_scoped) = if transfer_type != OperationType::Bisync
+        && let Some(scoped) = scoped
+    {
+        (scoped, true)
+    } else {
+        let dest = common.dest.clone();
+        if dest.is_empty() && transfer_type.takes_destination() {
+            return Err(crate::localized_error!(
+                "backendErrors.operations.destinationMissing"
+            ));
+        }
+        (
+            common
+                .source
+                .iter()
+                .map(|s| (s.clone(), dest.clone()))
+                .collect(),
+            false,
+        )
+    };
+
+    // Detect if DryRun was set in the resolved options
+    let dry_run = lookup_dry_run(
+        &common.rclone_config,
+        common.backend_options.as_ref(),
+        transfer_type,
+    );
+
+    let metadata_source = if is_scoped {
+        target_pairs.iter().map(|(s, _)| s.clone()).collect()
+    } else {
+        common.source.clone()
+    };
+    let metadata_dest = if is_scoped {
+        target_pairs
+            .first()
+            .map(|(_, d)| d.clone())
+            .unwrap_or_else(|| common.dest.clone())
+    } else {
+        common.dest.clone()
+    };
+
+    let metadata = JobMetadata::new(
+        params.remote_name.clone(),
+        transfer_type.as_job_type().unwrap_or(JobType::Sync),
+        metadata_source,
+        metadata_dest,
+    )
+    .with_starter(Some(Starter::profile(params.profile_name.clone())))
+    .with_origin(params.source)
+    .with_no_cache(params.no_cache.unwrap_or(false))
+    .with_dry_run(dry_run)
+    .with_execute_id(params.execute_id);
+
+    submit_transfer_batch(
+        app,
+        backend,
+        transfer_type,
+        target_pairs,
+        &common,
+        ChainMode::Background,
+        metadata,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    use crate::rclone::backend::{BackendManager, runtime::RuntimeInfo};
+    use crate::rclone::commands::common::{CommonConfigParams, parse_common_config};
+    use crate::utils::types::state::RcloneState;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    struct BatchBackend {
+        app: AppHandle,
+        backend: Backend,
+        server: tokio::task::JoinHandle<Vec<(String, Value)>>,
+    }
+
+    impl Drop for BatchBackend {
+        fn drop(&mut self) {
+            self.server.abort();
+        }
+    }
+
+    async fn read_rpc(listener: &TcpListener) -> (TcpStream, String, Value) {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let (header_end, content_length, path) = loop {
+            assert_ne!(stream.read_buf(&mut request).await.unwrap(), 0);
+            if let Some(index) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&request[..index]);
+                let path = headers.split_whitespace().nth(1).unwrap().to_string();
+                let length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap();
+                break (index + 4, length, path);
+            }
+        };
+        while request.len() < header_end + content_length {
+            assert_ne!(stream.read_buf(&mut request).await.unwrap(), 0);
+        }
+        let body =
+            serde_json::from_slice(&request[header_end..header_end + content_length]).unwrap();
+        (stream, path, body)
+    }
+
+    async fn respond(mut stream: TcpStream, status: &str, body: Value) {
+        let body = body.to_string();
+        stream.write_all(format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ).as_bytes()).await.unwrap();
+    }
+
+    impl BatchBackend {
+        async fn new(
+            stats: Vec<(&'static str, Result<bool, &'static str>)>,
+            expect_job: bool,
+        ) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let backend = Backend::new_remote(
+                "Captured NAS",
+                "127.0.0.1",
+                listener.local_addr().unwrap().port(),
+            );
+            let app = AppHandle::default();
+            let manager = BackendManager::new();
+            manager
+                .set_runtime_info(
+                    &backend.name,
+                    RuntimeInfo {
+                        os: Some("linux".into()),
+                        ..Default::default()
+                    },
+                )
+                .await;
+            app.manage(manager);
+            app.manage(RcloneState::new(
+                reqwest::Client::builder()
+                    .timeout(Duration::from_secs(3))
+                    .build()
+                    .unwrap(),
+                Arc::new(RoutingTransport::new(app.clone())),
+            ));
+            let server = crate::utils::spawn(async move {
+                let mut pending = Vec::new();
+                // Wait for every probe before replying, then finish in reverse source order.
+                // A sequential probe implementation cannot progress through this server.
+                for _ in &stats {
+                    let request = read_rpc(&listener).await;
+                    assert_eq!(request.1, "/operations/stat");
+                    pending.push(request);
+                }
+                let mut requests = Vec::new();
+                for (remote, result) in stats.into_iter().rev() {
+                    let index = pending
+                        .iter()
+                        .position(|(_, _, body)| body["remote"] == remote)
+                        .unwrap();
+                    let (stream, path, body) = pending.remove(index);
+                    let (status, response) = match result {
+                        Ok(is_dir) => ("200 OK", json!({"item": {"IsDir": is_dir}})),
+                        Err(error) => ("403 Forbidden", json!({"error": error})),
+                    };
+                    respond(stream, status, response).await;
+                    requests.push((path, body));
+                    tokio::task::yield_now().await;
+                }
+                if expect_job {
+                    let (stream, path, body) = read_rpc(&listener).await;
+                    requests.push((path, body));
+                    // Capture the first job without starting job monitoring or mutating files.
+                    respond(
+                        stream,
+                        "500 Internal Server Error",
+                        json!({"error": "batch captured"}),
+                    )
+                    .await;
+                }
+                requests
+            });
+            Self {
+                app,
+                backend,
+                server,
+            }
+        }
+
+        async fn submit(
+            &self,
+            operation: OperationType,
+            common: &CommonConfigParams,
+        ) -> Result<u64, String> {
+            let pairs = common
+                .source
+                .iter()
+                .map(|source| (source.clone(), common.dest.clone()))
+                .collect();
+            self.submit_pairs(operation, common, pairs).await
+        }
+
+        async fn submit_pairs(
+            &self,
+            operation: OperationType,
+            common: &CommonConfigParams,
+            pairs: Vec<(String, String)>,
+        ) -> Result<u64, String> {
+            let metadata = JobMetadata::new(
+                "drive",
+                operation.as_job_type().unwrap(),
+                common.source.clone(),
+                common.dest.clone(),
+            )
+            .with_no_cache(true);
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                submit_transfer_batch(
+                    self.app.clone(),
+                    self.backend.clone(),
+                    operation,
+                    pairs,
+                    common,
+                    ChainMode::Foreground,
+                    metadata,
+                ),
+            )
+            .await
+            .expect("batch preparation must finish")
+        }
+
+        async fn requests(&mut self) -> Vec<(String, Value)> {
+            tokio::time::timeout(Duration::from_secs(5), &mut self.server)
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    }
+
+    fn common_config() -> CommonConfigParams {
+        parse_common_config(
+            &json!({
+                "srcFs": ["drive:first/旅行.txt", "drive:second/Arşiv"],
+                "dstFs": "target:backup",
+                "remotes": {"drive": {"region": "a'b,c"}}
+            }),
+            &json!({}),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn concurrent_probes_keep_file_and_directory_inputs_in_source_order() {
+        let mut backend = BatchBackend::new(
+            vec![("first/旅行.txt", Ok(false)), ("second/Arşiv", Ok(true))],
+            true,
+        )
+        .await;
+        let common = common_config();
+        // Each source into a destination of its own, as a changed-only run sends them.
+        let pairs = vec![
+            (
+                "drive:first/旅行.txt".to_string(),
+                "target:backup".to_string(),
+            ),
+            (
+                "drive:second/Arşiv".to_string(),
+                "target:backup/Arşiv".to_string(),
+            ),
+        ];
+        assert!(
+            backend
+                .submit_pairs(OperationType::Copy, &common, pairs)
+                .await
+                .unwrap_err()
+                .contains("batch captured")
+        );
+        let requests = backend.requests().await;
+        assert_eq!(requests[0].1["remote"], "second/Arşiv");
+        assert_eq!(requests[1].1["remote"], "first/旅行.txt");
+        for (_, stat) in &requests[..2] {
+            assert_eq!(stat["fs"], "drive,region='a''b,c':");
+        }
+        assert_eq!(requests[2].0, "/job/batch");
+        let inputs = requests[2].1["inputs"].as_array().unwrap();
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(inputs[0]["_path"], operations::COPYFILE);
+        assert_eq!(inputs[0]["srcFs"], "drive,region='a''b,c':first");
+        assert_eq!(inputs[0]["srcRemote"], "旅行.txt");
+        assert_eq!(inputs[0]["dstFs"], "target:backup");
+        assert_eq!(inputs[0]["dstRemote"], "旅行.txt");
+        assert_eq!(inputs[1]["_path"], crate::rclone::endpoints::sync::COPY);
+        assert_eq!(inputs[1]["srcFs"], "drive,region='a''b,c':second/Arşiv");
+        assert_eq!(inputs[1]["dstFs"], "target:backup/Arşiv");
+    }
+
+    #[tokio::test]
+    async fn moves_of_several_sources_into_one_destination_run_last_source_first() {
+        let mut backend = BatchBackend::new(
+            vec![("first/旅行.txt", Ok(false)), ("second/Arşiv", Ok(true))],
+            true,
+        )
+        .await;
+        assert!(
+            backend
+                .submit(OperationType::Move, &common_config())
+                .await
+                .unwrap_err()
+                .contains("batch captured")
+        );
+        let requests = backend.requests().await;
+        // The first job goes alone; the chain stops there because the test backend fails it.
+        assert_eq!(requests.len(), 3);
+        assert_eq!(
+            requests[2].0,
+            format!("/{}", crate::rclone::endpoints::sync::MOVE)
+        );
+        let job = &requests[2].1;
+        assert!(job.get("_path").is_none());
+        assert_eq!(job["srcFs"], "drive,region='a''b,c':second/Arşiv");
+        assert_eq!(job["dstFs"], "target:backup");
+    }
+
+    #[tokio::test]
+    async fn file_sources_reject_sync_before_job_submission() {
+        let mut backend = BatchBackend::new(
+            vec![("first/旅行.txt", Ok(false)), ("second/Arşiv", Ok(true))],
+            false,
+        )
+        .await;
+        let error = backend
+            .submit(OperationType::Sync, &common_config())
+            .await
+            .unwrap_err();
+        assert!(error.contains("backendErrors.operations.directoriesOnly"));
+        assert!(error.contains("drive:first/旅行.txt"));
+        assert_eq!(backend.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn sync_sources_into_one_destination_run_as_one_union() {
+        let mut backend = BatchBackend::new(
+            vec![("first", Ok(true)), ("second/My \"Docs\"", Ok(true))],
+            true,
+        )
+        .await;
+        let common = parse_common_config(
+            &json!({
+                "srcFs": ["drive:first", "drive:second/My \"Docs\""],
+                "dstFs": "target:backup",
+                "remotes": {"drive": {"region": "a'b,c"}, "target": {"chunk_size": 8}}
+            }),
+            &json!({}),
+        )
+        .unwrap();
+        assert!(
+            backend
+                .submit(OperationType::Sync, &common)
+                .await
+                .unwrap_err()
+                .contains("batch captured")
+        );
+        let requests = backend.requests().await;
+        assert_eq!(requests[2].0, "/job/batch");
+        let inputs = requests[2].1["inputs"].as_array().unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0]["_path"], crate::rclone::endpoints::sync::SYNC);
+        assert_eq!(
+            inputs[0]["srcFs"],
+            r#":union,upstreams='"drive,region=''a''''b,c'':first:ro" "drive,region=''a''''b,c'':second/My ""Docs"":ro"':"#
+        );
+        assert_eq!(inputs[0]["dstFs"], "target,chunk_size='8':backup");
+    }
+
+    #[tokio::test]
+    async fn a_destination_inside_one_of_several_sync_sources_is_refused() {
+        let mut backend =
+            BatchBackend::new(vec![("first", Ok(true)), ("second", Ok(true))], false).await;
+        let common = parse_common_config(
+            &json!({"srcFs": ["drive:first", "drive:second"], "dstFs": "drive:first/backup"}),
+            &json!({}),
+        )
+        .unwrap();
+        let error = backend
+            .submit(OperationType::Sync, &common)
+            .await
+            .unwrap_err();
+        assert!(error.contains("backendErrors.operations.sourceOverlapsDestination"));
+        assert!(error.contains("drive:first/backup"));
+        assert_eq!(backend.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_changed_folder_of_several_sync_sources_syncs_them_whole() {
+        let mut backend =
+            BatchBackend::new(vec![("first", Ok(true)), ("second", Ok(true))], true).await;
+        let common = parse_common_config(
+            &json!({"srcFs": ["drive:first", "drive:second"], "dstFs": "target:backup"}),
+            &json!({}),
+        )
+        .unwrap();
+        let resolved = ResolvedProfile {
+            backend: backend.backend.clone(),
+            params: common,
+        };
+        let params = ProfileParams {
+            remote_name: "drive".into(),
+            profile_name: "default".into(),
+            backend_name: None,
+            source: None,
+            no_cache: Some(true),
+            scoped_targets: Some(vec![("drive:first/sub".into(), "target:backup/sub".into())]),
+            execute_id: None,
+        };
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            start_resolved_profile_batch(
+                backend.app.clone(),
+                resolved,
+                OperationType::Sync,
+                params,
+            ),
+        )
+        .await
+        .expect("batch preparation must finish");
+        assert!(result.unwrap_err().contains("batch captured"));
+        let requests = backend.requests().await;
+        let inputs = requests[2].1["inputs"].as_array().unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(
+            inputs[0]["srcFs"],
+            r#":union,upstreams='"drive:first:ro" "drive:second:ro"':"#
+        );
+        assert_eq!(inputs[0]["dstFs"], "target:backup");
+    }
+
+    #[tokio::test]
+    async fn failed_source_probes_prevent_job_submission() {
+        let mut backend = BatchBackend::new(
+            vec![
+                ("first/旅行.txt", Ok(true)),
+                ("second/Arşiv", Err("source denied")),
+            ],
+            false,
+        )
+        .await;
+        let error = backend
+            .submit(OperationType::Copy, &common_config())
+            .await
+            .unwrap_err();
+        assert!(error.contains("source denied"));
+        assert_eq!(backend.requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn copyurl_skips_probes_and_keeps_optional_filename_alignment() {
+        let mut backend = BatchBackend::new(vec![], true).await;
+        let common = parse_common_config(
+            &json!({
+                "srcFs": ["https://example.com/a", "https://example.com/b"],
+                "dstFs": "target:incoming",
+                "filenames": ["旅行.txt", null]
+            }),
+            &json!({}),
+        )
+        .unwrap();
+        assert!(
+            backend
+                .submit(OperationType::Copyurl, &common)
+                .await
+                .unwrap_err()
+                .contains("batch captured")
+        );
+        let requests = backend.requests().await;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "/job/batch");
+        let inputs = requests[0].1["inputs"].as_array().unwrap();
+        assert_eq!(inputs[0]["url"], "https://example.com/a");
+        assert_eq!(inputs[0]["remote"], "incoming/旅行.txt");
+        assert_eq!(inputs[0]["autoFilename"], false);
+        assert_eq!(inputs[1]["url"], "https://example.com/b");
+        assert_eq!(inputs[1]["remote"], "incoming");
+        assert_eq!(inputs[1]["autoFilename"], true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn special_params(operation: OperationType, dry_run: bool) -> GenericTransferParams {
+        GenericTransferParams {
+            source: "source:photos".into(),
+            dest: "target:backup/photos.zip".into(),
+            rclone_config: json!({"format": "zip", "prefix": "my files", "fullPath": true}),
+            filter_options: Some(HashMap::from([
+                ("IncludeRule".into(), json!(["*.jpg", "a,b.png"])),
+                ("exclude".into(), json!(["*.tmp"])),
+            ])),
+            backend_options: Some(HashMap::from([
+                ("BWLimit".into(), json!("10M")),
+                ("Transfers".into(), json!(2)),
+                ("DryRun".into(), json!(!dry_run)),
+            ])),
+            runtime_remote_options: Some(HashMap::from([
+                (
+                    "source".into(),
+                    json!({"env_auth": true, "region": "a'b,c:d"}),
+                ),
+                ("target".into(), json!({"chunk_size": 1048576})),
+            ])),
+            transfer_type: operation,
+            is_dir: true,
+            dry_run: Some(dry_run),
+        }
+    }
+
+    fn command_schema() -> Value {
+        json!({
+            "main": [
+                {"Name": "dry_run", "FieldName": "DryRun"},
+                {"Name": "bwlimit", "FieldName": "BWLimit"},
+                {"Name": "transfers", "FieldName": "Transfers"}
+            ],
+            "filter": [{"Name": "include", "FieldName": "RulesOpt.IncludeRule"}]
+        })
+    }
+
+    #[test]
+    fn special_transfers_preserve_common_options_and_runtime_paths() {
+        for operation in [OperationType::Archivecreate, OperationType::Cryptcheck] {
+            for dry_run in [true, false] {
+                let mut params = special_params(operation, dry_run);
+                if operation == OperationType::Cryptcheck {
+                    params.rclone_config = json!({"one_way": true});
+                }
+                let body = params.to_rclone_body(false).unwrap();
+                assert_eq!(body["dry_run"], dry_run);
+                assert!(body["_config"].get("DryRun").is_none());
+                assert_eq!(body["_config"]["Transfers"], 2);
+                assert_eq!(body["_filter"]["IncludeRule"], json!(["*.jpg", "a,b.png"]));
+                assert_eq!(
+                    body["src"],
+                    "source,env_auth='true',region='a''b,c:d':photos"
+                );
+                assert_eq!(body["dst"], "target,chunk_size='1048576':backup/photos.zip");
+                assert!(body.get("source").is_none());
+                assert!(body.get("target").is_none());
+
+                let flags = command_flags(&body, &command_schema()).unwrap();
+                assert!(flags.contains(&format!("--dry-run={dry_run}")));
+                assert!(!flags.contains(&format!("--dry-run={}", !dry_run)));
+                for flag in [
+                    "--bwlimit=10M",
+                    "--transfers=2",
+                    "--include=*.jpg",
+                    "--include=a,b.png",
+                    "--exclude=*.tmp",
+                ] {
+                    assert!(
+                        flags.contains(&flag.to_string()),
+                        "missing {flag}: {flags:?}"
+                    );
+                }
+                if operation == OperationType::Archivecreate {
+                    assert!(flags.contains(&"--full-path=true".to_string()));
+                    assert!(flags.contains(&"--prefix=my files".to_string()));
+                } else {
+                    assert!(flags.contains(&"--one-way=true".to_string()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cryptcheck_options_named_by_the_form_reach_the_endpoint_and_the_cli_by_their_cli_names() {
+        let mut params = special_params(OperationType::Cryptcheck, false);
+        params.rclone_config = json!({
+            "oneWay": true,
+            "missingOnSrc": "/tmp/src.txt",
+            "missingOnDst": "-",
+            "differ": "/tmp/differ.txt"
+        });
+        let body = params.to_rclone_body(false).unwrap();
+        assert_eq!(body["one_way"], true);
+        assert_eq!(body["missing_on_src"], "/tmp/src.txt");
+        assert_eq!(body["missing_on_dst"], "-");
+        assert_eq!(body["differ"], "/tmp/differ.txt");
+        for form in ["oneWay", "missingOnSrc", "missingOnDst"] {
+            assert!(body.get(form).is_none(), "{form} was kept");
+        }
+
+        let flags = command_flags(&body, &command_schema()).unwrap();
+        for flag in [
+            "--one-way=true",
+            "--missing-on-src=/tmp/src.txt",
+            "--missing-on-dst=-",
+            "--differ=/tmp/differ.txt",
+        ] {
+            assert!(
+                flags.contains(&flag.to_string()),
+                "missing {flag}: {flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_encoding_rejects_unknown_or_structured_flags() {
+        for body in [
+            json!({"_config": {"UnknownSetting": true}}),
+            json!({"_filter": {"UnknownFilter": "*.jpg"}}),
+            json!({"vfsOpt": {"CacheMode": "full"}}),
+            json!({"format": null}),
+            json!({"format": [null]}),
+            json!({"include": []}),
+        ] {
+            let error = command_flags(&body, &command_schema()).unwrap_err();
+            assert!(error.contains("backendErrors.rclone.invalidFlags"));
+        }
+    }
+
+    #[test]
+    fn command_encoding_applies_nested_precedence() {
+        let flags = command_flags(
+            &json!({
+                "dry_run": false, "include": ["*.png"],
+                "_config": {"DryRun": true}, "_filter": {"IncludeRule": ["*.txt"]}
+            }),
+            &command_schema(),
+        )
+        .unwrap();
+        assert_eq!(flags, vec!["--dry-run=true", "--include=*.txt"]);
+    }
+
+    #[test]
+    fn explicit_dry_run_cannot_be_overridden_by_legacy_aliases() {
+        for dry_run in [true, false] {
+            let mut params = special_params(OperationType::Archivecreate, dry_run);
+            params.rclone_config =
+                json!({"_config": {"dry_run": !dry_run, "dryRun": !dry_run, "DryRun": !dry_run}});
+            let body = params.to_rclone_body(false).unwrap();
+            assert_eq!(body["dry_run"], dry_run);
+            assert!(body["_config"].get("DryRun").is_none());
+            assert!(body["_config"].get("dry_run").is_none());
+            assert!(body["_config"].get("dryRun").is_none());
+        }
+        assert!(lookup_dry_run(
+            &json!({"_config": {"DryRun": true}}),
+            None,
+            OperationType::Archivecreate
+        ));
+    }
+
+    #[test]
+    fn test_build_archive_final_dest() {
+        // 1. With existing archive extension, keeps as is
+        assert_eq!(
+            build_archive_final_dest("/home/user/docs", "remote:backups/myarchive.zip", "zip"),
+            "remote:backups/myarchive.zip"
+        );
+        assert_eq!(
+            build_archive_final_dest(
+                "/home/user/docs",
+                "remote:backups/myarchive.tar.gz",
+                "tar.gz"
+            ),
+            "remote:backups/myarchive.tar.gz"
+        );
+
+        // 2. Trailing slash / folder destination, appends folder_name.format
+        assert_eq!(
+            build_archive_final_dest("/home/user/myfolder", "remote:backups/", "zip"),
+            "remote:backups/myfolder.zip"
+        );
+        assert_eq!(
+            build_archive_final_dest("gdrive:photos", "local:/backup", "tar"),
+            "local:/backup/photos.tar"
+        );
+
+        // 3. Trailing colon
+        assert_eq!(
+            build_archive_final_dest("/home/user/data", "gdrive:", "zip"),
+            "gdrive:data.zip"
+        );
+    }
+
+    #[test]
+    fn overlapping_paths_are_one_inside_the_other_on_the_same_remote() {
+        for (a, b) in [
+            ("/data/a", "/data/a/backup"),
+            ("/data/a/", "/data/a"),
+            ("drive:", "drive:photos"),
+            ("drive:photos/2024", "drive:/photos"),
+        ] {
+            assert!(overlaps(a, b, false), "{a} {b}");
+            assert!(overlaps(b, a, false), "{b} {a}");
+        }
+        for (a, b) in [
+            ("/data/a", "/data/ab"),
+            ("drive:photos", "other:photos"),
+            ("drive:photos", "/photos"),
+            ("/Data/a", "/data/a/backup"),
+        ] {
+            assert!(!overlaps(a, b, false), "{a} {b}");
+        }
+        assert!(overlaps(r"C:\Data\A", r"c:\data\a\Backup", true));
+        assert!(!overlaps(r"C:\Data\A", r"D:\Data\A", true));
+        // On Windows too, a remote's name and paths keep their case.
+        assert!(!overlaps("Drive:photos", "drive:photos/backup", true));
+        assert!(!overlaps("drive:Photos", "drive:photos/backup", true));
+    }
+
+    #[test]
+    fn test_sync_body_generation() {
+        let params = GenericTransferParams {
+            source: "src:".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({
+                "dryRun": true,
+                "_config": {
+                    "transfers": 4
+                }
+            }),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("srcFs").unwrap(), "src:");
+        assert_eq!(obj.get("dstFs").unwrap(), "dst:");
+        // One name reaches rclone: the flat `dry_run`.
+        assert!(obj.get("dryRun").is_none());
+        assert_eq!(obj.get("dry_run").unwrap(), true);
+
+        let config = obj.get("_config").unwrap().as_object().unwrap();
+        assert_eq!(config.get("transfers").unwrap(), 4);
+        assert!(config.get("DryRun").is_none());
+    }
+
+    #[test]
+    fn test_bisync_body_generation() {
+        let params = GenericTransferParams {
+            source: "path1".to_string(),
+            dest: "path2".to_string(),
+            rclone_config: json!({
+                "resync": true
+            }),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Bisync,
+            is_dir: true,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("path1").unwrap(), "path1");
+        assert_eq!(obj.get("path2").unwrap(), "path2");
+        assert_eq!(obj.get("resync").unwrap(), true);
+    }
+
+    #[test]
+    fn report_options_are_sent_as_request_parameters_not_config() {
+        let reports = [
+            "combined",
+            "missingOnSrc",
+            "missingOnDst",
+            "match",
+            "differ",
+            "error",
+            "destAfter",
+        ];
+        for transfer_type in [
+            OperationType::Sync,
+            OperationType::Copy,
+            OperationType::Move,
+        ] {
+            let mut config = serde_json::Map::new();
+            for name in reports {
+                config.insert(name.to_string(), json!(true));
+            }
+            config.insert("createEmptySrcDirs".to_string(), json!(true));
+            let params = GenericTransferParams {
+                source: "src:".to_string(),
+                dest: "dst:".to_string(),
+                rclone_config: Value::Object(config),
+                filter_options: None,
+                backend_options: None,
+                runtime_remote_options: None,
+                transfer_type,
+                is_dir: true,
+                dry_run: None,
+            };
+
+            let body = params.to_rclone_body(false).unwrap();
+            for name in reports {
+                assert_eq!(body[name], true, "{name} for {transfer_type:?}");
+            }
+            assert_eq!(body["createEmptySrcDirs"], true);
+            assert!(body.get("_config").is_none());
+        }
+    }
+
+    #[test]
+    fn test_sync_body_generation_with_runtime_remote_overrides() {
+        let params = GenericTransferParams {
+            source: "srcRemote:bucket/a".to_string(),
+            dest: "dstRemote:bucket/b".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: Some(HashMap::from([(
+                "srcRemote".to_string(),
+                json!({"env_auth":true, "provider":"AWS"}),
+            )])),
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(
+            obj.get("srcFs").unwrap(),
+            "srcRemote,env_auth='true',provider='AWS':bucket/a"
+        );
+        assert_eq!(obj.get("dstFs").unwrap(), "dstRemote:bucket/b");
+        assert!(obj.get("srcRemote").is_none());
+    }
+
+    #[test]
+    fn test_file_copy_body_generation() {
+        let params = GenericTransferParams {
+            source: "src:file.txt".to_string(),
+            dest: "dst:backup/".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Copy,
+            is_dir: false,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("srcFs").unwrap(), "src:");
+        assert_eq!(obj.get("srcRemote").unwrap(), "file.txt");
+        assert_eq!(obj.get("dstFs").unwrap(), "dst:backup");
+        assert_eq!(obj.get("dstRemote").unwrap(), "file.txt");
+        assert_eq!(obj.get("_path").unwrap(), operations::COPYFILE);
+    }
+
+    #[test]
+    fn test_file_copy_body_generation_failure() {
+        let params = GenericTransferParams {
+            source: "::invalid".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Copy,
+            is_dir: false,
+            dry_run: None,
+        };
+
+        let result = params.to_rclone_body(false);
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert!(error.contains("backendErrors.operations.filePathsInvalid"));
+        assert!(error.contains("::invalid") && error.contains("dst:"));
+    }
+
+    #[test]
+    fn operations_that_are_not_transfers_are_refused_instead_of_sent_without_an_endpoint() {
+        let params = GenericTransferParams {
+            source: "a:".into(),
+            dest: "b:".into(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Serve,
+            is_dir: true,
+            dry_run: None,
+        };
+        let error = params.to_rclone_body(false).unwrap_err();
+        assert!(error.contains("backendErrors.operations.unsupportedOperation"));
+    }
+
+    #[test]
+    fn archive_destinations_keep_a_known_extension() {
+        assert!(has_archive_extension("/x/Backup.TAR.GZ"));
+        assert!(has_archive_extension("remote:a.zip"));
+        assert!(!has_archive_extension("remote:folder"));
+        assert_eq!(
+            build_archive_final_dest("remote:photos", "/out", "zip"),
+            "/out/photos.zip"
+        );
+    }
+
+    #[test]
+    fn test_file_move_body_generation() {
+        let params = GenericTransferParams {
+            source: "src:file.txt".to_string(),
+            dest: "dst:backup/".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Move,
+            is_dir: false,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("srcFs").unwrap(), "src:");
+        assert_eq!(obj.get("srcRemote").unwrap(), "file.txt");
+        assert_eq!(obj.get("dstFs").unwrap(), "dst:backup");
+        assert_eq!(obj.get("dstRemote").unwrap(), "file.txt");
+        assert_eq!(obj.get("_path").unwrap(), operations::MOVEFILE);
+    }
+
+    #[test]
+    fn test_body_generation_with_filters_and_backend_config_merge() {
+        let params = GenericTransferParams {
+            source: "src:".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({
+                "_filter": {
+                    "IncludeRule": "*.jpg"
+                },
+                "_config": {
+                    "Transfers": 8
+                }
+            }),
+            filter_options: Some(HashMap::from([
+                ("exclude".to_string(), json!("*.png")),
+                ("ExcludeRule".to_string(), json!(["*.bak"])),
+            ])),
+            backend_options: Some(HashMap::from([
+                ("checkers".to_string(), json!(16)),
+                ("Checkers".to_string(), json!(32)),
+            ])),
+            runtime_remote_options: None,
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        // Flat lowercase keys placed directly at root level
+        assert_eq!(obj.get("exclude").unwrap(), "*.png");
+        assert_eq!(obj.get("checkers").unwrap(), 16);
+
+        // PascalCase nested options placed into their respective blocks
+        let filter = obj.get("_filter").unwrap().as_object().unwrap();
+        assert_eq!(filter.get("IncludeRule").unwrap(), "*.jpg");
+        assert_eq!(filter.get("ExcludeRule").unwrap(), &json!(["*.bak"]));
+
+        let config = obj.get("_config").unwrap().as_object().unwrap();
+        assert_eq!(config.get("Transfers").unwrap(), 8);
+        assert_eq!(config.get("Checkers").unwrap(), 32);
+    }
+
+    #[test]
+    fn test_delete_body_generation() {
+        let params = GenericTransferParams {
+            source: "src:/folder/to/delete".to_string(),
+            dest: "".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Delete,
+            is_dir: true,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("fs").unwrap(), "src:/folder/to/delete");
+        assert!(obj.get("remote").is_none());
+        assert_eq!(obj.get("_path").unwrap(), operations::DELETE);
+    }
+
+    #[test]
+    fn delete_preserves_paths_filters_and_dry_run() {
+        assert_eq!(OperationType::Delete.endpoint(), Some(operations::DELETE));
+        for source in ["crypt:", "crypt:folder with spaces/ç", "/tmp/local folder"] {
+            for is_dir in [true, false] {
+                let mut params = special_params(OperationType::Delete, true);
+                params.source = source.into();
+                params.is_dir = is_dir;
+                params.rclone_config = json!({});
+                params.runtime_remote_options = None;
+                let body = params.to_rclone_body(false).unwrap();
+                assert_eq!(body["dry_run"], true);
+                assert_eq!(body["_filter"]["IncludeRule"], json!(["*.jpg", "a,b.png"]));
+                if is_dir {
+                    assert_eq!(body["_path"], operations::DELETE);
+                    assert_eq!(body["fs"], source);
+                    assert!(body.get("remote").is_none());
+                } else {
+                    assert_eq!(body["_path"], operations::DELETEFILE);
+                    assert!(body.get("remote").is_some());
+                }
+            }
+        }
+        let mut params = special_params(OperationType::Delete, false);
+        let body = params.to_rclone_body(false).unwrap();
+        assert_eq!(
+            body["fs"],
+            "source,env_auth='true',region='a''b,c:d':photos"
+        );
+        params.is_dir = false;
+        params.source = "::invalid".into();
+        assert!(params.to_rclone_body(false).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires the rclone executable with RC support"]
+    fn filtered_delete_keeps_nonmatching_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let config = directory.path().join("rclone.conf");
+        std::fs::write(&config, b"").unwrap();
+        let selected = directory.path().join("selected folder ç");
+        std::fs::create_dir_all(selected.join("nested")).unwrap();
+        for name in [
+            "keep.txt",
+            ".DS_Store",
+            "._keep.txt",
+            "nested/keep.txt",
+            "nested/.DS_Store",
+        ] {
+            std::fs::write(selected.join(name), b"test").unwrap();
+        }
+        let outside = directory.path().join(".DS_Store");
+        std::fs::write(&outside, b"outside selection").unwrap();
+        for (dry_run, filter_key) in [(true, "IncludeRule"), (true, "include"), (false, "include")]
+        {
+            let mut params = special_params(OperationType::Delete, dry_run);
+            params.source = selected.to_str().unwrap().into();
+            params.rclone_config = json!({});
+            params.backend_options = None;
+            params.runtime_remote_options = None;
+            params.filter_options = Some(HashMap::from([(
+                filter_key.into(),
+                json!([".DS_Store", "._*"]),
+            )]));
+            let mut body = params.to_rclone_body(false).unwrap();
+            let endpoint = body.as_object_mut().unwrap().remove("_path").unwrap();
+            // These compatibility aliases are redundant with _config.DryRun.
+            body.as_object_mut().unwrap().remove("dryRun");
+            body.as_object_mut().unwrap().remove("dry_run");
+            let output = std::process::Command::new("rclone")
+                .arg("--config")
+                .arg(&config)
+                .args([
+                    "rc",
+                    "--loopback",
+                    endpoint.as_str().unwrap(),
+                    "--json",
+                    &body.to_string(),
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            for name in [".DS_Store", "._keep.txt", "nested/.DS_Store"] {
+                assert_eq!(selected.join(name).exists(), dry_run, "{name}");
+            }
+            assert!(selected.join("keep.txt").exists());
+            assert!(selected.join("nested/keep.txt").exists());
+            assert!(outside.exists());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the rclone executable with RC support"]
+    fn cryptcheck_command_respects_task_excludes() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source with spaces ç");
+        let encrypted = directory.path().join("encrypted");
+        std::fs::create_dir_all(source.join("nested")).unwrap();
+        std::fs::create_dir_all(&encrypted).unwrap();
+        for name in ["keep.txt", ".DS_Store", "._keep.txt", "nested/.DS_Store"] {
+            std::fs::write(source.join(name), b"cryptcheck regression").unwrap();
+        }
+        let password = std::process::Command::new("rclone")
+            .args(["obscure", "test-password"])
+            .output()
+            .unwrap();
+        assert!(password.status.success());
+        let config = directory.path().join("rclone.conf");
+        std::fs::write(
+            &config,
+            format!(
+                "[encrypted]\ntype = crypt\nremote = {}\npassword = {}\n",
+                encrypted.display(),
+                String::from_utf8(password.stdout).unwrap().trim()
+            ),
+        )
+        .unwrap();
+        let copy = std::process::Command::new("rclone")
+            .arg("--config")
+            .arg(&config)
+            .arg("copyto")
+            .arg(source.join("keep.txt"))
+            .arg("encrypted:keep.txt")
+            .output()
+            .unwrap();
+        assert!(
+            copy.status.success(),
+            "{}",
+            String::from_utf8_lossy(&copy.stderr)
+        );
+        struct Daemon(std::process::Child);
+        impl Drop for Daemon {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        let mut daemon = Daemon(
+            std::process::Command::new("rclone")
+                .arg("--config")
+                .arg(&config)
+                .args(["rcd", "--rc-no-auth", "--rc-addr", &address])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let mut ready = false;
+        for _ in 0..100 {
+            assert!(
+                daemon.0.try_wait().unwrap().is_none(),
+                "rclone daemon exited"
+            );
+            if std::net::TcpStream::connect(&address).is_ok() {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(ready, "rclone daemon did not start");
+        let rpc = |endpoint: &str, payload: &Value| -> Value {
+            let output = std::process::Command::new("rclone")
+                .arg("--config")
+                .arg(&config)
+                .args([
+                    "rc",
+                    "--url",
+                    &address,
+                    endpoint,
+                    "--json",
+                    &payload.to_string(),
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            serde_json::from_slice(&output.stdout).unwrap()
+        };
+        let schema = rpc("options/info", &json!({"blocks": "main,filter"}));
+        let mut backend = Backend::new_remote("test", "127.0.0.1", 5572);
+        backend.config_path = Some(config.clone());
+        for (filtered, filter_key) in [(false, "exclude"), (true, "exclude"), (true, "ExcludeRule")]
+        {
+            let params = GenericTransferParams {
+                source: source.to_str().unwrap().into(),
+                dest: "encrypted:".into(),
+                rclone_config: json!({}),
+                filter_options: filtered
+                    .then(|| HashMap::from([(filter_key.into(), json!([".DS_Store", "._*"]))])),
+                backend_options: Some(HashMap::from([("retries".into(), json!(1))])),
+                runtime_remote_options: None,
+                transfer_type: OperationType::Cryptcheck,
+                is_dir: true,
+                dry_run: None,
+            };
+            let body = params.to_rclone_body(false).unwrap();
+            let mut args = vec![params.source.clone(), params.dest.clone()];
+            args.extend(command_flags(&body, &schema).unwrap());
+            assert!(args.contains(&"--retries=1".into()));
+            let payload = backend.build_core_command_payload("cryptcheck", args, None);
+            let result = rpc(crate::rclone::endpoints::core::COMMAND, &payload);
+            assert_eq!(result["error"], !filtered, "{result}");
+        }
+    }
+
+    #[test]
+    fn test_copyurl_body_generation() {
+        let params = GenericTransferParams {
+            source: "https://example.com/file.zip".to_string(),
+            dest: "dst:Downloads".to_string(),
+            rclone_config: json!({
+                "autoFilename": true
+            }),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Copyurl,
+            is_dir: false,
+            dry_run: None,
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("url").unwrap(), "https://example.com/file.zip");
+        assert_eq!(obj.get("fs").unwrap(), "dst:");
+        assert_eq!(obj.get("remote").unwrap(), "Downloads");
+        assert_eq!(obj.get("autoFilename").unwrap(), true);
+        assert_eq!(obj.get("_path").unwrap(), operations::COPYURL);
+    }
+
+    #[test]
+    fn test_resolve_dry_run_explicit_and_auto_detect() {
+        // Explicit true override
+        let explicit_true = GenericTransferParams {
+            source: "src:".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: Some(true),
+        };
+        assert!(explicit_true.resolve_dry_run());
+
+        // Explicit false override takes precedence over config
+        let explicit_false = GenericTransferParams {
+            source: "src:".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({ "dryRun": true }),
+            filter_options: None,
+            backend_options: Some(HashMap::from([("DryRun".to_string(), json!(true))])),
+            runtime_remote_options: None,
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: Some(false),
+        };
+        assert!(!explicit_false.resolve_dry_run());
+
+        // Auto-detect for Bisync from rclone_config
+        let bisync_detected = GenericTransferParams {
+            source: "p1".to_string(),
+            dest: "p2".to_string(),
+            rclone_config: json!({ "dry_run": true }),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Bisync,
+            is_dir: true,
+            dry_run: None,
+        };
+        assert!(bisync_detected.resolve_dry_run());
+
+        // Auto-detect for Sync from backend_options
+        let sync_detected = GenericTransferParams {
+            source: "src:".to_string(),
+            dest: "dst:".to_string(),
+            rclone_config: json!({}),
+            filter_options: None,
+            backend_options: Some(HashMap::from([("DryRun".to_string(), json!(true))])),
+            runtime_remote_options: None,
+            transfer_type: OperationType::Sync,
+            is_dir: true,
+            dry_run: None,
+        };
+        assert!(sync_detected.resolve_dry_run());
+    }
+
+    #[test]
+    fn test_dry_run_payload_injection_for_bisync() {
+        let params = GenericTransferParams {
+            source: "remote:p1".to_string(),
+            dest: "local:/p2".to_string(),
+            rclone_config: json!({ "resync": true }),
+            filter_options: None,
+            backend_options: None,
+            runtime_remote_options: None,
+            transfer_type: OperationType::Bisync,
+            is_dir: true,
+            dry_run: Some(true),
+        };
+
+        let body = params.to_rclone_body(false).unwrap();
+        let obj = body.as_object().unwrap();
+
+        assert_eq!(obj.get("path1").unwrap(), "remote:p1");
+        assert_eq!(obj.get("path2").unwrap(), "local:/p2");
+        // One name reaches rclone: the flat `dry_run`.
+        assert!(obj.get("dryRun").is_none());
+        assert_eq!(obj.get("dry_run").unwrap(), true);
+        assert_eq!(obj.get("resync").unwrap(), true);
+        assert!(obj.get("_config").and_then(|c| c.get("DryRun")).is_none());
+    }
+
+    #[test]
+    fn a_dry_run_saved_under_an_older_name_is_renamed_and_still_read() {
+        let mut saved = json!({ "dryRun": true, "DryRun": false, "transfers": 4 });
+        assert!(lookup_dry_run(&saved, None, OperationType::Bisync));
+        normalize_dry_run(saved.as_object_mut().unwrap());
+        assert_eq!(saved, json!({ "dry_run": true, "transfers": 4 }));
+        // A `dry_run` already there wins over an older name.
+        let mut both = json!({ "dry_run": false, "dryRun": true });
+        normalize_dry_run(both.as_object_mut().unwrap());
+        assert_eq!(both, json!({ "dry_run": false }));
+        // The backend options decide for the operations other than bisync.
+        let backend = HashMap::from([("DryRun".to_string(), json!(true))]);
+        assert!(lookup_dry_run(
+            &json!({}),
+            Some(&backend),
+            OperationType::Sync
+        ));
+        assert!(!lookup_dry_run(
+            &json!({}),
+            Some(&backend),
+            OperationType::Bisync
+        ));
+    }
+}

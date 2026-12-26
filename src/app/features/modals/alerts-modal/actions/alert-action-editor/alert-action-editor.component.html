@@ -1,0 +1,583 @@
+<header data-tauri-drag-region>
+  <button [attr.title]="'alerts.action.' + form.controls.kind.value | translate">
+    <mat-icon [svgIcon]="selectedKindIcon"></mat-icon>
+  </button>
+  <p>
+    {{ (data ? 'alerts.editAction' : 'alerts.createAction') | translate }}
+  </p>
+  <button matIconButton (click)="cancel()" [attr.aria-label]="'common.close' | translate">
+    <mat-icon svgIcon="circle-xmark"></mat-icon>
+  </button>
+</header>
+
+<main [formGroup]="form">
+  <section class="form-section">
+    <div class="section-label">
+      <mat-icon svgIcon="info"></mat-icon>
+      {{ 'alerts.action.basicInfo' | translate }}
+    </div>
+
+    <div class="panel">
+      <mat-form-field>
+        <mat-label>{{ 'common.name' | translate }}</mat-label>
+        <input
+          matInput
+          formControlName="name"
+          [placeholder]="'alerts.action.placeholderName' | translate"
+        />
+        @if (form.controls.name.hasError('required')) {
+          <mat-error>{{ 'common.required' | translate }}</mat-error>
+        }
+      </mat-form-field>
+
+      <!-- Kind chip selector -->
+      <p class="kind-label">{{ 'alerts.action.kind' | translate }}</p>
+      <div class="kind-grid">
+        @for (k of kinds; track k) {
+          <button
+            type="button"
+            class="kind-chip"
+            [class.is-active]="form.controls.kind.value === k"
+            [attr.aria-pressed]="form.controls.kind.value === k"
+            (click)="form.controls.kind.setValue(k)"
+          >
+            <mat-icon [svgIcon]="alertService.getActionIcon(k)"></mat-icon>
+            <span>{{ 'alerts.action.' + k | translate }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="toggle-row">
+        <mat-slide-toggle formControlName="enabled">
+          {{ 'alerts.enabled' | translate }}
+        </mat-slide-toggle>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CONFIGURATION ──────────────────────────────────────────── -->
+  <section class="form-section">
+    <div class="section-label">
+      <mat-icon svgIcon="settings"></mat-icon>
+      {{ 'alerts.action.configuration' | translate }}
+    </div>
+
+    <div class="panel">
+      <!-- WEBHOOK -->
+      @if (form.controls.kind.value === 'webhook') {
+        <div class="presets-row">
+          <span class="mini-label">{{ 'alerts.action.presets' | translate }}</span>
+          <button matButton="outlined" type="button" (click)="applyPreset('discord')">
+            <mat-icon svgIcon="discord"></mat-icon>
+            {{ 'alerts.action.discord' | translate }}
+          </button>
+          <button matButton="outlined" type="button" (click)="applyPreset('slack')">
+            <mat-icon svgIcon="slack"></mat-icon>
+            {{ 'alerts.action.slack' | translate }}
+          </button>
+        </div>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.url' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="link"></mat-icon>
+            <input
+              matInput
+              formControlName="url"
+              placeholder="https://api.example.com/webhook"
+              type="password"
+            />
+            @if (form.controls.url.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+          <div class="toggle-row">
+            <mat-slide-toggle formControlName="tls_verify">
+              {{ 'alerts.action.tlsVerify' | translate }}
+            </mat-slide-toggle>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.method' | translate }}</mat-label>
+            <mat-select formControlName="method">
+              <mat-option value="POST">POST</mat-option>
+              <mat-option value="GET">GET</mat-option>
+              <mat-option value="PUT">PUT</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.timeout' | translate }}</mat-label>
+            <input matInput type="number" formControlName="timeout_secs" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.retryCount' | translate }}</mat-label>
+            <input matInput type="number" formControlName="retry_count" min="0" max="5" />
+          </mat-form-field>
+        </div>
+
+        <!-- Headers list -->
+        <div class="sub-panel-header">
+          <span class="mini-label">{{ 'alerts.action.headers' | translate }}</span>
+          <button
+            matIconButton
+            type="button"
+            (click)="addHeader()"
+            [attr.title]="'alerts.action.addHeader' | translate"
+          >
+            <mat-icon svgIcon="plus"></mat-icon>
+          </button>
+        </div>
+        <div formArrayName="headers" class="headers-list">
+          @for (header of headers.controls; track header) {
+            <div [formGroupName]="$index" class="header-row">
+              <mat-form-field class="header-key">
+                <input matInput formControlName="key" placeholder="Authorization" />
+              </mat-form-field>
+              <mat-form-field class="header-val">
+                <input matInput formControlName="value" placeholder="Bearer …" />
+                <button matIconButton matSuffix type="button" (click)="removeHeader($index)">
+                  <mat-icon svgIcon="trash"></mat-icon>
+                </button>
+              </mat-form-field>
+            </div>
+          }
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.bodyTemplate' | translate }}</mat-label>
+          <textarea matInput formControlName="body_template" rows="4" class="code-font"></textarea>
+        </mat-form-field>
+
+        <app-alert-banner severity="info" [title]="'alerts.action.bodyTemplateHint' | translate">
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">{{ '{{' }}{{ key }}{{ '}}' }}</span>
+            }
+          </div>
+        </app-alert-banner>
+      }
+
+      <!-- SCRIPT -->
+      @if (form.controls.kind.value === 'script') {
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.command' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="terminal"></mat-icon>
+            <input
+              matInput
+              formControlName="command"
+              placeholder="/usr/local/bin/notify.sh"
+              class="code-font"
+            />
+            <button
+              matSuffix
+              matIconButton
+              type="button"
+              (click)="browseScript()"
+              [attr.title]="'common.browse' | translate"
+            >
+              <mat-icon svgIcon="folder"></mat-icon>
+            </button>
+            @if (form.controls.command.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.args' | translate }}</mat-label>
+          <input
+            matInput
+            formControlName="argsRaw"
+            [placeholder]="'alerts.action.argsHint' | translate"
+            class="code-font"
+          />
+        </mat-form-field>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.timeout' | translate }}</mat-label>
+            <input matInput type="number" formControlName="timeout_secs" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.retryCount' | translate }}</mat-label>
+            <input matInput type="number" formControlName="retry_count" min="0" max="5" />
+          </mat-form-field>
+        </div>
+
+        <app-alert-banner
+          severity="info"
+          icon="terminal"
+          [title]="'alerts.action.scriptContextHint' | translate"
+        >
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">ALERT_{{ key.toUpperCase() }}</span>
+            }
+          </div>
+        </app-alert-banner>
+      }
+
+      <!-- OS TOAST -->
+      @if (form.controls.kind.value === 'os_toast') {
+        <app-alert-banner
+          severity="info"
+          icon="desktop"
+          [description]="'alerts.action.os_toast_info' | translate"
+        />
+      }
+
+      <!-- TELEGRAM -->
+      @if (form.controls.kind.value === 'telegram') {
+        <div class="presets-row">
+          <span class="mini-label">{{ 'alerts.action.mode' | translate }}</span>
+          <mat-button-toggle-group formControlName="telegram_mode">
+            <mat-button-toggle value="bot">
+              {{ 'alerts.action.telegram_bot' | translate }}
+            </mat-button-toggle>
+            <mat-button-toggle value="botless">
+              {{ 'alerts.action.telegram_botless' | translate }}
+            </mat-button-toggle>
+          </mat-button-toggle-group>
+        </div>
+
+        @if (form.controls.telegram_mode.value === 'bot') {
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.botToken' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="key"></mat-icon>
+            <input
+              matInput
+              type="password"
+              formControlName="bot_token"
+              placeholder="123456789:ABCdef…"
+            />
+            @if (form.controls.bot_token.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        }
+
+        <mat-form-field>
+          <mat-label>{{
+            (form.controls.telegram_mode.value === 'botless'
+              ? 'alerts.action.usernameOrChatId'
+              : 'alerts.action.chatId'
+            ) | translate
+          }}</mat-label>
+          <mat-icon matPrefix svgIcon="comment"></mat-icon>
+          <input
+            matInput
+            formControlName="chat_id"
+            [placeholder]="
+              form.controls.telegram_mode.value === 'botless'
+                ? '@username or 12345678'
+                : '-1001234567890'
+            "
+          />
+          @if (form.controls.chat_id.hasError('required')) {
+            <mat-error>{{ 'common.required' | translate }}</mat-error>
+          }
+        </mat-form-field>
+
+        @if (form.controls.telegram_mode.value === 'bot') {
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.telegramTopicId' | translate }}</mat-label>
+            <input matInput type="number" inputmode="numeric" formControlName="message_thread_id" />
+            @if (form.controls.message_thread_id.hasError('min')) {
+              <mat-error>{{ 'shared.validation.min' | translate: { val: 1 } }}</mat-error>
+            } @else if (form.controls.message_thread_id.hasError('max')) {
+              <mat-error>{{
+                'modals.preferences.validation.max' | translate: { val: maxTelegramTopicId }
+              }}</mat-error>
+            } @else if (form.controls.message_thread_id.hasError('integer')) {
+              <mat-error>{{ 'validators.integer' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        }
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.timeout' | translate }}</mat-label>
+            <input matInput type="number" formControlName="timeout_secs" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.retryCount' | translate }}</mat-label>
+            <input matInput type="number" formControlName="retry_count" min="0" max="5" />
+          </mat-form-field>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.messageTemplate' | translate }}</mat-label>
+          <textarea matInput formControlName="body_template" rows="4" class="code-font"></textarea>
+        </mat-form-field>
+
+        <app-alert-banner severity="info" [title]="'alerts.action.messageTemplateHint' | translate">
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">{{ '{{' }}{{ key }}{{ '}}' }}</span>
+            }
+          </div>
+        </app-alert-banner>
+
+        <app-alert-banner
+          severity="info"
+          [description]="
+            (form.controls.telegram_mode.value === 'botless'
+              ? 'alerts.action.telegram_botless_info'
+              : 'alerts.action.telegram_info'
+            ) | translate
+          "
+        />
+      }
+
+      <!-- WHATSAPP -->
+      @if (form.controls.kind.value === 'whatsapp') {
+        <div class="presets-row">
+          <span class="mini-label">{{ 'alerts.action.provider' | translate }}</span>
+          <mat-button-toggle-group formControlName="whatsapp_provider">
+            <mat-button-toggle value="callmebot">CallMeBot</mat-button-toggle>
+            <mat-button-toggle value="custom_gateway">
+              {{ 'alerts.action.customGateway' | translate }}
+            </mat-button-toggle>
+          </mat-button-toggle-group>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.phone' | translate }}</mat-label>
+          <mat-icon matPrefix svgIcon="user"></mat-icon>
+          <input matInput formControlName="phone" placeholder="+1234567890" />
+          @if (form.controls.phone.hasError('required')) {
+            <mat-error>{{ 'common.required' | translate }}</mat-error>
+          }
+        </mat-form-field>
+
+        @if (form.controls.whatsapp_provider.value === 'callmebot') {
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.apiKey' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="key"></mat-icon>
+            <input
+              matInput
+              type="password"
+              formControlName="apikey"
+              placeholder="CallMeBot API Key"
+            />
+            @if (form.controls.apikey.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        } @else {
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.gatewayUrl' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="link"></mat-icon>
+            <input
+              matInput
+              formControlName="gateway_url"
+              placeholder="https://api.example.com/whatsapp"
+            />
+            @if (form.controls.gateway_url.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        }
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.timeout' | translate }}</mat-label>
+            <input matInput type="number" formControlName="timeout_secs" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.retryCount' | translate }}</mat-label>
+            <input matInput type="number" formControlName="retry_count" min="0" max="5" />
+          </mat-form-field>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.messageTemplate' | translate }}</mat-label>
+          <textarea matInput formControlName="body_template" rows="4" class="code-font"></textarea>
+        </mat-form-field>
+
+        <app-alert-banner severity="info" [title]="'alerts.action.messageTemplateHint' | translate">
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">{{ '{{' }}{{ key }}{{ '}}' }}</span>
+            }
+          </div>
+        </app-alert-banner>
+
+        <app-alert-banner
+          severity="info"
+          [description]="
+            (form.controls.whatsapp_provider.value === 'callmebot'
+              ? 'alerts.action.whatsapp_callmebot_info'
+              : 'alerts.action.whatsapp_gateway_info'
+            ) | translate
+          "
+        />
+      }
+
+      <!-- MQTT -->
+      @if (form.controls.kind.value === 'mqtt') {
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.host' | translate }}</mat-label>
+            <mat-icon matPrefix svgIcon="link"></mat-icon>
+            <input matInput formControlName="host" placeholder="localhost" />
+            @if (form.controls.host.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field class="port-field">
+            <mat-label>{{ 'alerts.action.port' | translate }}</mat-label>
+            <input matInput type="number" formControlName="port" />
+          </mat-form-field>
+          <div class="toggle-row">
+            <mat-slide-toggle formControlName="use_tls">
+              {{ 'alerts.action.useTls' | translate }}
+            </mat-slide-toggle>
+          </div>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.topic' | translate }}</mat-label>
+          <mat-icon matPrefix svgIcon="tag"></mat-icon>
+          <input matInput formControlName="topic" placeholder="rclone/alerts" />
+          @if (form.controls.topic.hasError('required')) {
+            <mat-error>{{ 'common.required' | translate }}</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'common.username' | translate }}</mat-label>
+            <input matInput formControlName="username" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'common.password' | translate }}</mat-label>
+            <input matInput type="password" formControlName="password" />
+          </mat-form-field>
+        </div>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.qos' | translate }}</mat-label>
+            <mat-select formControlName="qos">
+              <mat-option [value]="0">0 – At most once</mat-option>
+              <mat-option [value]="1">1 – At least once</mat-option>
+              <mat-option [value]="2">2 – Exactly once</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <div class="toggle-row">
+            <mat-slide-toggle formControlName="retain">
+              {{ 'alerts.action.retain' | translate }}
+            </mat-slide-toggle>
+          </div>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.bodyTemplate' | translate }}</mat-label>
+          <textarea matInput formControlName="body_template" rows="4" class="code-font"></textarea>
+        </mat-form-field>
+
+        <app-alert-banner severity="info" [title]="'alerts.action.messageTemplateHint' | translate">
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">{{ '{{' }}{{ key }}{{ '}}' }}</span>
+            }
+          </div>
+        </app-alert-banner>
+      }
+
+      <!-- EMAIL -->
+      @if (form.controls.kind.value === 'email') {
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.smtpServer' | translate }}</mat-label>
+            <input matInput formControlName="smtp_server" placeholder="smtp.gmail.com" />
+            @if (form.controls.smtp_server.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field class="port-field">
+            <mat-label>{{ 'alerts.action.smtpPort' | translate }}</mat-label>
+            <input matInput type="number" formControlName="smtp_port" />
+          </mat-form-field>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.encryption' | translate }}</mat-label>
+          <mat-select formControlName="encryption">
+            <mat-option value="none">None</mat-option>
+            <mat-option value="tls">TLS (Port 465)</mat-option>
+            <mat-option value="starttls">StartTLS (Port 587)</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'common.username' | translate }}</mat-label>
+            <input matInput formControlName="username" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'common.password' | translate }}</mat-label>
+            <input matInput type="password" formControlName="password" />
+          </mat-form-field>
+        </div>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.from' | translate }}</mat-label>
+            <input matInput formControlName="from" placeholder="alerts@example.com" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.to' | translate }}</mat-label>
+            <input matInput formControlName="to" placeholder="you@example.com" />
+            @if (form.controls.to.hasError('required')) {
+              <mat-error>{{ 'common.required' | translate }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="form-row">
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.timeout' | translate }}</mat-label>
+            <input matInput type="number" formControlName="timeout_secs" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ 'alerts.action.retryCount' | translate }}</mat-label>
+            <input matInput type="number" formControlName="retry_count" min="0" max="5" />
+          </mat-form-field>
+        </div>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.subjectTemplate' | translate }}</mat-label>
+          <input matInput formControlName="subject_template" />
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>{{ 'alerts.action.bodyTemplate' | translate }}</mat-label>
+          <textarea matInput formControlName="body_template" rows="4" class="code-font"></textarea>
+        </mat-form-field>
+
+        <app-alert-banner severity="info" [title]="'alerts.action.messageTemplateHint' | translate">
+          <div class="tags-row">
+            @for (key of templateKeys(); track key) {
+              <span appPill size="xs" tone="accent">{{ '{{' }}{{ key }}{{ '}}' }}</span>
+            }
+          </div>
+        </app-alert-banner>
+      }
+    </div>
+    <!-- /panel -->
+  </section>
+</main>
+
+<footer>
+  <button matButton="text" type="button" (click)="cancel()">
+    {{ 'common.cancel' | translate }}
+  </button>
+  <button matButton="filled" [disabled]="form.invalid" (click)="save()">
+    {{ 'common.save' | translate }}
+  </button>
+</footer>

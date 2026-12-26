@@ -1,0 +1,37 @@
+mat-expansion-panel {
+  .no-settings-hint {
+    font-size: var(--font-size-xs);
+    color: var(--dim-color);
+    font-style: italic;
+  }
+}
+
+.groups-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.settings-group-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+
+  .group-section-title {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--mat-sys-primary);
+    margin: 0;
+    padding: var(--space-xs);
+    border-radius: var(--radius-xxs);
+    background: var(--sidebar-bg-color);
+  }
+}
+
+.settings-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  align-items: flex-start;
+}

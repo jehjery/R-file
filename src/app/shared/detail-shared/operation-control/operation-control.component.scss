@@ -1,0 +1,87 @@
+.profile-info {
+  .profile-name {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  min-width: 0;
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.disk-usage-info {
+  margin: var(--space-md) var(--space-sm) 0 var(--space-sm);
+  background: var(--bg-elevated-1);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+
+  .usage-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-xs) 0;
+    color: var(--dim-color);
+  }
+
+  .usage-stats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: var(--font-size-sm);
+    color: var(--dim-color);
+  }
+
+  .usage-bar {
+    height: 6px;
+    border-radius: 3px;
+  }
+}
+
+.controls {
+  flex-wrap: wrap;
+  margin-top: var(--space-md);
+  display: flex;
+  flex-direction: row;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
+.control {
+  flex: 1;
+  padding: var(--space-sm);
+  background: var(--sidebar-bg-color);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--box-shadow);
+}
+
+// The reports to choose from slide open under the switch while file reports are on.
+.report-options {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--transition-standard);
+
+  &.open {
+    grid-template-rows: 1fr;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.report-options-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.report-options-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+}

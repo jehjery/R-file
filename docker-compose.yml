@@ -1,0 +1,92 @@
+# =============================================================================
+# RClone Manager — Docker Compose
+# =============================================================================
+# Quick start:
+#   docker compose up -d
+#   Open http://localhost:8080
+#
+# For advanced configuration (auth, TLS, host networking):
+#   https://hakanismail.info/zarestia/rclone-manager/docs/configuration-server
+# =============================================================================
+
+services:
+  rclone-manager:
+    image: ghcr.io/zarestia-dev/rclone-manager:latest
+    container_name: rclone-manager
+    restart: unless-stopped
+
+    # Reaps the processes rclone leaves behind (the server runs as PID 1).
+    init: true
+    # The server unmounts and stops its jobs on shutdown, which can take up to 27 seconds;
+    # Docker's default of 10 would kill it halfway and leave mounts stuck.
+    stop_grace_period: 30s
+
+    ports:
+      - '8080:8080'
+      # 53682 is not needed for signing in to Google Drive, OneDrive, Dropbox, etc.:
+      # the app shows the provider's sign-in page, and you paste back the address the
+      # browser lands on (http://localhost:53682/?code=...). Publishing 53682 would not
+      # help anyway: rclone's sign-in server listens on the container's 127.0.0.1 only.
+
+    volumes:
+      - rclone-data:/data # App data, and the rclone you update from the app
+      - rclone-config:/config # rclone.conf
+
+    environment:
+      # Match these to your host user to avoid permission issues on mounted volumes.
+      # Run 'id' in your terminal to find your UID/GID.
+      - PUID=1000
+      - PGID=1000
+      # - PGIDS=1000,3000 # Optional: Supplementary group IDs (comma-separated) for NFSv4 ACLs / ZFS mounts
+
+      # --- Optional: Master Secret / rcman Encrypted Credentials ---
+      # Master password for rcman encrypted credentials store (remote passwords, tokens).
+      # Optional: containers have no OS keyring, so without it secrets are kept in memory
+      # only and must be re-entered after every restart. Set it to persist them.
+      # - RCLONE_MANAGER_SECRET=MySuperSecretPassword123!
+      # - RCLONE_MANAGER_SECRET_PATH=/data/.secret # Path to secret file (must exist before starting container)
+
+      # --- Optional: Basic Authentication ---
+      # Uncomment and fill in to password-protect the web UI.
+      # Most users behind a reverse proxy (NPM, Traefik) don't need this.
+      # - RCLONE_MANAGER_USER=admin
+      # - RCLONE_MANAGER_PASS=changeme
+      # Or read them from files (e.g. Docker secrets), so 'docker inspect' does not show them:
+      # - RCLONE_MANAGER_USER_FILE=/run/secrets/rclone_user
+      # - RCLONE_MANAGER_PASS_FILE=/run/secrets/rclone_pass
+
+      # --- Optional: HTTPS/TLS ---
+      # Mount your certs and uncomment these to enable HTTPS directly.
+      # - RCLONE_MANAGER_TLS_CERT=/app/certs/cert.pem
+      # - RCLONE_MANAGER_TLS_KEY=/app/certs/key.pem
+
+    # --- Optional: TLS cert volume ---
+    # Uncomment if using the TLS options above.
+    # volumes:
+    #   - ./certs:/app/certs:ro
+
+    # --- Optional: Host networking ---
+    # Lets a browser on the host finish a sign-in by itself, without pasting the address.
+    # When enabled, remove the 'ports' section above — it's not needed — and set
+    # RCLONE_MANAGER_PORT if 8080 is already used on the host.
+    # The browser must reach the host's 127.0.0.1:53682. On a remote server, forward it:
+    #   ssh -L 8080:127.0.0.1:8080 -L 53682:127.0.0.1:53682 user@your-server
+    # network_mode: host
+
+    # --- Optional: FUSE Mounting on Host ---
+    # Uncomment if you want to mount cloud remotes directly to your host filesystem from inside Docker.
+    # Note: To propagate mounts to the host, bind-mount a host folder with 'rshared' propagation.
+    # devices:
+    #   - /dev/fuse:/dev/fuse
+    # cap_add:
+    #   - SYS_ADMIN
+    # security_opt:
+    #   - apparmor:unconfined
+    # volumes:
+    #   - /mnt/remotes:/mnt/remotes:rshared
+
+volumes:
+  rclone-data:
+    name: rclone-manager-data
+  rclone-config:
+    name: rclone-manager-config

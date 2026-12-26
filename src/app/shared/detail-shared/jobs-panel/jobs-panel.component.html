@@ -1,0 +1,182 @@
+@let cfg = config();
+
+<mat-card class="detail-panel jobs-panel">
+  @if (!cfg.hideTitle) {
+    <mat-card-header class="panel-header">
+      <mat-card-title>
+        <mat-icon svgIcon="jobs" data-tone="primary"></mat-icon>
+        <span>{{ 'detailShared.jobs.title' | translate }}</span>
+        <span appPill size="xs" tone="dim">{{ cfg.jobs.length }}</span>
+      </mat-card-title>
+    </mat-card-header>
+  }
+
+  <mat-card-content class="card-list-container">
+    @for (job of enrichedJobs(); track job.execute_id || job.jobid) {
+      <!-- The click is for the pointer; keyboard and screen reader users get the main action
+           button inside (see _card-primary-action.scss). -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <div class="card-row-item" (click)="showJobDetails(job)">
+        <!-- The row's main action; its buttons sit beside it (see _card-primary-action.scss). -->
+        <button
+          type="button"
+          class="card-primary-action"
+          [attr.aria-label]="job.typeLabel + ' #' + job.jobid"
+        ></button>
+        <div class="card-header">
+          <div class="card-info-left">
+            <mat-icon
+              [svgIcon]="job.icon"
+              class="card-primary-icon"
+              [attr.data-tone]="job.typeTone"
+            ></mat-icon>
+            <span class="card-title-text">
+              {{ job.typeLabel }}
+            </span>
+            <span
+              class="job-id-label"
+              [attr.title]="
+                job.execute_id
+                  ? ('modals.jobDetail.fields.executeId' | translate) + ': ' + job.execute_id
+                  : ''
+              "
+              >#{{ job.jobid }}</span
+            >
+          </div>
+
+          @if (job.starter || job.originBadge) {
+            <div class="job-tags">
+              <app-starter-pill [starter]="job.starter" />
+              @if (job.originBadge; as origin) {
+                <span appPill size="xs" [tone]="origin.tone">
+                  <mat-icon [svgIcon]="origin.icon"></mat-icon>
+                  <span>{{ origin.labelKey | translate }}</span>
+                </span>
+              }
+            </div>
+          }
+
+          <div class="card-info-right">
+            <span
+              appPill
+              [tone]="job.tone"
+              [class.has-error]="job.statusLower === 'failed' && job.errorText"
+              [attr.title]="job.statusLower === 'failed' && job.errorText ? job.errorText : ''"
+            >
+              {{ 'detailShared.jobs.status.' + job.statusLower | translate }}
+            </span>
+
+            <button
+              type="button"
+              class="action-button"
+              [attr.title]="
+                (job.statusLower === 'running'
+                  ? 'detailShared.jobs.actions.stop'
+                  : 'detailShared.jobs.actions.delete'
+                ) | translate
+              "
+              (click)="
+                job.statusLower === 'running' ? onStopJob(job) : deleteJob.emit(job.jobid);
+                $event.stopPropagation()
+              "
+              matRipple
+              [matRippleCentered]="true"
+              [matRippleUnbounded]="false"
+            >
+              <mat-icon
+                [svgIcon]="job.statusLower === 'running' ? 'stop' : 'trash'"
+                [attr.data-tone]="job.statusLower === 'running' ? 'warn' : 'orange'"
+              ></mat-icon>
+            </button>
+          </div>
+        </div>
+
+        @if (job.hasProgress) {
+          <div class="card-progress">
+            <mat-progress-bar mode="determinate" [value]="job.progress"></mat-progress-bar>
+            <span class="percentage-text">{{ job.progress }}%</span>
+          </div>
+        }
+
+        @if (job.hasFooter) {
+          <div class="card-footer">
+            <div class="card-footer-left">
+              <span class="size-text">
+                @if (job.hasProgress) {
+                  {{ job.stats.bytes | formatFileSize }} /
+                  {{ job.stats.totalBytes | formatFileSize }}
+                }
+              </span>
+            </div>
+            <div class="card-footer-right">
+              @if (job.running) {
+                <span
+                  appPill
+                  tone="primary"
+                  size="xs"
+                  [attr.title]="'generalOverview.jobs.speed' | translate"
+                >
+                  <mat-icon svgIcon="bolt"></mat-icon>
+                  <span>{{
+                    job.stats.speed > 0
+                      ? (job.stats.speed | formatRateValue)
+                      : ('generalOverview.jobs.starting' | translate)
+                  }}</span>
+                </span>
+                @if (job.stats.eta > 0) {
+                  <span
+                    appPill
+                    tone="accent"
+                    size="xs"
+                    [attr.title]="'generalOverview.jobs.eta' | translate"
+                  >
+                    <mat-icon svgIcon="clock"></mat-icon>
+                    <span>{{ job.stats.eta | formatEta }}</span>
+                  </span>
+                }
+                @if (job.stats.totalTransfers > 0) {
+                  <span
+                    appPill
+                    tone="dim"
+                    size="xs"
+                    [attr.title]="'generalOverview.jobs.transfers' | translate"
+                  >
+                    <mat-icon svgIcon="file"></mat-icon>
+                    <span>{{ job.stats.transfers }} / {{ job.stats.totalTransfers }}</span>
+                  </span>
+                }
+                @if (job.stats.errors > 0) {
+                  <span
+                    appPill
+                    tone="warn"
+                    size="xs"
+                    [attr.title]="'generalOverview.jobs.errors' | translate"
+                  >
+                    <mat-icon svgIcon="circle-exclamation"></mat-icon>
+                    <span>{{ job.stats.errors }}</span>
+                  </span>
+                }
+              }
+              @if (job.dry_run) {
+                <span appPill tone="accent" size="xs">
+                  {{ 'detailShared.jobs.dryRun' | translate }}
+                </span>
+              }
+              @if (job.durationSeconds > 0) {
+                <span appPill tone="dim" size="xs">{{ job.durationSeconds | formatTime }}</span>
+              }
+              @if (job.relativeTime) {
+                <span>{{ job.relativeTime }}</span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    } @empty {
+      <div class="empty-state">
+        <mat-icon svgIcon="jobs"></mat-icon>
+        <span>{{ 'detailShared.jobs.empty' | translate }}</span>
+      </div>
+    }
+  </mat-card-content>
+</mat-card>

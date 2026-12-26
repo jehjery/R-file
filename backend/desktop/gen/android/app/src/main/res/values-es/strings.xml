@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">R-file</string>
+    <string name="main_activity_title">R-file</string>
+    <string name="saf_keepalive_text">Hay archivos abiertos en otra aplicación</string>
+    <string name="saf_upload_text">Subiendo archivos guardados en otra aplicación</string>
+    <string name="keepalive_title">R-file</string>
+    <string name="keepalive_text">Ejecutándose en segundo plano</string>
+    <string name="keepalive_locked_text">Bóveda bloqueada. Toca para desbloquear.</string>
+    <string name="keepalive_channel_name">Servicio en Segundo Plano de RClone</string>
+    <string name="keepalive_channel_desc">Mantiene montajes activos, transferencias y tareas en segundo plano</string>
+    <string name="shortcut_file_manager_short">Archivos</string>
+    <string name="shortcut_file_manager_long">Abrir el gestor de archivos</string>
+    <string name="shortcut_open_remote">Abrir %1$s</string>
+    <string name="saf_folder_load_failed">No se pudo cargar esta carpeta. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="action_quit">Salir</string>
+    <string name="action_stop_jobs">Detener tareas</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="quit_confirm_title">¿Salir de R-file?</string>
+    <string name="quit_confirm_message">Se detendrán las transferencias, los montajes y los servidores en ejecución.</string>
+    <string name="alerts_channel_name">Notificaciones</string>
+    <string name="app_closed_title">La aplicación se cerró en segundo plano</string>
+    <plurals name="jobs_interrupted">
+        <item quantity="one">Se interrumpió %d tarea.</item>
+        <item quantity="many">Se interrumpieron %d de tareas.</item>
+        <item quantity="other">Se interrumpieron %d tareas.</item>
+    </plurals>
+    <plurals name="serves_stopped">
+        <item quantity="one">Se detuvo %d servidor.</item>
+        <item quantity="many">Se detuvieron %d de servidores.</item>
+        <item quantity="other">Se detuvieron %d servidores.</item>
+    </plurals>
+    <string name="autostart_restarts">Los servidores configurados para iniciarse automáticamente vuelven a iniciarse con la aplicación.</string>
+</resources>

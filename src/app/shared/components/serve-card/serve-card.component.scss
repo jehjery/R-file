@@ -1,0 +1,171 @@
+// =============================================
+// SERVE CARD
+// =============================================
+
+.serve-card {
+  position: relative;
+  background: var(--window-bg-color);
+  box-shadow: var(--box-shadow);
+  overflow: hidden;
+  cursor: pointer;
+  animation: fadeIn 0.35s ease-out both;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:hover {
+    background: var(--hover-bg-color);
+  }
+}
+
+// ── Body ─────────────────────────────────────────────────────────────────────
+
+.serve-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+// ── Identity ─────────────────────────────────────────────────────────────────
+
+.serve-identity {
+  display: flex;
+  gap: var(--space-sm);
+  flex: 1;
+  min-width: 0;
+}
+
+.serve-icon-wrap {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(var(--primary-color-rgb), 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.serve-icon {
+  color: var(--primary-color);
+}
+
+.serve-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+// ── Title row ─────────────────────────────────────────────────────────────────
+
+.serve-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  line-height: 1;
+}
+
+.serve-remote-name {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--window-fg-color);
+}
+
+// ── URL / Address ─────────────────────────────────────────────────────────────
+
+.serve-url {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-color);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: opacity 0.15s;
+
+  &:hover {
+    opacity: 0.75;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 1px;
+    border-radius: 2px;
+  }
+}
+
+.serve-address {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim-color);
+  font-family: var(--font-mono);
+  font-style: italic;
+}
+
+.serve-fs {
+  font-size: 11px;
+  color: var(--dim-color);
+  opacity: 0.8;
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+
+.serve-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-xxs);
+}
+
+// ── Footer ────────────────────────────────────────────────────────────────────
+
+.serve-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  margin: 0 var(--space-md) var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--bg-elevated-1);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--box-shadow);
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 11px;
+}
+
+.meta-icon {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  color: var(--dim-color);
+}
+
+.meta-label {
+  color: var(--dim-color);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.meta-value {
+  color: var(--window-fg-color);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  min-width: 0;
+  transition: color 0.12s;
+
+  &:hover {
+    color: var(--accent-color);
+  }
+
+  &.options-value {
+    cursor: help;
+    border-bottom: 1px dashed rgba(var(--window-fg-color-rgb), 0.3);
+  }
+}

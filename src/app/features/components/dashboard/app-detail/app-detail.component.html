@@ -1,0 +1,438 @@
+<div class="remote-details" [attr.data-tone]="operationColor()">
+  <header class="detail-header">
+    <div class="icon-container" [attr.data-tone]="iconContainerTone()">
+      <mat-icon
+        [svgIcon]="
+          mode() === 'quickRun'
+            ? currentOpMetadata().icon || 'operations'
+            : iconService.getIconName(selectedRemote().type)
+        "
+        class="remote-type-icon"
+      ></mat-icon>
+    </div>
+    <div class="remote-text-info">
+      <h2
+        class="remote-name truncate"
+        [attr.title]="mode() === 'quickRun' ? quickRun()?.name : selectedRemote().name"
+      >
+        {{ mode() === 'quickRun' ? quickRun()?.name : selectedRemote().name }}
+      </h2>
+      <span class="remote-type">
+        @if (mode() === 'quickRun') {
+          {{ currentOpMetadata().typeLabel || currentOpMetadata().label | translate }} ·
+          <button
+            type="button"
+            class="remote-link-btn"
+            (click)="openRemoteDetail.emit(quickRun()?.remoteName || '')"
+            [attr.title]="
+              ('dashboard.appDetail.remoteSettings' | translate) + ': ' + quickRun()?.remoteName
+            "
+          >
+            <mat-icon [svgIcon]="iconService.getIconName(selectedRemote().type)"></mat-icon>
+            <span class="truncate">{{ quickRun()?.remoteName }}</span>
+          </button>
+        } @else {
+          {{ selectedRemote().type | titlecase }}
+        }
+      </span>
+    </div>
+  </header>
+
+  @if (isMissingRemote()) {
+    <app-alert-banner
+      severity="warning"
+      [title]="'flow.quickRun.missingRemoteTitle' | translate"
+      [description]="
+        'flow.quickRun.missingRemoteDesc' | translate: { remote: quickRun()?.remoteName }
+      "
+    >
+      <div class="actions">
+        <button
+          matButton="filled"
+          data-tone="primary"
+          (click)="onRecreateRemote(quickRun()?.remoteName || '')"
+          [attr.title]="
+            'flow.quickRun.actions.createRemote' | translate: { remote: quickRun()?.remoteName }
+          "
+        >
+          <mat-icon svgIcon="plus"></mat-icon>
+          <span>{{
+            'flow.quickRun.actions.createRemote' | translate: { remote: quickRun()?.remoteName }
+          }}</span>
+        </button>
+        <button
+          matButton="tonal"
+          (click)="onEditQuickRun()"
+          [attr.title]="'flow.quickRun.actions.changeRemote' | translate"
+        >
+          <mat-icon svgIcon="pen"></mat-icon>
+          <span>{{ 'flow.quickRun.actions.changeRemote' | translate }}</span>
+        </button>
+      </div>
+    </app-alert-banner>
+  }
+
+  @if (showMountPluginWarning()) {
+    <app-alert-banner
+      severity="warning"
+      [title]="'banners.mountPlugin.title' | translate"
+      [description]="'banners.mountPlugin.description' | translate"
+      [dismissable]="true"
+      [dismissTooltip]="'banners.mountPlugin.dismissTooltip' | translate"
+      (dismiss)="dismissMountPluginWarning()"
+    >
+      <button
+        bannerAction
+        matButton="filled"
+        data-tone="accent"
+        (click)="onInstallMountPlugin()"
+        [attr.title]="'banners.mountPlugin.install' | translate"
+      >
+        <mat-icon svgIcon="wrench"></mat-icon>
+        <span>{{ 'banners.mountPlugin.install' | translate }}</span>
+      </button>
+    </app-alert-banner>
+  }
+
+  @if (mode() === 'remote' && mainOperationType() === 'operations') {
+    <div class="toggle-container">
+      <div class="operation-toggle-group" role="group">
+        @for (opType of primarySyncOps(); track opType) {
+          @let operation = syncOperations().find(o => o.type === opType);
+          @if (operation) {
+            <button
+              type="button"
+              class="operation-toggle"
+              [attr.data-tone]="operationTone[opType]"
+              [class.is-selected]="selectedSyncOperation() === opType"
+              [attr.aria-pressed]="selectedSyncOperation() === opType"
+              [class.is-running]="operation.isActive"
+              (click)="onSyncOpSelect(opType)"
+              [attr.title]="operation.description | translate"
+            >
+              <span class="truncate">{{ operation.typeLabel | translate }}</span>
+            </button>
+          }
+        }
+
+        <button
+          type="button"
+          class="operation-toggle more-toggle"
+          [class.is-selected]="isMoreSelected()"
+          [class.is-running]="isAnyMoreRunning()"
+          [attr.data-tone]="isMoreSelected() ? operationTone[selectedSyncOperation()] : 'accent'"
+          [cdkMenuTriggerFor]="moreMenu"
+          [attr.title]="moreButtonTooltip()"
+        >
+          <span class="truncate">{{ moreButtonLabel() }}</span>
+          <mat-icon svgIcon="chevron-down" class="more-chevron"></mat-icon>
+        </button>
+
+        <ng-template #moreMenu>
+          <div class="material-context-menu" cdkMenu>
+            @for (opType of moreSyncOps(); track opType) {
+              @let operation = syncOperations().find(o => o.type === opType);
+              @if (operation) {
+                <button
+                  class="menu-item"
+                  [attr.data-tone]="operationTone[opType]"
+                  [class.is-running]="operation.isActive"
+                  [attr.aria-current]="selectedSyncOperation() === opType || null"
+                  (click)="onSyncOpSelect(opType)"
+                  cdkMenuItem
+                >
+                  <mat-icon [svgIcon]="operation.icon" class="menu-item-icon"></mat-icon>
+                  <span class="menu-item-label">{{ operation.typeLabel | translate }}</span>
+                  @if (operation.isActive) {
+                    <span class="menu-item-dot"></span>
+                  }
+                </button>
+              }
+            }
+          </div>
+        </ng-template>
+      </div>
+
+      <button
+        matIconButton
+        class="configure-toggle-btn"
+        (click)="onConfigureActions()"
+        [attr.title]="'modals.actionSelection.configureTooltip' | translate"
+      >
+        <mat-icon svgIcon="settings"></mat-icon>
+      </button>
+    </div>
+  }
+
+  <mat-tab-group>
+    <mat-tab [label]="'dashboard.appDetail.monitoring' | translate">
+      <div class="operation-monitor">
+        @if (mode() === 'remote' && showProfileSelector()) {
+          <div class="profile-selector-container">
+            <div class="profile-selector-header">
+              <span class="profile-selector-label">{{
+                'dashboard.appDetail.selectedProfile' | translate
+              }}</span>
+              <span appPill size="xs" [tone]="operationColor()">{{
+                'dashboard.appDetail.profilesCount'
+                  | translate: { count: enrichedProfiles().length }
+              }}</span>
+            </div>
+
+            <div class="profile-pills">
+              @for (profile of enrichedProfiles(); track profile.name) {
+                <button
+                  appPill
+                  [selected]="selectedProfile() === profile.name"
+                  [tone]="profile.status === 'running' ? operationColor() : null"
+                  (click)="onProfileSelect(profile.name)"
+                >
+                  @if (profile.status === 'running') {
+                    <mat-icon
+                      [svgIcon]="currentOpMetadata().icon || 'refresh'"
+                      [class]="iconAnimationClass()"
+                    ></mat-icon>
+                  } @else if (profile.status === 'scheduled') {
+                    @if (profile.hasWatcher && !profile.hasSchedule) {
+                      <mat-icon svgIcon="eye"></mat-icon>
+                    } @else {
+                      <mat-icon svgIcon="clock"></mat-icon>
+                    }
+                  }
+                  <span>{{ profile.label }}</span>
+                </button>
+              }
+              <button
+                appPill
+                (click)="onAddProfile()"
+                [attr.title]="'dashboard.appDetail.addProfile' | translate"
+              >
+                <mat-icon svgIcon="plus"></mat-icon>
+              </button>
+            </div>
+          </div>
+        }
+
+        @for (opConfig of controlConfigs(); track opConfig.profileName || opConfig.operationType) {
+          <app-operation-control
+            [config]="opConfig"
+            [dryRun]="isDryRun()"
+            [resync]="isResync()"
+            [reports]="activeReports()"
+            (toggleDryRun)="toggleDryRun()"
+            (toggleResync)="toggleResync()"
+            (toggleFileReport)="toggleFileReport()"
+            (toggleReport)="toggleReport($event)"
+            (startJob)="
+              startJob.emit({
+                type: $event,
+                remoteName: selectedRemote().name,
+                profileName: opConfig.profileName || '',
+              })
+            "
+            (stopJob)="
+              stopJob.emit({
+                type: $event,
+                remoteName: selectedRemote().name,
+                profileName: opConfig.profileName || '',
+              })
+            "
+            (openPath)="triggerOpenInFiles($event, opConfig.profileName, opConfig.operationType)"
+          >
+          </app-operation-control>
+        }
+
+        @if (hasActiveAutomations()) {
+          <div class="automation-badges-row">
+            @if (selectedCronSchedule(); as schedule) {
+              <button
+                type="button"
+                appPill
+                [tone]="automationStateTone() ?? 'purple'"
+                [class.disabled-automation]="isAutomationDisabled()"
+                [disabled]="isAutomationStopping() || isTogglingAutomation()"
+                (click)="onToggleAutomation($event)"
+                [title]="
+                  schedule.cronExpression +
+                  ' — ' +
+                  (isAutomationStopping()
+                    ? ('automation.toggle.stopping' | translate)
+                    : isAutomationDisabled()
+                      ? ('automation.toggle.enable' | translate)
+                      : ('automation.toggle.disable' | translate))
+                "
+              >
+                <mat-icon
+                  [svgIcon]="
+                    isTogglingAutomation()
+                      ? 'spinner'
+                      : isAutomationStopping()
+                        ? 'stop'
+                        : isAutomationDisabled()
+                          ? 'pause'
+                          : 'clock'
+                  "
+                  [class.spin]="isTogglingAutomation()"
+                ></mat-icon>
+                <span>{{ schedule.humanReadable }}</span>
+                <span class="pill-divider">·</span>
+                @if (isAutomationStopping()) {
+                  <span class="next-run-text">{{ 'automation.nextRun.stopping' | translate }}</span>
+                } @else if (isAutomationDisabled()) {
+                  <span class="next-run-text">{{ 'automation.status.disabled' | translate }}</span>
+                } @else if (nextRunFormatted(); as nextRun) {
+                  <span class="next-run-text"
+                    >{{ 'generalOverview.automations.nextRun' | translate }} {{ nextRun }}</span
+                  >
+                }
+              </button>
+            }
+
+            @if (selectedWatcher(); as watcher) {
+              <button
+                type="button"
+                appPill
+                [tone]="automationStateTone() ?? 'accent'"
+                [class.disabled-automation]="isAutomationDisabled()"
+                [disabled]="isAutomationStopping() || isTogglingAutomation()"
+                (click)="onToggleAutomation($event)"
+                [title]="
+                  isAutomationStopping()
+                    ? ('automation.toggle.stopping' | translate)
+                    : isAutomationDisabled()
+                      ? ('automation.toggle.enable' | translate)
+                      : ('automation.toggle.disable' | translate)
+                "
+              >
+                <mat-icon
+                  [svgIcon]="
+                    isTogglingAutomation()
+                      ? 'spinner'
+                      : isAutomationStopping()
+                        ? 'stop'
+                        : isAutomationDisabled()
+                          ? 'eye-slash'
+                          : 'eye'
+                  "
+                  [class.spin]="isTogglingAutomation()"
+                ></mat-icon>
+                <span>
+                  {{ 'automation.card.watching' | translate: { count: watcher.watchDelay } }}
+                  @if (isAutomationStopping()) {
+                    · {{ 'automation.nextRun.stopping' | translate }}
+                  } @else if (isAutomationDisabled()) {
+                    · {{ 'automation.status.disabled' | translate }}
+                  } @else if (watcher.watchChangedOnly) {
+                    · {{ 'automation.monitoring.changedOnlyShort' | translate }}
+                  }
+                </span>
+              </button>
+            }
+
+            @if (isAutoStartEnabled()) {
+              @let delay = currentAppConfig()?.autoStartDelay ?? 0;
+              <span appPill tone="yellow">
+                <mat-icon svgIcon="bolt"></mat-icon>
+                <span>{{
+                  delay > 0
+                    ? ('automation.card.startupAfter' | translate: { count: delay })
+                    : ('automation.startup.badge' | translate)
+                }}</span>
+              </span>
+            }
+
+            @if (automationError(); as error) {
+              <span appPill tone="warn" [title]="error">
+                <mat-icon svgIcon="circle-exclamation"></mat-icon>
+                <span>{{ 'automation.status.failed' | translate }}</span>
+              </span>
+            }
+          </div>
+        }
+
+        @if (isOperationsType()) {
+          <app-job-monitor
+            [config]="jobMonitorConfig()"
+            [canOpenDetail]="!!activeGroupJob()"
+            (resetStats)="onResetStats()"
+            (deleteJob)="onDeleteJob()"
+            (openDetail)="onOpenJobDetail()"
+          ></app-job-monitor>
+        }
+
+        @if (currentOpType() === 'serve' && filteredRunningServes().length > 0) {
+          <div class="active-serves-list">
+            <h3>{{ 'dashboard.appDetail.activeServes' | translate }}</h3>
+            <div class="serves-grid">
+              @for (serve of filteredRunningServes(); track serve.id) {
+                <app-serve-card
+                  [serve]="serve"
+                  (stopServe)="
+                    stopJob.emit({
+                      type: 'serve',
+                      remoteName: selectedRemote().name,
+                      serveId: serve.id,
+                      profileName: profileOf(serve) || '',
+                    })
+                  "
+                ></app-serve-card>
+              }
+            </div>
+          </div>
+        }
+
+        @if (currentOpMetadata().supportsVfs) {
+          <mat-divider></mat-divider>
+          <app-vfs-control-panel [remoteName]="selectedRemote().name"></app-vfs-control-panel>
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab [label]="'dashboard.appDetail.configuration' | translate">
+      @if (mode() === 'quickRun') {
+        <div class="settings-layout configuration-content">
+          <app-settings-panel
+            [config]="quickRunSettingsConfig()"
+            (editSettings)="openRemoteConfigModal.emit({})"
+          ></app-settings-panel>
+        </div>
+      } @else {
+        <div class="settings-layout configuration-content">
+          <section class="settings-group operation-settings">
+            <header class="group-header">
+              <h3 class="group-title">{{ operationSettingsHeading() }}</h3>
+              <p class="group-description">{{ operationSettingsDescription() }}</p>
+            </header>
+            <div class="group-panels">
+              @for (section of operationSettingsSections(); track section.key) {
+                <app-settings-panel
+                  [config]="getSettingsPanelConfig(section)"
+                  (editSettings)="onEditSettings($event)"
+                ></app-settings-panel>
+              }
+            </div>
+          </section>
+
+          <section class="settings-group shared-settings">
+            <header class="group-header">
+              <h3 class="group-title">
+                {{ 'dashboard.appDetail.sharedSettings' | translate }}
+              </h3>
+              <p class="group-description">
+                {{ 'dashboard.appDetail.sharedSettingsDesc' | translate }}
+              </p>
+            </header>
+            <div class="group-panels">
+              @for (section of sharedSettingsSections(); track section.key) {
+                <app-settings-panel
+                  [config]="getSettingsPanelConfig(section)"
+                  (editSettings)="onEditSettings($event)"
+                ></app-settings-panel>
+              }
+            </div>
+          </section>
+        </div>
+      }
+    </mat-tab>
+  </mat-tab-group>
+</div>

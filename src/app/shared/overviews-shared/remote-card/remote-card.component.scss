@@ -1,0 +1,60 @@
+// ── Host ──────────────────────────────────────────────────────────────────────
+// The component is now a direct grid item (no wrapper div), so it must be a
+// proper block box and carry its own edit/hidden state via host bindings.
+
+:host(.is-editing) {
+  cursor: grab;
+  pointer-events: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  // The overlay itself must still be interactive
+  .card-edit-overlay {
+    pointer-events: auto;
+  }
+}
+
+:host(.is-hidden-layout) {
+  opacity: 0.4;
+}
+
+// An idle card greys its icon; a running one is tinted by the shared card styles.
+:host(:not(.is-active)) .card-info .icon-container {
+  background: var(--bg-elevated-4);
+
+  .card-type-icon {
+    color: rgba(var(--window-fg-color-rgb), 0.5);
+  }
+}
+
+// ── Edit overlay ──────────────────────────────────────────────────────────────
+.card-edit-overlay {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  background: var(--view-bg-color);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  box-shadow: var(--shadow-gnome);
+
+  .drag-handle {
+    cursor: grab;
+    color: var(--dim-color);
+    padding: var(--space-xxs);
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+}

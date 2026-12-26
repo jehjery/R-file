@@ -1,0 +1,58 @@
+@use "../../../styles/mixins" as *;
+
+.obscure-tool-container {
+  @include collapsible-drawer-tool;
+}
+
+.input-section {
+  @include tool-input-section;
+}
+
+.result-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  background-color: var(--view-bg-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  padding: var(--space-sm);
+
+  h4 {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--font-size-md);
+    color: var(--dim-color);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .result-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    background-color: var(--card-bg-color);
+    box-shadow: 0 0 0 1px var(--border-color);
+    border-radius: var(--border-radius);
+    padding: var(--space-xs) var(--space-sm);
+
+    .obscured-val {
+      font-family: var(--font-mono);
+      font-size: var(--font-size-md);
+      color: var(--accent-color);
+      word-break: break-all;
+    }
+  }
+
+  .result-help {
+    margin: var(--space-xs) 0 0;
+    font-size: var(--font-size-xs);
+    color: var(--dim-color);
+  }
+
+  .apply-to-field-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin-top: var(--space-xs);
+  }
+}

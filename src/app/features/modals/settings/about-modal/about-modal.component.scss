@@ -1,0 +1,508 @@
+// ----------------------------------------------------------------------------
+// Main Modal Layout
+// ----------------------------------------------------------------------------
+// Navigation List & Items
+.about-list {
+  margin-top: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.about-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-md);
+  flex-direction: row-reverse !important;
+  background: var(--card-bg-color);
+  height: 54px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-gnome);
+  color: var(--window-fg-color) !important;
+
+  --mat-ripple-color: var(--shadow-color);
+}
+
+.stacked-buttons {
+  display: flex;
+  flex-direction: column;
+  // `overflow: hidden` lets a flex item shrink below its content; the page scrolls instead.
+  flex-shrink: 0;
+  box-shadow: var(--shadow-gnome);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+
+  .about-item {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Shared Content & App Info
+// ----------------------------------------------------------------------------
+.modal-content {
+  flex: 1;
+  padding: var(--space-sm);
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  gap: var(--space-xs);
+  flex-direction: column;
+
+  .app-icon {
+    width: 120px;
+    height: 120px;
+    align-self: center;
+  }
+
+  .app-name {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    margin: 0;
+    text-align: center;
+  }
+
+  .app-team {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    justify-content: center;
+    color: var(--dim-color);
+    margin: 0;
+  }
+
+  .version-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: bold;
+  }
+
+  .detail-section {
+    gap: var(--space-xs);
+    margin-top: var(--space-sm);
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Overlay Shell
+// ----------------------------------------------------------------------------
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--window-bg-color);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+// ----------------------------------------------------------------------------
+// View: Rclone Info
+// ----------------------------------------------------------------------------
+.rclone-info {
+  .rclone-hero {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: 0 var(--space-md) var(--space-sm);
+
+    .rclone-icon {
+      width: var(--icon-size-xl);
+      height: var(--icon-size-xl);
+    }
+
+    .rclone-identity {
+      display: flex;
+      align-items: start;
+      flex-direction: column;
+      gap: var(--space-xxs);
+
+      .rclone-name {
+        font-size: var(--font-size-xl);
+        font-weight: 700;
+        line-height: 1.1;
+      }
+
+      .rclone-version {
+        font-size: var(--font-size-md);
+        color: var(--dim-color);
+        word-break: break-all;
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Shared detail list — rclone info, debug, memory, credits all use this
+// ----------------------------------------------------------------------------
+.rclone-details {
+  background: var(--sidebar-bg-color);
+  box-shadow: var(--box-shadow);
+  border-radius: var(--panel-radius);
+
+  .detail-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 32px;
+    padding: var(--space-xxs) var(--space-md);
+    border-bottom: 1px solid var(--card-shade-color);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    .detail-label {
+      flex: 1 1 0;
+      min-width: 0;
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+      font-weight: 500;
+    }
+
+    .detail-value {
+      flex: 0 1 auto;
+      max-width: 60%;
+      font-size: var(--font-size-sm);
+      font-weight: 600;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// View: Updates / About App
+// ----------------------------------------------------------------------------
+.updates-page {
+  .debug-actions-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  .update-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    background: var(--view-bg-color);
+    border-radius: var(--radius-sm);
+    padding: var(--space-lg);
+    box-shadow: var(--box-shadow);
+
+    &[data-tone] {
+      background: rgba(var(--tone-rgb), 0.05);
+      box-shadow: inset 0 0 0 1px rgba(var(--tone-rgb), 0.3);
+
+      .update-header {
+        > mat-icon,
+        h4 {
+          color: var(--tone-text);
+        }
+      }
+    }
+
+    .update-header {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-md);
+
+      > mat-icon {
+        flex-shrink: 0;
+        color: var(--dim-color);
+      }
+
+      .update-title {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xxs);
+
+        h4,
+        p {
+          margin: 0;
+        }
+
+        h4 {
+          font-size: var(--font-size-lg);
+          font-weight: 600;
+        }
+
+        p {
+          font-size: var(--font-size-sm);
+          color: var(--dim-color);
+        }
+
+        .new-version {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: var(--space-xs);
+          font-weight: 500;
+        }
+
+        .last-checked {
+          font-size: var(--font-size-xs);
+          color: var(--dim-color);
+        }
+      }
+    }
+
+    .download-progress {
+      .progress-info {
+        display: flex;
+        justify-content: space-between;
+        margin-top: var(--space-xs);
+        font-size: var(--font-size-sm);
+        color: var(--dim-color);
+      }
+    }
+
+    .update-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+  }
+
+  // Two lines like a GNOME action row: the title, then the current choice.
+  .item-label {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xxs);
+    text-align: left;
+
+    .item-title {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+
+    .item-subtitle {
+      display: flex;
+      font-size: var(--font-size-xs);
+      color: var(--dim-color);
+
+      span + span::before {
+        content: "·";
+        margin: 0 var(--space-xs);
+      }
+    }
+  }
+
+  .settings-card {
+    background: var(--view-bg-color);
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm) var(--space-md);
+    box-shadow: var(--shadow-gnome);
+  }
+
+  .setting-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    min-height: 40px;
+
+    .setting-title {
+      font-weight: 600;
+      font-size: var(--font-size-base);
+    }
+  }
+
+  .skipped-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: var(--space-xxs) var(--space-md);
+    background: var(--card-bg-color);
+
+    .version {
+      font-size: var(--font-size-md);
+      font-family: var(--font-mono);
+    }
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
+// Prose paragraphs used in credits and legal
+.section-prose {
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+  color: var(--dim-color);
+  margin: 0;
+
+  a {
+    color: var(--accent-color);
+    text-decoration: none;
+    font-weight: 500;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.contributor-link {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  color: var(--accent-color);
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  transition: var(--transition-fast);
+
+  mat-icon {
+    width: var(--icon-size-xs);
+    height: var(--icon-size-xs);
+    font-size: var(--icon-size-xs);
+  }
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// View: What's New
+// ----------------------------------------------------------------------------
+.whats-new-content {
+  padding: var(--space-md) var(--space-xl);
+
+  .release-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-md);
+    padding-bottom: var(--space-lg);
+
+    .release-version {
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--space-sm);
+
+      h2 {
+        margin: 0;
+        font-size: var(--font-size-2xl);
+        font-weight: 700;
+        color: var(--primary-color);
+      }
+
+      .release-date {
+        flex-basis: 100%;
+        font-size: var(--font-size-md);
+        font-weight: 500;
+        color: var(--dim-color);
+      }
+    }
+  }
+
+  .release-notes {
+    font-size: var(--font-size-md);
+    line-height: 1.7;
+    color: var(--window-fg-color);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Managed (package-manager) build update notice
+// ---------------------------------------------------------------------------
+
+.managed-update-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+
+  .managed-info {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+
+    mat-icon {
+      flex-shrink: 0;
+      color: var(--dim-color);
+      margin-top: 1px;
+    }
+
+    p {
+      margin: 0;
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+      line-height: 1.55;
+    }
+  }
+
+  .command-block {
+    all: unset;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--view-bg-color) 60%, transparent);
+    box-shadow: 0 0 0 1px var(--border-color);
+    cursor: pointer;
+    transition: var(--transition-fast);
+    width: 100%;
+    box-sizing: border-box;
+
+    code {
+      color: var(--tone);
+    }
+
+    mat-icon {
+      font-size: var(--icon-size-sm);
+      width: var(--icon-size-sm);
+      height: var(--icon-size-sm);
+      color: var(--dim-color);
+      transition: var(--transition-fast);
+    }
+
+    &:hover {
+      background: color-mix(in srgb, var(--tone) 6%, var(--view-bg-color));
+
+      mat-icon {
+        color: var(--tone);
+      }
+    }
+
+    &:active {
+      background: color-mix(in srgb, var(--tone) 10%, var(--view-bg-color));
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Responsive
+// ----------------------------------------------------------------------------
+@media (max-width: 540px) {
+  .whats-new-content {
+    padding: var(--space-md) var(--space-sm);
+  }
+
+  .managed-update-notice .command-block {
+    padding: var(--space-xs) var(--space-sm);
+  }
+}

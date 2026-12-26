@@ -1,0 +1,271 @@
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+// ── Automation accordion mobile ─────────────────────────────────────────────
+.automation-accordion {
+  .cron-panel {
+    ::ng-deep {
+      .mat-expansion-panel-body {
+        padding: 0 !important;
+      }
+    }
+  }
+  ::ng-deep {
+    .mat-expansion-panel-header {
+      height: auto !important;
+      min-height: calc(var(--space-2xl) * 2) !important;
+      padding: var(--space-sm) var(--space-md) !important;
+
+      .mat-content {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xxs);
+        margin-right: 0;
+      }
+
+      .mat-expansion-panel-header-title {
+        font-weight: 600;
+      }
+
+      .schedule-summary {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        flex-wrap: wrap;
+
+        .human-cron {
+          font-weight: 600;
+          color: var(--window-fg-color);
+          font-size: var(--font-size-md);
+        }
+      }
+    }
+  }
+}
+
+app-alert-banner {
+  margin-top: var(--space-sm);
+}
+
+// ── Automation accordion ──────────────────────────────────────────────────────
+.unavailable {
+  position: relative;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--bg-elevated-1),
+    var(--bg-elevated-1) var(--space-sm),
+    rgba(var(--orange-rgb), 0.1) var(--space-sm),
+    rgba(var(--orange-rgb), 0.1) var(--space-lg)
+  ) !important;
+  cursor: not-allowed;
+}
+
+.description {
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.helper-text {
+  color: var(--dim-color);
+  font-size: var(--font-size-md);
+  margin: 0 var(--space-md);
+}
+
+// ── Paths container ──────────────────────────────────────────────────────────
+.paths-container {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  background: var(--view-bg-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--box-shadow);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-xs);
+
+  &:not(:first-child) {
+    margin-top: var(--space-md);
+  }
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    color: var(--window-fg-color);
+  }
+}
+
+.watch-options-container {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--border-color);
+  padding: 0 var(--space-md);
+}
+
+.watch-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding: var(--space-md) 0;
+
+  & + .watch-option-row {
+    border-top: 1px solid var(--border-color);
+  }
+
+  .watch-option-info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+    flex: 1;
+
+    .watch-option-title {
+      font-size: var(--font-size-md);
+      font-weight: 500;
+      color: var(--window-fg-color);
+    }
+
+    .watch-option-hint {
+      font-size: var(--font-size-xs);
+      color: var(--dim-color);
+    }
+  }
+
+  .watch-option-control {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+
+    .validation-error {
+      font-size: var(--font-size-xs);
+      color: var(--warn-color);
+    }
+  }
+
+  @container (max-width: 35rem) {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-sm);
+
+    .watch-option-control {
+      align-items: center;
+    }
+  }
+}
+
+// ── Copyurl Row & Wrapper ──────────────────────────────────────────────────
+.copyurl-path-wrapper {
+  app-url-preview {
+    box-sizing: border-box;
+    padding: 0 var(--space-sm) var(--space-xs);
+  }
+}
+
+.copyurl-inputs-wrapper {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-width: 0;
+
+  .url-field {
+    flex: 2;
+    min-width: calc(var(--space-2xl) * 5);
+  }
+
+  .filename-field {
+    flex: 1;
+    min-width: calc(var(--space-2xl) * 4);
+    border-left: 1px solid var(--border-color);
+  }
+}
+
+@container (max-width: 40rem) {
+  // The URL rows are the only path rows of this view; the path fields lay themselves out.
+  .copyurl-inputs-wrapper {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+
+    // Spelled like the shared row's own rule (`.path-item-row mat-form-field.path-input-field`,
+    // which sets `flex: 1`) so that these win: a field with `flex: 1` ignores its height.
+    .copyurl-row & mat-form-field.path-input-field {
+      flex: none;
+      height: calc(var(--space-2xl) + var(--space-xl));
+    }
+
+    .copyurl-row & mat-form-field.filename-field {
+      border-left: none;
+      border-top: 1px solid var(--border-color);
+    }
+  }
+
+  .copyurl-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    height: auto;
+
+    // The label spans the whole header and stays centred; the remove button sits on the same
+    // row at its end, over the label's empty side, instead of pushing the label to one side.
+    > .path-type-selector {
+      grid-column: 1 / span 2;
+      grid-row: 1;
+      justify-content: center;
+      border-right: none;
+      border-bottom: 1px solid var(--border-color);
+      padding: var(--space-xs) var(--space-md);
+    }
+
+    > .action-suffix {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+    }
+  }
+}
+
+// ── Path row wrapper & status badge ──────────────────────────────────────────
+.mount-parent-picker {
+  align-self: flex-start;
+}
+
+.mount-target-hint {
+  color: var(--dim-color);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+
+.path-row-wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-bottom: 1px solid var(--border-color);
+
+  > .app-pill {
+    > mat-icon {
+      flex: none;
+    }
+
+    > span {
+      min-inline-size: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &:last-child {
+    border-bottom: none;
+  }
+}

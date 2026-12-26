@@ -1,0 +1,76 @@
+@use "../../../../styles/mixins" as *;
+
+// =============================================
+// MAIN / MODAL BODY (Sidebar + Content Area)
+// =============================================
+main {
+  overflow: hidden !important;
+}
+
+.modal-sidenav-container {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: var(--window-bg-color);
+}
+
+.modal-sidebar {
+  @include wizard-modal-sidebar;
+}
+
+// =============================================
+// MODAL CONTENT
+// =============================================
+.modal-content {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--window-bg-color);
+
+  .step-container:not(.interactive) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-sm) var(--space-lg);
+    max-width: 100%;
+    gap: var(--space-md);
+    margin: 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+
+    .linked-profiles-panel {
+      .linked-profiles-content {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-2xl) * 8)), 1fr));
+        gap: var(--space-lg);
+      }
+    }
+
+    .step {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+  }
+
+  .step-container.interactive {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto;
+    max-width: 100%;
+    padding: var(--space-md);
+  }
+}
+
+// =============================================
+// RESPONSIVE STATES
+// =============================================
+@container (max-width: 40rem) {
+  .step-container:not(.interactive) {
+    padding: var(--space-md) !important;
+  }
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">R-file</string>
+    <string name="main_activity_title">R-file</string>
+    <string name="saf_keepalive_text">Dosyalar başka bir uygulamada açık</string>
+    <string name="saf_upload_text">Başka bir uygulamada kaydedilen dosyalar yükleniyor</string>
+    <string name="keepalive_title">R-file</string>
+    <string name="keepalive_text">Arka planda çalışıyor</string>
+    <string name="keepalive_locked_text">Kasa kilitli. Kilidi açmak için dokunun.</string>
+    <string name="keepalive_channel_name">RClone Arka Plan Servisi</string>
+    <string name="keepalive_channel_desc">Aktif diskleri, transferleri ve arka plan görevlerini sürdürür</string>
+    <string name="shortcut_file_manager_short">Dosyalar</string>
+    <string name="shortcut_file_manager_long">Dosya yöneticisini aç</string>
+    <string name="shortcut_open_remote">%1$s aç</string>
+    <string name="saf_folder_load_failed">Bu klasör yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
+    <string name="action_quit">Çık</string>
+    <string name="action_stop_jobs">İşleri durdur</string>
+    <string name="action_cancel">İptal</string>
+    <string name="quit_confirm_title">R-file uygulamasından çıkılsın mı?</string>
+    <string name="quit_confirm_message">Çalışan transferler, diskler ve sunucular durdurulacak.</string>
+    <string name="alerts_channel_name">Bildirimler</string>
+    <string name="app_closed_title">Uygulama arka planda kapatıldı</string>
+    <plurals name="jobs_interrupted">
+        <item quantity="one">%d iş yarıda kaldı.</item>
+        <item quantity="other">%d iş yarıda kaldı.</item>
+    </plurals>
+    <plurals name="serves_stopped">
+        <item quantity="one">%d sunucu durduruldu.</item>
+        <item quantity="other">%d sunucu durduruldu.</item>
+    </plurals>
+    <string name="autostart_restarts">Otomatik başlatılan sunucular uygulamayla birlikte yeniden başlar.</string>
+</resources>

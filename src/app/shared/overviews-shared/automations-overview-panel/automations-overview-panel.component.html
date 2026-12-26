@@ -1,0 +1,64 @@
+@let automationsList = allAutomations();
+@let total = totalCount();
+@let active = activeCount();
+
+<mat-expansion-panel
+  [expanded]="expanded()"
+  (opened)="expanded.set(true)"
+  (closed)="expanded.set(false)"
+  class="automations-panel"
+>
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      <mat-icon svgIcon="clock" [attr.data-tone]="tone" aria-hidden="true"></mat-icon>
+      <span>{{ 'generalOverview.panels.automations' | translate }}</span>
+    </mat-panel-title>
+    <mat-panel-description>
+      <span appPill [tone]="active > 0 ? tone : 'dim'">
+        {{
+          total > 0
+            ? ('generalOverview.automations.activeCount'
+              | translate
+                : {
+                    active: active,
+                    total: total,
+                  })
+            : ('generalOverview.automations.noScheduled' | translate)
+        }}
+      </span>
+    </mat-panel-description>
+  </mat-expansion-panel-header>
+
+  @if (showFilterChips() && availableOrigins().length > 1) {
+    <app-origin-filter-bar
+      [selected]="selectedOriginFilter()"
+      [origins]="availableOrigins()"
+      (selectedChange)="originFilters.set('automations', $event)"
+      [hiddenCount]="hiddenCount()"
+    ></app-origin-filter-bar>
+  }
+
+  @if (automationsList.length === 0) {
+    <div class="empty-state" role="status">
+      <mat-icon svgIcon="clock" aria-hidden="true"></mat-icon>
+      <p>
+        {{
+          (hiddenCount() > 0
+            ? 'generalOverview.originFilter.empty'
+            : 'generalOverview.automations.noConfigured'
+          ) | translate
+        }}
+      </p>
+    </div>
+  } @else {
+    <div class="grid">
+      @for (automation of automationsList; track automation.id) {
+        <app-automation-card
+          [automation]="automation"
+          variant="compact"
+          (click)="navigationDispatcher.navigateToAutomation(automation)"
+        ></app-automation-card>
+      }
+    </div>
+  }
+</mat-expansion-panel>

@@ -1,0 +1,228 @@
+<mat-sidenav-container>
+  <!-- Sidebar -->
+  <mat-sidenav
+    #sidenav
+    class="workspace-sidenav"
+    [opened]="isSidebarOpen()"
+    (openedStart)="setSidebarOpen(true)"
+    (closedStart)="setSidebarOpen(false)"
+    (openedChange)="setSidebarOpen($event)"
+    [mode]="sidebarMode()"
+  >
+    <app-sidebar [remotes]="remotes()"></app-sidebar>
+  </mat-sidenav>
+
+  <!-- Main Content -->
+  <mat-sidenav-content>
+    <!-- Sidebar Toggle Button -->
+    <button
+      matIconButton
+      class="sidebar-button"
+      (click)="sidenav.toggle()"
+      [appKeyboardHint]="'sidebar.toggleSidebar' | translate"
+      [attr.aria-label]="'sidebar.toggleSidebar' | translate"
+      [attr.aria-expanded]="isSidebarOpen()"
+    >
+      <mat-icon [svgIcon]="isSidebarOpen() ? 'left-panel-close' : 'left-panel-open'"></mat-icon>
+    </button>
+
+    <!-- Remote Options Menu -->
+    @let remote = selectedRemote();
+    @if (remote) {
+      <button
+        matIconButton
+        class="ellipsis-button"
+        [cdkMenuTriggerFor]="remoteOptionsMenu"
+        [appKeyboardHint]="'common.moreActions' | translate"
+        [attr.aria-label]="'common.moreActions' | translate"
+      >
+        <mat-icon svgIcon="ellipsis-vertical" aria-hidden="true"></mat-icon>
+      </button>
+    }
+
+    <div #mainContent class="main-content workspace-scroll-region">
+      <!-- Empty State -->
+      @if (remotes().length === 0 && !isLoading()) {
+        <div class="no-remotes">
+          <!-- Logo with integrated Backend Indicator -->
+          <button
+            class="icon-container interactive"
+            (click)="openBackendModal()"
+            [attr.title]="'shared.overviewHeader.manageBackends' | translate"
+          >
+            <img
+              src="assets/rclone-manager.svg"
+              alt="R-file Logo"
+              class="no-remotes-icon"
+            />
+            <span class="status-dot" [class]="backendStatusClass()" aria-hidden="true"></span>
+            <p class="backend-name">{{ activeBackend() }}</p>
+            <span class="cdk-visually-hidden">{{ backendStatusLabel() | translate }}</span>
+          </button>
+
+          <h2>{{ 'home.emptyState.title' | translate }}</h2>
+          <p>
+            {{ 'home.emptyState.description' | translate }}
+          </p>
+          <div class="no-remotes-actions">
+            <button matButton="filled" data-tone="primary" (click)="openQuickAddRemoteModal()">
+              <mat-icon svgIcon="plus"></mat-icon>
+              {{ 'home.emptyState.addQuickRemote' | translate }}
+            </button>
+            <button matButton="filled" data-tone="accent" (click)="openRemoteConfigModal()">
+              <mat-icon svgIcon="plus"></mat-icon>
+              {{ 'home.emptyState.addDetailedRemote' | translate }}
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- Overview Components -->
+      @if (remotes().length > 0 && !remote) {
+        @switch (currentTab()) {
+          @case ('general') {
+            <app-general-overview
+              (startJob)="startJob($event.type, $event.remoteName, $event.profileName)"
+              (stopJob)="
+                stopJob($event.type, $event.remoteName, $event.serveId, $event.profileName)
+              "
+              (browseRemote)="
+                openRemoteInFiles(
+                  $event.remoteName,
+                  $event.path ?? 'mount',
+                  $event.profileName,
+                  $event.operationType
+                )
+              "
+              (selectRemote)="selectRemote($event)"
+              (openBackendModal)="openBackendModal()"
+            >
+            </app-general-overview>
+          }
+          @default {
+            <app-app-overview
+              [mode]="mainOperationType()"
+              (remoteSelected)="selectRemote($event)"
+              (openInFiles)="
+                openRemoteInFiles(
+                  $event.remoteName,
+                  $event.path ?? currentTab(),
+                  $event.profileName,
+                  $event.operationType
+                )
+              "
+              (startJob)="startJob($event.type, $event.remoteName, $event.profileName)"
+              (stopJob)="
+                stopJob($event.type, $event.remoteName, $event.serveId, $event.profileName)
+              "
+              (openBackendModal)="openBackendModal()"
+            >
+            </app-app-overview>
+          }
+        }
+      }
+
+      <!-- Remote Detail View -->
+      @if (remote) {
+        @switch (currentTab()) {
+          @case ('general') {
+            <app-general-detail
+              (startJob)="startJob($event.type, $event.remoteName, $event.profileName)"
+              (stopJob)="stopJob($event.type, $event.remoteName, undefined, $event.profileName)"
+              (openRemoteConfigModal)="openRemoteConfigModal($event.editTarget)"
+              (deleteJob)="deleteJob($event)"
+              (retryDiskUsage)="handleRetryDiskUsage(remote.name)"
+            >
+            </app-general-detail>
+          }
+          @default {
+            <app-app-detail
+              [mainOperationType]="mainOperationType()"
+              [selectedSyncOperation]="selectedSyncOperation()"
+              [remoteSettings]="selectedRemoteSettings()"
+              (selectedSyncOperationChange)="onSyncOperationChange($event)"
+              (openRemoteConfigModal)="
+                openRemoteConfigModal(
+                  $event.editTarget,
+                  $event.initialSection,
+                  $event.targetProfile,
+                  $event.remoteType,
+                  $event.autoAddProfile
+                )
+              "
+              (openInFiles)="
+                openRemoteInFiles(
+                  $event.remoteName,
+                  $event.path,
+                  $event.profileName,
+                  $event.operationType
+                )
+              "
+              (startJob)="startJob($event.type, $event.remoteName, $event.profileName)"
+              (stopJob)="
+                stopJob($event.type, $event.remoteName, $event.serveId, $event.profileName)
+              "
+            >
+            </app-app-detail>
+          }
+        }
+      }
+    </div>
+    @if (showMascot()) {
+      @defer (on idle) {
+        <app-mascot />
+      }
+    }
+  </mat-sidenav-content>
+</mat-sidenav-container>
+
+<ng-template #remoteOptionsMenu>
+  @let activeRemote = selectedRemote();
+  @if (activeRemote) {
+    <div class="material-context-menu" cdkMenu>
+      <!-- Show in Tray Menu (Toggle) -->
+      @if (isTrayAvailable()) {
+        <button class="menu-item" cdkMenuItem (click)="$event.stopPropagation()">
+          <mat-checkbox
+            labelPosition="before"
+            [checked]="getRemoteSettingValue(activeRemote.name, 'showOnTray')"
+            (change)="saveRemoteSettings(activeRemote.name, { showOnTray: $event.checked })"
+          >
+            <span>{{ 'home.options.showInTray' | translate }}</span>
+          </mat-checkbox>
+        </button>
+        <mat-divider></mat-divider>
+      }
+      <!-- Remote Actions -->
+      <button class="menu-item" cdkMenuItem (click)="openRemoteAbout(activeRemote)">
+        <span>{{ 'home.options.aboutRemote' | translate }}</span>
+      </button>
+      @if (hasCleanUpFeature(activeRemote)) {
+        <button class="menu-item danger-item" cdkMenuItem (click)="emptyTrash(activeRemote)">
+          <span>{{ 'home.options.emptyTrash' | translate }}</span>
+        </button>
+      }
+      <button class="menu-item" cdkMenuItem (click)="openLogsModal(activeRemote.name)">
+        <span>{{ 'home.options.viewLogs' | translate }}</span>
+      </button>
+      <button class="menu-item" cdkMenuItem (click)="openRcConsole(activeRemote.name)">
+        <span>{{ 'home.options.inRcConsole' | translate }}</span>
+      </button>
+      <button class="menu-item" cdkMenuItem (click)="cloneRemote(activeRemote.name)">
+        <span>{{ 'home.options.cloneRemote' | translate }}</span>
+      </button>
+      <mat-divider></mat-divider>
+      <button class="menu-item" cdkMenuItem (click)="openExportModal(activeRemote.name)">
+        <span>{{ 'home.options.exportConfig' | translate }}</span>
+      </button>
+      <button class="menu-item" cdkMenuItem (click)="resetRemoteSettings(activeRemote.name)">
+        <span>{{ 'home.options.resetSettings' | translate }}</span>
+      </button>
+      <mat-divider></mat-divider>
+      <!-- Delete Remote -->
+      <button class="menu-item" cdkMenuItem (click)="deleteRemote(activeRemote.name)">
+        <span>{{ 'home.options.deleteRemote' | translate }}</span>
+      </button>
+    </div>
+  }
+</ng-template>

@@ -1,0 +1,432 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.remote-details {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-md);
+}
+
+// ─── Header ──────────────────────────────────────────────────────────────────
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--panel-gap);
+  align-self: center;
+  max-width: 100%;
+
+  .remote-text-info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xxs);
+
+    min-width: 0;
+    max-width: 100%;
+
+    .remote-name {
+      font-size: var(--font-size-xl);
+      font-weight: 500;
+      margin: 0;
+      color: var(--window-fg-color);
+      letter-spacing: -0.5px;
+      max-width: 300px;
+    }
+
+    .remote-type {
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: wrap;
+      font-size: var(--font-size-base);
+      color: var(--dim-color);
+      font-weight: 400;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xxs);
+
+      .remote-link-btn {
+        display: inline-flex;
+        min-width: 0;
+        max-width: 100%;
+        align-items: center;
+        gap: var(--space-xxs);
+        padding: 2px 6px;
+        border-radius: var(--radius-xs);
+        font-size: var(--font-size-md);
+        color: var(--dim-color);
+        cursor: pointer;
+        transition: var(--transition-fast);
+
+        .truncate {
+          display: block;
+        }
+
+        mat-icon {
+          width: var(--icon-size-sm);
+          height: var(--icon-size-sm);
+          font-size: var(--icon-size-sm);
+        }
+
+        &:hover {
+          color: var(--primary-color);
+          background: rgba(var(--primary-color-rgb), 0.12);
+          text-decoration: underline;
+        }
+      }
+    }
+  }
+}
+
+// ─── Icon container with operation states ────────────────────────────────────
+
+.icon-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-container-size);
+  height: var(--icon-container-size);
+  border-radius: var(--icon-radius);
+  background: var(--sidebar-bg-color);
+  transition: var(--transition-standard);
+
+  .remote-type-icon {
+    width: var(--icon-size-lg);
+    height: var(--icon-size-lg);
+    color: var(--dim-color);
+    transition: var(--transition-standard);
+  }
+
+  // A running operation tints the container with its tone.
+  &[data-tone] {
+    .remote-type-icon {
+      color: var(--tone);
+    }
+    background: color-mix(in srgb, var(--tone) 10%, var(--sidebar-bg-color));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 50%, transparent);
+  }
+}
+
+// ─── Operation mode selector ─────────────────────────────────────────────────
+.toggle-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin: 0 var(--space-sm) var(--space-sm);
+  align-self: center;
+  width: 80%;
+  min-width: 0;
+
+  .operation-toggle-group {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .configure-toggle-btn {
+    color: var(--dim-color);
+    &:hover mat-icon {
+      color: var(--primary-color);
+    }
+  }
+}
+
+.operation-toggle-group {
+  --pad: 6px;
+  display: flex;
+  gap: var(--space-xxs);
+  padding: var(--pad);
+  border-radius: var(--radius-md);
+  background: var(--sidebar-bg-color);
+
+  .operation-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xxs);
+    height: 36px;
+    padding: 0 var(--space-sm);
+    border-radius: calc(var(--radius-md) - var(--pad));
+    color: var(--dim-color);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      color 0.2s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    span {
+      display: block;
+      width: 100%;
+      text-align: center;
+    }
+
+    &:hover:not(.is-selected) {
+      color: var(--window-fg-color);
+      background: color-mix(in srgb, var(--window-fg-color) 4%, transparent);
+    }
+
+    &.is-selected {
+      background: var(--card-bg-color);
+      box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.08),
+        0 1px 2px rgba(0, 0, 0, 0.04),
+        0 0 0 1px rgba(0, 0, 0, 0.02);
+      // The tone's text colour, which keeps 4.5:1 on the card; the fill colour is for icons.
+      color: var(--tone-text);
+
+      mat-icon {
+        color: var(--tone);
+      }
+    }
+
+    &.is-running {
+      position: relative;
+
+      &::after {
+        content: "";
+        position: absolute;
+        bottom: var(--space-xxs);
+        left: 50%;
+        width: var(--space-xxs);
+        height: var(--space-xxs);
+        border-radius: 50%;
+        background: currentColor;
+        transform: translateX(-50%);
+        transition:
+          opacity 0.3s ease,
+          background-color 0.3s ease;
+      }
+
+      &:not(.is-selected)::after {
+        background: var(--tone);
+        animation: pulse 2s infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+          animation: none;
+        }
+      }
+    }
+
+    &.more-toggle {
+      gap: var(--space-xxs);
+
+      .more-chevron {
+        width: 18px;
+        height: 18px;
+        transition: transform 0.2s ease;
+      }
+
+      &[aria-expanded="true"] .more-chevron {
+        transform: rotate(180deg);
+      }
+    }
+  }
+}
+
+// ─── Monitor / configuration shared layout ────────────────────────────────────
+
+.operation-monitor,
+.configuration-content {
+  gap: var(--panel-gap);
+  padding: var(--space-md);
+
+  .serves-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: var(--view-bg-color);
+    border-radius: var(--card-border-radius);
+    box-shadow: var(--shadow-gnome);
+  }
+}
+
+.operation-monitor {
+  display: flex;
+  flex-direction: column;
+}
+
+// ─── Profile selector container ───────────────────────────────────────────────
+
+.profile-selector-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--view-bg-color);
+  box-shadow: var(--shadow-gnome);
+  transition: var(--transition-standard);
+}
+
+.profile-selector-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.profile-selector-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--dim-color);
+  letter-spacing: 0.5px;
+}
+
+// ─── Profile pills ────────────────────────────────────────────────────────────
+
+.profile-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+// ─── Automation badges ────────────────────────────────────────────────────────
+
+.automation-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+// ─── Settings layout ──────────────────────────────────────────────────────────
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--panel-gap);
+  align-items: start;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  background: var(--sidebar-bg-color);
+  border-radius: var(--radius-sm);
+
+  .group-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+
+    .group-title {
+      margin: 0;
+      font-size: var(--font-size-lg);
+      color: var(--window-fg-color);
+      font-weight: 500;
+    }
+
+    .group-description {
+      margin: 0;
+      font-size: var(--font-size-sm);
+      color: var(--dim-color);
+    }
+  }
+
+  .group-panels {
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-gap);
+  }
+}
+
+// ─── Responsive ───────────────────────────────────────────────────────────────
+
+@media (max-width: 640px) {
+  .toggle-container {
+    flex-direction: column;
+    gap: var(--space-xs);
+
+    .operation-toggle-group {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-xs);
+      padding: var(--space-xs);
+    }
+
+    .configure-toggle-btn {
+      width: 100%;
+      height: 40px;
+      border-radius: var(--radius-sm);
+      background: var(--sidebar-bg-color);
+    }
+  }
+
+  .operation-toggle-group .operation-toggle {
+    height: 44px;
+    padding: 0 var(--space-sm);
+    gap: var(--space-xs);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-md);
+
+    &:nth-child(odd):last-child {
+      grid-column: span 2;
+    }
+
+    &.is-running::after {
+      width: 6px;
+      height: 6px;
+      bottom: 4px;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .detail-header {
+    flex-direction: column;
+    gap: var(--space-md);
+
+    .remote-text-info {
+      align-items: center;
+
+      .remote-name {
+        max-width: 100%;
+      }
+    }
+  }
+
+  .operation-monitor,
+  .configuration-content {
+    padding: var(--space-sm);
+  }
+
+  .profile-selector-container {
+    padding: var(--space-sm);
+  }
+}
+
+@media (min-width: 1024px) {
+  .settings-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    &:has(> :only-child) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+app-alert-banner {
+  margin: var(--space-md);
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+  }
+}

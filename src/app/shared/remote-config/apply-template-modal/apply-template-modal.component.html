@@ -1,0 +1,196 @@
+<header data-tauri-drag-region>
+  <button tabindex="-1" aria-hidden="true">
+    <mat-icon svgIcon="reset-wrench"></mat-icon>
+  </button>
+  <p data-tauri-drag-region>{{ 'templates.applyModalTitle' | translate }}</p>
+  <button
+    type="button"
+    matIconButton
+    [attr.title]="'common.close' | translate"
+    [attr.aria-label]="'common.close' | translate"
+    (click)="onClose()"
+  >
+    <mat-icon svgIcon="circle-xmark"></mat-icon>
+  </button>
+</header>
+
+<main>
+  <!-- Template Header Info & Summary Pills -->
+  <div class="template-info-card">
+    <div class="template-header-row">
+      <div class="template-title-meta">
+        <h3>{{ template.name }}</h3>
+        @if (template.description) {
+          <p class="template-desc">{{ template.description }}</p>
+        }
+      </div>
+
+      <div class="summary-pill-group">
+        @if (diffResult().totalAdded > 0) {
+          <span appPill tone="primary" size="xs">
+            {{ 'templates.addedCount' | translate: { count: diffResult().totalAdded } }}
+          </span>
+        }
+        @if (diffResult().totalModified > 0) {
+          <span appPill tone="orange" size="xs">
+            {{ 'templates.modifiedCount' | translate: { count: diffResult().totalModified } }}
+          </span>
+        }
+        @if (diffResult().totalUnchanged > 0) {
+          <span appPill tone="dim" size="xs">
+            {{ 'templates.unchangedCount' | translate: { count: diffResult().totalUnchanged } }}
+          </span>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Strategy Selector -->
+  <section class="form-section strategy-section">
+    <span class="section-label">{{ 'templates.applyStrategy' | translate }}</span>
+
+    <div class="strategy-cards">
+      <button
+        type="button"
+        class="strategy-card"
+        [class.selected]="strategy() === 'overwrite'"
+        [attr.aria-pressed]="strategy() === 'overwrite'"
+        (click)="strategy.set('overwrite')"
+      >
+        <div class="strategy-radio">
+          <span class="radio-dot" [class.active]="strategy() === 'overwrite'"></span>
+        </div>
+        <div class="strategy-details">
+          <span class="strategy-title">{{ 'templates.strategyOverwrite' | translate }}</span>
+          <span class="strategy-desc">{{ 'templates.strategyOverwriteDesc' | translate }}</span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        class="strategy-card"
+        [class.selected]="strategy() === 'fill-empty'"
+        [attr.aria-pressed]="strategy() === 'fill-empty'"
+        (click)="strategy.set('fill-empty')"
+      >
+        <div class="strategy-radio">
+          <span class="radio-dot" [class.active]="strategy() === 'fill-empty'"></span>
+        </div>
+        <div class="strategy-details">
+          <span class="strategy-title">{{ 'templates.strategyFillEmpty' | translate }}</span>
+          <span class="strategy-desc">{{ 'templates.strategyFillEmptyDesc' | translate }}</span>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- Diff & Category Explorer -->
+  <section class="form-section">
+    <div class="section-header">
+      <span class="section-label">{{ 'templates.selectCategoriesToApply' | translate }}</span>
+      <span appPill size="xs" tone="dim">
+        {{ filteredKeysCount() }} / {{ diffResult().totalCount }}
+      </span>
+    </div>
+
+    @if (!diffResult().hasChanges) {
+      <app-alert-banner severity="success" [title]="'templates.noChangesDetected' | translate" />
+    }
+
+    <div class="category-accordion-list">
+      @for (cat of diffResult().categories; track cat) {
+        @if (diffResult().byCategory[cat]?.length) {
+          <div class="category-diff-card" [class.disabled-cat]="!isCategorySelected(cat)">
+            <button type="button" class="category-card-header" (click)="toggleCategory(cat)">
+              <mat-checkbox
+                [checked]="isCategorySelected(cat)"
+                (change)="toggleCategory(cat)"
+                (click)="$event.stopPropagation()"
+              >
+              </mat-checkbox>
+              <span appPill [tone]="sectionOf(cat).tone" size="xs">
+                <mat-icon [svgIcon]="sectionOf(cat).icon"></mat-icon>
+                {{ sectionOf(cat).label | translate }}
+              </span>
+              <span appPill size="xs" tone="dim">{{ diffResult().byCategory[cat]?.length }}</span>
+            </button>
+
+            @if (isCategorySelected(cat)) {
+              <div class="diff-item-list">
+                @for (item of diffResult().byCategory[cat]; track item.id) {
+                  <div
+                    class="diff-row"
+                    [class.is-added]="item.status === 'added'"
+                    [class.is-modified]="item.status === 'modified'"
+                    [class.is-unchanged]="item.status === 'unchanged'"
+                  >
+                    <div class="diff-key-wrapper">
+                      <span class="diff-key truncate" [title]="item.key">{{ item.key }}</span>
+                    </div>
+
+                    <div class="diff-values-wrapper">
+                      @if (item.status === 'modified') {
+                        <span
+                          class="diff-val current truncate"
+                          [title]="
+                            ('templates.diffCurrent' | translate) + ': ' + item.currentDisplay
+                          "
+                        >
+                          {{ item.currentDisplay }}
+                        </span>
+                        <span class="diff-arrow" aria-hidden="true">→</span>
+                        <span
+                          class="diff-val new truncate"
+                          [title]="('templates.diffNew' | translate) + ': ' + item.newDisplay"
+                        >
+                          {{ item.newDisplay }}
+                        </span>
+                      } @else if (item.status === 'added') {
+                        <span
+                          class="diff-val new truncate"
+                          [title]="('templates.diffNew' | translate) + ': ' + item.newDisplay"
+                        >
+                          {{ item.newDisplay }}
+                        </span>
+                      } @else {
+                        <span class="diff-val unchanged truncate" [title]="item.newDisplay">
+                          {{ item.newDisplay }}
+                        </span>
+                      }
+                    </div>
+
+                    <div class="diff-status-wrapper">
+                      @if (item.status === 'added') {
+                        <span appPill tone="primary" size="xs">+</span>
+                      } @else if (item.status === 'modified') {
+                        <span appPill tone="orange" size="xs">~</span>
+                      } @else {
+                        <span appPill tone="dim" size="xs">=</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  </section>
+</main>
+
+<footer>
+  <button type="button" matButton="outlined" (click)="onClose()">
+    {{ 'common.cancel' | translate }}
+  </button>
+  <button
+    type="button"
+    matButton="filled"
+    data-tone="primary"
+    [disabled]="selectedCategories().size === 0 || filteredKeysCount() === 0"
+    (click)="onApply()"
+  >
+    <mat-icon svgIcon="floppy-disk"></mat-icon>
+    <span>{{ 'templates.apply' | translate }}</span>
+  </button>
+</footer>

@@ -1,0 +1,209 @@
+<header data-tauri-drag-region>
+  <button
+    type="button"
+    matIconButton
+    (click)="toggleSearch()"
+    [attr.title]="
+      (isSearchVisible() ? 'shared.search.hideSearch' : 'shared.search.showSearch') | translate
+    "
+    [attr.aria-label]="
+      (isSearchVisible() ? 'shared.search.hideSearch' : 'shared.search.showSearch') | translate
+    "
+  >
+    <mat-icon svgIcon="search"></mat-icon>
+  </button>
+  <p data-tauri-drag-region>{{ 'templates.title' | translate }}</p>
+  <button
+    type="button"
+    matIconButton
+    [attr.title]="'common.close' | translate"
+    [attr.aria-label]="'common.close' | translate"
+    (click)="onClose()"
+  >
+    <mat-icon svgIcon="circle-xmark"></mat-icon>
+  </button>
+</header>
+
+<app-search-container
+  [visible]="isSearchVisible()"
+  (searchToggle)="toggleSearch()"
+  [searchText]="query()"
+  (searchTextChange)="query.set($event)"
+></app-search-container>
+
+<main>
+  @if (inContext) {
+    <app-alert-banner
+      severity="info"
+      icon="tune"
+      [title]="data?.contextName ?? ''"
+      [description]="'templates.contextHint' | translate: { sections: sectionNames() }"
+    >
+      <button bannerAction type="button" matButton="tonal" (click)="saveCurrent()">
+        <mat-icon svgIcon="floppy-disk"></mat-icon>
+        <span>{{ 'templates.saveCurrentTitle' | translate }}</span>
+      </button>
+    </app-alert-banner>
+  }
+  <div class="toolbar">
+    <div class="filters">
+      <button type="button" appPill [selected]="!filter()" tone="accent" (click)="filter.set(null)">
+        {{ 'common.all' | translate }}
+      </button>
+      @for (category of categories(); track category.key) {
+        <button
+          type="button"
+          appPill
+          [tone]="category.tone"
+          [selected]="filter() === category.key"
+          (click)="toggleFilter(category.key)"
+        >
+          <mat-icon [svgIcon]="category.icon"></mat-icon>
+          {{ category.label | translate }}
+        </button>
+      }
+    </div>
+    <div class="actions">
+      <button type="button" matButton="filled" data-tone="accent" (click)="createTemplate()">
+        <mat-icon svgIcon="plus"></mat-icon>
+        <span>{{ 'templates.newTitle' | translate }}</span>
+      </button>
+    </div>
+  </div>
+
+  @for (group of groups(); track group.key) {
+    <span class="section-label">{{ 'templates.group.' + group.key | translate }}</span>
+    @if (group.cards.length) {
+      <div class="grid">
+        @for (card of group.cards; track card.template.id) {
+          <div class="template-card">
+            <button
+              type="button"
+              class="card-open"
+              [attr.title]="(inContext ? 'templates.apply' : 'common.moreActions') | translate"
+              [disabled]="inContext && !card.canApply"
+              [cdkMenuTriggerFor]="inContext ? null : openMenu"
+              [cdkMenuTriggerData]="{ $implicit: card.template }"
+              (click)="inContext && apply(card.template)"
+            >
+              <span class="card-head">
+                <span class="tile" [attr.data-tone]="card.look.tone">
+                  <mat-icon [svgIcon]="card.look.icon"></mat-icon>
+                </span>
+                <span class="card-title">
+                  <span class="name truncate">{{ card.template.name }}</span>
+                  <span class="description">{{ card.template.description }}</span>
+                </span>
+              </span>
+              <span class="sections">
+                @for (section of card.sections; track section.key) {
+                  <span
+                    appPill
+                    size="xs"
+                    [tone]="section.applicable ? section.tone : 'dim'"
+                    [attr.title]="section.details"
+                  >
+                    <mat-icon [svgIcon]="section.icon"></mat-icon>
+                    {{ section.label | translate }} · {{ section.count }}
+                  </span>
+                }
+              </span>
+            </button>
+            @if (!card.builtIn) {
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="action-button"
+                  [cdkMenuTriggerFor]="cardMenu"
+                  [cdkMenuTriggerData]="{ $implicit: card.template }"
+                  [attr.title]="'common.moreActions' | translate"
+                  [attr.aria-label]="'common.moreActions' | translate"
+                >
+                  <mat-icon svgIcon="ellipsis-vertical"></mat-icon>
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="empty-state">
+        <mat-icon svgIcon="bookmark"></mat-icon>
+        <span>{{ 'templates.noUserTemplates' | translate }}</span>
+      </div>
+    }
+  } @empty {
+    <div class="empty-state">
+      <mat-icon svgIcon="search"></mat-icon>
+      <span>{{ 'shared.search.title' | translate }}</span>
+    </div>
+  }
+</main>
+
+<ng-template #openMenu let-template>
+  <div cdkMenu class="material-context-menu">
+    <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="edit(template)">
+      <mat-icon svgIcon="pen"></mat-icon>
+      <span>{{ (isBuiltIn(template) ? 'templates.editCopy' : 'common.edit') | translate }}</span>
+    </button>
+    @if (canAddProfile(template)) {
+      <button
+        cdkMenuItem
+        class="menu-item"
+        [disabled]="!remotes().length"
+        [cdkMenuTriggerFor]="remoteMenu"
+        [cdkMenuTriggerData]="{ $implicit: template }"
+      >
+        <mat-icon svgIcon="plus"></mat-icon>
+        <span>{{ 'modals.remoteConfig.profile.add' | translate }}</span>
+        <mat-icon class="ml-auto" svgIcon="chevron-right"></mat-icon>
+      </button>
+    }
+    <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="createQuickRun(template)">
+      <mat-icon svgIcon="quick-run"></mat-icon>
+      <span>{{ 'flow.addMenu.quickRun' | translate }}</span>
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #remoteMenu let-template>
+  <div cdkMenu class="material-context-menu">
+    @for (remote of remotes(); track remote.name) {
+      <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="addProfile(template, remote)">
+        <span>{{ remote.name }}</span>
+      </button>
+    }
+  </div>
+</ng-template>
+
+<ng-template #cardMenu let-template>
+  <div cdkMenu class="material-context-menu">
+    @if (inContext) {
+      <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="edit(template)">
+        <mat-icon svgIcon="pen"></mat-icon>
+        <span>{{ 'common.edit' | translate }}</span>
+      </button>
+    }
+    <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="duplicate(template)">
+      <mat-icon svgIcon="copy"></mat-icon>
+      <span>{{ 'common.duplicate' | translate }}</span>
+    </button>
+    <button cdkMenuItem class="menu-item" (cdkMenuItemTriggered)="remove(template)">
+      <mat-icon svgIcon="trash" data-tone="warn"></mat-icon>
+      <span>{{ 'common.delete' | translate }}</span>
+    </button>
+  </div>
+</ng-template>
+
+@if (editing(); as current) {
+  <app-template-editor
+    animate.enter="slide-overlay-enter"
+    animate.leave="slide-overlay-leave"
+    [draft]="current.draft"
+    [isNew]="!current.id"
+    [fromCurrent]="current.fromCurrent"
+    (saved)="onSaved($event)"
+    (back)="back()"
+    (closeRequested)="onClose()"
+  />
+}

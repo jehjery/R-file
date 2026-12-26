@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">R-file</string>
+    <string name="main_activity_title">R-file</string>
+    <string name="saf_keepalive_text">Файлы открыты в другом приложении</string>
+    <string name="saf_upload_text">Отправка файлов, сохранённых в другом приложении</string>
+    <string name="keepalive_title">R-file</string>
+    <string name="keepalive_text">Работает в фоновом режиме</string>
+    <string name="keepalive_locked_text">Хранилище заблокировано. Нажмите, чтобы разблокировать.</string>
+    <string name="keepalive_channel_name">Фоновая служба RClone</string>
+    <string name="keepalive_channel_desc">Поддерживает активные подключенные диски, передачи и фоновые задачи</string>
+    <string name="shortcut_file_manager_short">Файлы</string>
+    <string name="shortcut_file_manager_long">Открыть файловый менеджер</string>
+    <string name="shortcut_open_remote">Открыть %1$s</string>
+    <string name="saf_folder_load_failed">Не удалось загрузить эту папку. Проверьте подключение и повторите попытку.</string>
+    <string name="action_quit">Выйти</string>
+    <string name="action_stop_jobs">Остановить задачи</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="quit_confirm_title">Выйти из R-file?</string>
+    <string name="quit_confirm_message">Выполняющиеся передачи, подключения и серверы будут остановлены.</string>
+    <string name="alerts_channel_name">Уведомления</string>
+    <string name="app_closed_title">Приложение было закрыто в фоновом режиме</string>
+    <plurals name="jobs_interrupted">
+        <item quantity="one">%d задача прервана.</item>
+        <item quantity="few">%d задачи прерваны.</item>
+        <item quantity="many">%d задач прервано.</item>
+        <item quantity="other">%d задачи прервано.</item>
+    </plurals>
+    <plurals name="serves_stopped">
+        <item quantity="one">%d сервер остановлен.</item>
+        <item quantity="few">%d сервера остановлены.</item>
+        <item quantity="many">%d серверов остановлено.</item>
+        <item quantity="other">%d сервера остановлено.</item>
+    </plurals>
+    <string name="autostart_restarts">Серверы с автозапуском снова запустятся вместе с приложением.</string>
+</resources>

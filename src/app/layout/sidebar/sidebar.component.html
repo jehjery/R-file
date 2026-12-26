@@ -1,0 +1,345 @@
+<!-- Header Section -->
+<div
+  class="sidebar-header"
+  (click)="toggleSearch()"
+  [attr.title]="toggleSearchTitle() | translate"
+  [attr.aria-label]="toggleSearchTitle() | translate"
+  role="button"
+  tabindex="0"
+  (keydown.enter)="toggleSearch()"
+  (keydown.space)="$event.preventDefault(); toggleSearch()"
+>
+  <h2>
+    <mat-icon [svgIcon]="icon()"></mat-icon>
+    <span>{{ title() | translate }}</span>
+  </h2>
+</div>
+
+<!-- Search Container -->
+<app-search-container
+  [visible]="searchVisible()"
+  (searchToggle)="toggleSearch()"
+  [searchText]="searchTerm()"
+  (searchTextChange)="onSearchTextChange($event)"
+  [placeholder]="searchPlaceholder() | translate"
+  [ariaLabel]="searchAriaLabel() | translate"
+>
+</app-search-container>
+
+<!-- Scrollable Content Area -->
+<div class="content-area">
+  @if (isLoading()) {
+    <div class="loading-container">
+      <mat-icon svgIcon="spinner" data-tone="primary"></mat-icon>
+      <span>{{ loadingText() | translate }}</span>
+    </div>
+  } @else if (!hasAny()) {
+    <div class="empty-state">
+      <mat-icon [svgIcon]="emptyIcon()"></mat-icon>
+      <span>{{ emptyText() | translate }}</span>
+    </div>
+  } @else if (mode() === 'remotes') {
+    @if (filteredRemotes().length > 0) {
+      @for (remote of filteredRemotes(); track remote.name) {
+        @let isHidden = hiddenRemotesSet().has(remote.name);
+        @let mountCount = remote.status.mount ? statusService.getMountProfileCount(remote) : 0;
+        @let syncCount = statusService.getSyncProfileCount(remote);
+        @let activeSync = statusService.getActiveSyncOperationType(remote);
+        @let serveCount =
+          remote.status.serve.active ? statusService.getServeProfileCount(remote) : 0;
+        <mat-card
+          class="sidebar-card"
+          (click)="selectRemote(remote)"
+          [class.selected]="selectedRemoteName() === remote.name"
+          [class.is-hidden-on-dashboard]="isHidden"
+        >
+          <!-- The card's main action; its status sits beside it (see _card-primary-action.scss). -->
+          <button
+            type="button"
+            class="card-primary-action"
+            [attr.aria-label]="remote.name"
+            [attr.aria-current]="selectedRemoteName() === remote.name || null"
+          ></button>
+          <mat-card-content class="card-content">
+            <div class="card-header">
+              <div class="name-wrapper">
+                <h3 class="truncate" [attr.title]="remote.name">
+                  {{ remote.name }}
+                </h3>
+                @if (isHidden) {
+                  <mat-icon
+                    svgIcon="eye-slash"
+                    class="hidden-indicator"
+                    aria-hidden="false"
+                    [attr.aria-label]="'sidebar.hiddenOnDashboard' | translate"
+                    [attr.title]="'sidebar.hiddenOnDashboard' | translate"
+                  ></mat-icon>
+                }
+              </div>
+              <div class="status-indicators">
+                @if (remote.status.mount) {
+                  <div
+                    class="status-dot"
+                    data-tone="accent"
+                    [class.active]="mountCount > 0"
+                    [attr.title]="statusService.getMountTooltip(remote)"
+                    role="img"
+                    [attr.aria-label]="
+                      ('sidebar.aria.mountStatus' | translate) +
+                      ': ' +
+                      statusService.getMountTooltip(remote)
+                    "
+                  >
+                    <mat-icon svgIcon="mount"></mat-icon>
+                    @if (mountCount > 1) {
+                      <span appPill="solid" tone="accent" size="xs">{{ mountCount }}</span>
+                    }
+                  </div>
+                }
+
+                <div
+                  class="status-dot"
+                  [attr.data-tone]="activeSync ? operationTone[activeSync] : null"
+                  [class.active]="syncCount > 0"
+                  [attr.title]="statusService.getSyncOperationsTooltip(remote)"
+                  role="img"
+                  [attr.aria-label]="
+                    ('sidebar.aria.syncStatus' | translate) +
+                    ': ' +
+                    statusService.getSyncOperationsTooltip(remote)
+                  "
+                >
+                  <mat-icon [svgIcon]="statusService.getActiveSyncOperationIcon(remote)"></mat-icon>
+                  @if (syncCount > 1) {
+                    <span
+                      appPill="solid"
+                      [tone]="activeSync ? operationTone[activeSync] : 'primary'"
+                      size="xs"
+                      >{{ syncCount }}</span
+                    >
+                  }
+                </div>
+
+                @if (remote.status.serve.active) {
+                  <div
+                    class="status-dot active"
+                    data-tone="accent"
+                    [attr.title]="statusService.getServeTooltip(remote)"
+                    role="img"
+                    [attr.aria-label]="
+                      ('sidebar.aria.serveStatus' | translate) +
+                      ': ' +
+                      statusService.getServeTooltip(remote)
+                    "
+                  >
+                    <mat-icon svgIcon="satellite-dish"></mat-icon>
+                    @if (serveCount > 1) {
+                      <span appPill="solid" tone="accent" size="xs">{{ serveCount }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="card-type truncate">
+              <mat-icon [svgIcon]="iconService.getIconName(remote.type)"></mat-icon>
+              {{ remote.type | titlecase }}
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    } @else {
+      <div class="empty-state">
+        <mat-icon svgIcon="server"></mat-icon>
+        @if (searchTerm().trim()) {
+          {{ 'sidebar.noRemotesFound' | translate: { term: searchTerm() } }}
+        } @else {
+          {{ 'sidebar.noRemotesConfigured' | translate }}
+        }
+      </div>
+    }
+  } @else if (mode() === 'flow') {
+    @if (filteredQuickRuns().length > 0 || filteredWorkflows().length > 0) {
+      @if (filteredQuickRuns().length > 0) {
+        <div class="flow-section-header" [class.active-section]="flowSubMode() === 'quick_run'">
+          <mat-icon svgIcon="quick-run" class="section-icon"></mat-icon>
+          <span class="section-title truncate">{{ 'flow.tabs.quickRun' | translate }}</span>
+          <span appPill size="xs" [tone]="flowSubMode() === 'quick_run' ? 'accent' : 'dim'">{{
+            filteredQuickRuns().length
+          }}</span>
+        </div>
+        @for (qr of filteredQuickRuns(); track trackByQuickRunId($index, qr)) {
+          @let running = isQuickRunRunning(qr.id);
+          <mat-card
+            class="sidebar-card"
+            (click)="selectQuickRun(qr.id)"
+            [class.selected]="isQuickRunSelected(qr.id)"
+            [class.is-running]="running"
+          >
+            <!-- The card's main action; its status sits beside it (see _card-primary-action.scss). -->
+            <button
+              type="button"
+              class="card-primary-action"
+              [attr.aria-label]="qr.name"
+              [attr.aria-current]="isQuickRunSelected(qr.id) || null"
+            ></button>
+            <mat-card-content class="card-content">
+              <div class="card-header">
+                <div class="name-wrapper">
+                  <mat-icon
+                    svgIcon="quick-run"
+                    class="item-kind-icon"
+                    [attr.title]="'flow.tabs.quickRun' | translate"
+                  ></mat-icon>
+                  <h3 class="truncate" [attr.title]="qr.name">{{ qr.name }}</h3>
+                </div>
+                <div class="status-indicators">
+                  @if (hasCron(qr)) {
+                    <mat-icon
+                      svgIcon="clock"
+                      class="feature-icon cron"
+                      aria-hidden="false"
+                      [attr.aria-label]="'flow.quickRun.badges.scheduled' | translate"
+                      [attr.title]="'flow.quickRun.badges.scheduled' | translate"
+                    ></mat-icon>
+                  }
+                  @if (hasWatcher(qr)) {
+                    <mat-icon
+                      svgIcon="eye"
+                      class="feature-icon watcher"
+                      aria-hidden="false"
+                      [attr.aria-label]="'flow.quickRun.badges.watcher' | translate"
+                      [attr.title]="'flow.quickRun.badges.watcher' | translate"
+                    ></mat-icon>
+                  }
+                  @if (hasAutoStart(qr)) {
+                    <mat-icon
+                      svgIcon="bolt"
+                      class="feature-icon autostart"
+                      aria-hidden="false"
+                      [attr.aria-label]="'flow.quickRun.badges.autostart' | translate"
+                      [attr.title]="'flow.quickRun.badges.autostart' | translate"
+                    ></mat-icon>
+                  }
+                  @if (running) {
+                    <span
+                      class="status-dot-mini running"
+                      role="img"
+                      [attr.aria-label]="'flow.quickRun.status.running' | translate"
+                      [attr.title]="'flow.quickRun.status.running' | translate"
+                    ></span>
+                  }
+                </div>
+              </div>
+
+              <div class="card-type truncate">
+                <mat-icon [svgIcon]="getQuickRunIcon(qr)"></mat-icon>
+                <span>{{ getQuickRunActionLabel(qr) | translate }}</span>
+                <span class="separator">·</span>
+                <span class="remote-name truncate">{{ qr.remoteName }}</span>
+              </div>
+            </mat-card-content>
+          </mat-card>
+        }
+      }
+
+      @if (filteredWorkflows().length > 0) {
+        <div class="flow-section-header" [class.active-section]="flowSubMode() === 'builder'">
+          <mat-icon svgIcon="workflow" class="section-icon"></mat-icon>
+          <span class="section-title truncate">{{ 'flow.tabs.workflow' | translate }}</span>
+          <span appPill size="xs" [tone]="flowSubMode() === 'builder' ? 'accent' : 'dim'">{{
+            filteredWorkflows().length
+          }}</span>
+        </div>
+        @for (wf of filteredWorkflows(); track trackByWorkflowId($index, wf)) {
+          @let running = isWorkflowRunning(wf.id);
+          <mat-card
+            class="sidebar-card"
+            (click)="selectWorkflow(wf)"
+            [class.selected]="isWorkflowSelected(wf.id)"
+            [class.is-running]="running"
+          >
+            <!-- The card's main action; its status sits beside it (see _card-primary-action.scss). -->
+            <button
+              type="button"
+              class="card-primary-action"
+              [attr.aria-label]="wf.name"
+              [attr.aria-current]="isWorkflowSelected(wf.id) || null"
+            ></button>
+            <mat-card-content class="card-content">
+              <div class="card-header">
+                <div class="name-wrapper">
+                  <mat-icon
+                    svgIcon="workflow"
+                    class="item-kind-icon"
+                    [attr.title]="'flow.tabs.workflow' | translate"
+                  ></mat-icon>
+                  <h3 class="truncate" [attr.title]="wf.name">{{ wf.name }}</h3>
+                </div>
+                <div class="status-indicators">
+                  @if (getWorkflowCron(wf); as cronExpr) {
+                    <mat-icon
+                      svgIcon="clock"
+                      class="feature-icon cron"
+                      aria-hidden="false"
+                      [attr.aria-label]="getWorkflowTriggerTooltip(wf)"
+                      [attr.title]="getWorkflowTriggerTooltip(wf)"
+                    ></mat-icon>
+                  }
+                  @if (hasWatcherNode(wf)) {
+                    <mat-icon
+                      svgIcon="eye"
+                      class="feature-icon watcher"
+                      aria-hidden="false"
+                      [attr.aria-label]="'flow.quickRun.badges.watcher' | translate"
+                      [attr.title]="'flow.quickRun.badges.watcher' | translate"
+                    ></mat-icon>
+                  }
+                  @if (hasAutoStartNode(wf)) {
+                    <mat-icon
+                      svgIcon="bolt"
+                      class="feature-icon autostart"
+                      aria-hidden="false"
+                      [attr.aria-label]="'flow.quickRun.badges.autostart' | translate"
+                      [attr.title]="'flow.quickRun.badges.autostart' | translate"
+                    ></mat-icon>
+                  }
+                  @if (running) {
+                    <span
+                      class="status-dot-mini running"
+                      role="img"
+                      [attr.aria-label]="'flow.workflow.status.running' | translate"
+                      [attr.title]="'flow.workflow.status.running' | translate"
+                    ></span>
+                  }
+                </div>
+              </div>
+
+              <div class="card-type truncate">
+                <mat-icon
+                  [svgIcon]="getWorkflowTriggerIcon(wf)"
+                  [attr.title]="getWorkflowTriggerTooltip(wf)"
+                ></mat-icon>
+                <span
+                  >{{ wf.nodes.length }}
+                  {{ 'flow.workflow.stats.nodes' | translate | lowercase }}</span
+                >
+                @if (getWorkflowTriggerSummary(wf); as trigger) {
+                  <span class="separator">·</span>
+                  <span class="remote-name truncate" [attr.title]="getWorkflowTriggerTooltip(wf)">{{
+                    trigger
+                  }}</span>
+                }
+              </div>
+            </mat-card-content>
+          </mat-card>
+        }
+      }
+    } @else {
+      <div class="empty-state">
+        <mat-icon svgIcon="search"></mat-icon>
+        <span>{{ 'flow.noResults' | translate }}</span>
+      </div>
+    }
+  }
+</div>

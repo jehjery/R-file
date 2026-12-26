@@ -1,0 +1,122 @@
+const {app,BrowserWindow,ipcMain,nativeImage,shell,dialog,session}=require('electron');
+const path=require('node:path'),fs=require('node:fs');
+const origin='http://127.0.0.1:19763';
+let win;
+app.setPath('userData', path.join(app.getPath('appData'), 'RClone Manager Tree'));
+if(!app.requestSingleInstanceLock()){app.quit()}else{
+app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}});
+app.whenReady().then(async()=>{
+ session.defaultSession.setPermissionRequestHandler((wc,perm,answer)=>answer(false));
+ const runtime=await import('./runtime.mjs');
+ const url=await runtime.start();
+ win=new BrowserWindow({width:1190,height:810,minWidth:680,minHeight:460,autoHideMenuBar:true,icon:path.join(__dirname,'drag.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}});
+ const wc=win.webContents;
+ wc.setWindowOpenHandler(({url})=>{if(/^(https:\/\/|mailto:)/i.test(url))shell.openExternal(url);return {action:'deny'}});
+ wc.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault()});
+ wc.on('will-attach-webview',e=>e.preventDefault());
+ const image=nativeImage.createFromPath(path.join(__dirname,'drag.png')).resize({width:32});
+ ipcMain.on('tree:drag',(e,files)=>{
+ if(e.sender!==wc||e.senderFrame!==wc.mainFrame||new URL(e.senderFrame.url).origin!==origin||!Array.isArray(files)||!files.length||files.length>500)return;
+ if(!files.every(f=>typeof f==='string'&&path.isAbsolute(f)&&!f.includes('\0')&&(process.platform!=='win32'||/^[a-z]:[\\/]/i.test(f))))return;
+ try{wc.startDrag({file:files[0],files,icon:image})}catch(err){dialog.showErrorBox('R-file',err.message)}
+ });
+
+ const trusted=e=>e.sender===wc&&e.senderFrame===wc.mainFrame&&new URL(e.senderFrame.url).origin===origin;
+ if (process.platform === 'win32') {
+   const {openWindowsFile} = await import('./tree-open-file.mjs');
+   ipcMain.handle('tree:open-file', (event, file) =>
+     trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
+ }
+ const {localSendPaths} = await import('./tree-localsend.mjs');
+ ipcMain.handle('tree:localsend', async (event, paths) => {
+   if (!trusted(event)) return false;
+   const selected = await localSendPaths(paths);
+   if (!selected.length) return false;
+   const candidates = process.platform === 'win32'
+     ? [process.env.ProgramFiles, path.join(app.getPath('home'), 'AppData', 'Local', 'Programs')]
+         .filter(Boolean).map(dir => path.join(dir, 'LocalSend', 'localsend_app.exe'))
+     : ['/opt/localsend_app/localsend_app', '/usr/bin/localsend_app', '/usr/bin/localsend'];
+   const bundled = path.join(__dirname, 'vendor', 'localsend',
+     process.platform === 'win32' ? 'localsend_app.exe' : 'localsend_app');
+   const executable = [bundled, ...candidates].find(candidate => fs.existsSync(candidate));
+   if (!executable) return false;
+   return new Promise(resolve => {
+     const child = require('node:child_process').spawn(executable, selected, {
+       detached: true, stdio: 'ignore', cwd: path.dirname(executable),
+     });
+     child.once('error', () => resolve(false));
+     child.once('spawn', () => {
+       child.unref();
+       resolve(true);
+     });
+   });
+ });
+ const {createDeviceSync} = await import('./tree-sync.mjs');
+ const home = app.getPath('home');
+ const bundledSyncthing = path.join(__dirname, 'vendor', 'syncthing',
+   process.platform === 'win32' ? 'syncthing.exe' : 'syncthing');
+ const sync = createDeviceSync({
+   state: path.join(app.getPath('userData'), 'device-sync'),
+   root: path.join(home, 'R-File Sync'),
+   binary: fs.existsSync(bundledSyncthing) ? bundledSyncthing : process.platform === 'win32'
+     ? path.join(process.env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local'), 'Programs', 'Syncthing', 'syncthing.exe')
+     : '/usr/bin/syncthing',
+ });
+ void sync.resume().catch(() => {});
+ const syncHistory = setInterval(() => void sync.panel().catch(() => {}), 15000);
+ syncHistory.unref();
+ ipcMain.handle('tree:sync', async (event, action, code) => {
+   if (!trusted(event) || !['win32', 'linux'].includes(process.platform)) return null;
+   try {
+     if (action === 'invite') {
+       if (!Array.isArray(code)) return null;
+       if (!code.length) {
+         const picked = await dialog.showOpenDialog(win, {properties:['openFile','multiSelections']});
+         if (picked.canceled) return '';
+         code = picked.filePaths;
+       }
+       return await sync.invite(code, true);
+     }
+     if (action === 'panel') return await sync.panel(code);
+     if (action === 'disconnect') {
+       await sync.disconnect(code);
+       return true;
+     }
+     if (action === 'status') return sync.paired();
+     if (action === 'join') {
+       const joined = await sync.join(code, async names => {
+         const picked = await dialog.showOpenDialog(win, {
+           title: 'R-file ⇄ ' + names.join(', ').slice(0, 180),
+           defaultPath: app.getPath('downloads'),
+           properties: ['openDirectory', 'createDirectory'],
+         });
+         return picked.canceled ? undefined : picked.filePaths[0];
+       });
+       return joined || 'cancelled';
+     }
+     if (action === 'open') return await sync.openFolder(code);
+   } catch {
+     // The pairing UI shows a localized error without exposing credentials.
+   }
+   return null;
+ });
+ let scan;
+ ipcMain.on('tree:search',(e,id,query)=>{
+   if(e.sender!==wc||e.senderFrame!==wc.mainFrame||new URL(e.senderFrame.url).origin!==origin||!Number.isSafeInteger(id))return;
+   if(query===null){if(scan?.id===id){scan.worker.terminate();scan=null}return}
+   if(typeof query!=='string'||!query.trim()||query.length>512)return;
+   scan?.worker.terminate();
+   const worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'search.cjs'),{workerData:{query}});
+   scan={id,worker};
+   const reply=data=>{if(scan?.worker===worker&&!wc.isDestroyed())wc.send('tree:results',id,data)};
+   worker.on('message',reply);
+   worker.on('error',()=>reply({rows:[],status:'Không quét được ổ đĩa'}));
+   worker.on('exit',()=>{if(scan?.worker===worker)scan=null});
+ });
+ win.on('closed',()=>scan?.worker.terminate());
+ let shuttingDown=false;
+ win.on('close',e=>{if(shuttingDown)return;e.preventDefault();shuttingDown=true;win.hide();clearInterval(syncHistory);Promise.allSettled([runtime.stop(),sync.panel().catch(()=>{}).then(()=>sync.stop())]).finally(()=>app.quit())});
+ await win.loadURL(url);
+}).catch(err=>{dialog.showErrorBox('RClone Tree',err.message);app.quit()});
+app.on('window-all-closed',()=>app.quit());
+}

@@ -1,0 +1,95 @@
+<mat-card class="serve-card" (click)="cardClick.emit(serve())">
+  <!-- The card's main action; its buttons sit beside it (see _card-primary-action.scss). -->
+  <button
+    type="button"
+    class="card-primary-action"
+    [attr.aria-label]="remoteName() + ' · ' + (serve().params.type | uppercase)"
+  ></button>
+  <!-- Card Body -->
+  <div class="serve-body">
+    <!-- Protocol icon + info -->
+    <div class="serve-identity">
+      <div class="serve-icon-wrap">
+        <mat-icon [svgIcon]="serveIcon()" class="serve-icon" aria-hidden="true"></mat-icon>
+      </div>
+
+      <div class="serve-details">
+        <!-- Title row: remote name + protocol badge + profile badge -->
+        <div class="serve-title-row">
+          @if (showRemoteName()) {
+            <span class="serve-remote-name truncate">{{ remoteName() }}</span>
+          }
+          <span appPill tone="primary" size="xs">{{ serve().params.type | uppercase }}</span>
+          <app-starter-pill [starter]="serve().starter" />
+        </div>
+
+        <!-- URL or address -->
+        @if (serveUrl(); as url) {
+          <span
+            class="serve-url truncate"
+            role="button"
+            tabindex="0"
+            [attr.title]="'shared.serveCard.tooltips.copyUrl' | translate"
+            [appCopyToClipboard]="url"
+            >{{ url }}</span
+          >
+        } @else {
+          <span class="serve-address truncate">{{ serve().addr }}</span>
+        }
+
+        <!-- Filesystem path -->
+        <span class="serve-fs truncate">{{ serve().params.fs }}</span>
+      </div>
+    </div>
+
+    <div class="serve-actions">
+      @if (browserUrl(); as url) {
+        <a
+          class="action-button"
+          [href]="url"
+          target="_blank"
+          rel="noopener noreferrer"
+          (click)="$event.stopPropagation()"
+          [attr.title]="'shared.serveCard.tooltips.openUrl' | translate"
+        >
+          <mat-icon svgIcon="open-link"></mat-icon>
+        </a>
+      }
+      <button
+        type="button"
+        class="action-button"
+        data-tone="warn"
+        (click)="stopServe.emit(serve()); $event.stopPropagation()"
+        [attr.title]="'shared.serveCard.tooltips.stop' | translate"
+      >
+        <mat-icon svgIcon="stop"></mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Metadata Footer -->
+  <div class="serve-footer">
+    <div class="meta-item">
+      <mat-icon svgIcon="fingerprint" class="meta-icon" aria-hidden="true"></mat-icon>
+      <span class="meta-label">{{ 'shared.serveCard.labels.id' | translate }}</span>
+      <span
+        class="meta-value truncate"
+        role="button"
+        tabindex="0"
+        [attr.title]="'shared.serveCard.tooltips.copyId' | translate"
+        [appCopyToClipboard]="serve().id"
+        >{{ serve().id }}</span
+      >
+    </div>
+
+    @if (optionsData().keys.length > 0) {
+      <div class="meta-item">
+        <mat-icon svgIcon="gear" class="meta-icon" aria-hidden="true"></mat-icon>
+        <span class="meta-label">{{ 'shared.serveCard.labels.options' | translate }}</span>
+        <span class="meta-value options-value truncate" [attr.title]="optionsData().tooltip">
+          {{ optionsData().keys.length }}&thinsp;{{ 'shared.serveCard.labels.active' | translate }}
+        </span>
+      </div>
+    }
+  </div>
+</mat-card>
