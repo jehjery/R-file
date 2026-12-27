@@ -329,3 +329,18 @@ button.tree-message {
     font-size: 11px;
   }
 }
+
+.storage-capacity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  margin: 0 var(--space-xs) var(--space-xs) var(--space-xl);
+  color: var(--dim-color);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  progress {
+    width: 100%;
+    accent-color: var(--accent-color);
+    height: var(--space-xs);
+  }
+}

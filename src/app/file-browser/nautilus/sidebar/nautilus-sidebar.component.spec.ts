@@ -142,6 +142,41 @@ describe('NautilusSidebarComponent', () => {
     expect(rows.length).toBe(1);
     expect(rows[0]).toMatchObject({ percent: 25, label: 'videos', speed: '1 MB/s' });
   });
+  it('reads Android volume space separately from child folder sizes and hides the system partition', async () => {
+    const phone = root('/storage/emulated/0', true);
+    const sidebar = fixture.componentInstance;
+    fixture.componentRef.setInput('localDrives', [root('/', true), phone]);
+    fixture.detectChanges();
+    expect(sidebar.localGroups().map(g => g.entries)).toEqual([[phone], []]);
+    const getDiskUsage = vi.fn().mockResolvedValue({
+      used: 123898384 * 1024,
+      total: 243666924 * 1024,
+      free: 119637468 * 1024,
+    });
+    const getSize = vi.fn().mockResolvedValue({ bytes: 1024 });
+    Object.assign(TestBed.inject(RemoteFileOperationsService), { getDiskUsage, getSize });
+    const key = sidebar.branchKey(phone, '');
+    await sidebar['updateSize'](key);
+    fixture.detectChanges();
+    expect(getDiskUsage).toHaveBeenCalledWith(phone.name, undefined, 'filemanager');
+    expect(getSize).not.toHaveBeenCalled();
+    expect(el().querySelector('progress')?.value).toBe(51);
+    expect(el().textContent).toContain('118.2 GiB / 232.4 GiB');
+    expect(el().textContent).toContain(sidebar.sizeLabel(119637468 * 1024, true));
+    const child = sidebar.branchKey(phone, 'DCIM');
+    await sidebar['updateSize'](child);
+    expect(getSize).toHaveBeenCalledWith(phone.name, 'DCIM', 'filemanager');
+    expect(sidebar.usage().get(child)?.text).toBe('1 KB');
+    getDiskUsage.mockRejectedValueOnce(Error('unavailable'));
+    await sidebar['updateSize'](key);
+    fixture.detectChanges();
+    expect(el().querySelector('progress')).toBeNull();
+    expect(sidebar.usage().get(key)?.text).toBe('—');
+    const linux = root('/', true);
+    fixture.componentRef.setInput('localDrives', [linux]);
+    expect(sidebar.localGroups()[0].entries).toEqual([linux]);
+  });
+
   it('separates drive roots from folder shortcuts without repeating the letter', () => {
     const disk = { ...root('E:/', true), label: 'WinDATA' };
     const folder = { ...root('E:/Download', true), label: 'Download' };

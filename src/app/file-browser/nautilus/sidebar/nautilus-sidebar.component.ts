@@ -333,9 +333,14 @@ export class NautilusSidebarComponent implements OnDestroy {
     () => new Map<string, number>(this.settings.sidebarDriveOrder().map((name, i) => [name, i]))
   );
 
-  readonly displayLocalDrives = computed<ExplorerRoot[]>(() =>
-    sortAndFilterRoots(this.localDrives(), this.settings.sidebarHiddenDrives(), this._orderMap())
-  );
+  private readonly internalStorage = '/storage/emulated/0';
+  readonly displayLocalDrives = computed<ExplorerRoot[]>(() => {
+    const roots = this.localDrives();
+    const visible = roots.some(root => root.name === this.internalStorage)
+      ? roots.filter(root => root.name !== '/')
+      : roots;
+    return sortAndFilterRoots(visible, this.settings.sidebarHiddenDrives(), this._orderMap());
+  });
 
   readonly localGroups = computed(() => {
     const roots = this.displayLocalDrives();
@@ -347,7 +352,7 @@ export class NautilusSidebarComponent implements OnDestroy {
   });
 
   private isDriveRoot(name: string): boolean {
-    return name === '/' || /^[a-z]:[\\/]*$/i.test(name);
+    return name === this.internalStorage || name === '/' || /^[a-z]:[\\/]*$/i.test(name);
   }
 
   localLabel(root: ExplorerRoot): string {
@@ -363,7 +368,12 @@ export class NautilusSidebarComponent implements OnDestroy {
     sortAndFilterRoots(this.cloudRemotes(), this.settings.sidebarHiddenDrives(), this._orderMap())
   );
 
-  readonly usage = signal(new Map<string, { text: string; detail: string; at: number }>());
+  readonly usage = signal(
+    new Map<
+      string,
+      { text: string; detail: string; at: number; capacity?: { percent: number; free: string } }
+    >()
+  );
   private readonly pendingSizes = new Set<string>();
   private readonly visibleSizes = new Set<string>();
   private readonly sizeWorkers = new Set<string>();
@@ -373,8 +383,10 @@ export class NautilusSidebarComponent implements OnDestroy {
     this.stopped = true;
   }
 
-  sizeLabel(bytes: number): string {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  sizeLabel(bytes: number, binaryUnits = false): string {
+    const units = binaryUnits
+      ? ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
+      : ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
     const index = bytes > 0 ? Math.min(5, Math.floor(Math.log(bytes) / Math.log(1024))) : 0;
     return (
       (bytes / 1024 ** index).toLocaleString(this.language.getCurrentLang() ?? undefined, {
@@ -389,6 +401,7 @@ export class NautilusSidebarComponent implements OnDestroy {
     const [local, name, path] = JSON.parse(key) as [boolean, string, string];
     const fs = local ? name : this.pathService.normalizeRemoteForRclone(name);
     const volume = !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe');
+    let capacity: { percent: number; free: string } | undefined;
     let text = '—',
       detail = '';
     try {
@@ -399,8 +412,16 @@ export class NautilusSidebarComponent implements OnDestroy {
           'filemanager'
         );
         if (total > 0) {
-          const taken = this.sizeLabel(used >= 0 ? used : total - free);
-          text = taken + ' / ' + this.sizeLabel(total);
+          const occupied = used >= 0 ? used : total - free;
+          const phone = local && name === this.internalStorage;
+          const taken = this.sizeLabel(occupied, phone);
+          if (phone && free >= 0 && free <= total && occupied >= 0 && occupied <= total) {
+            capacity = {
+              percent: Math.round((100 * occupied) / total),
+              free: this.sizeLabel(free, true),
+            };
+          }
+          text = taken + ' / ' + this.sizeLabel(total, phone);
           detail =
             this.language.getCurrentLang() === 'vi-VN'
               ? 'Đã dùng / tổng dung lượng · Còn trống ' + this.sizeLabel(free)
@@ -416,7 +437,7 @@ export class NautilusSidebarComponent implements OnDestroy {
     if (!this.stopped)
       this.usage.update(old => {
         const next = new Map(old);
-        next.set(key, { text, detail, at: Date.now() });
+        next.set(key, { text, detail, at: Date.now(), capacity });
         if (next.size > 500) {
           const oldest = next.keys().next();
           if (!oldest.done) next.delete(oldest.value);

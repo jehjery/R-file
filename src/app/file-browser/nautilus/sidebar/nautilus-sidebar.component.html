@@ -221,6 +221,7 @@
     currentPath() === path &&
     !starredMode() &&
     !anyBookmarkSelected();
+  @let info = usage().get(branchKey(remote, path));
   <div class="tree-node">
     <div class="tree-row" [attr.data-size-key]="branchKey(remote, path)">
       <button
@@ -275,9 +276,22 @@
           </span>
         </button>
       }
-      @let info = usage().get(branchKey(remote, path));
-      <span class="tree-usage" [attr.title]="info?.detail ?? null">{{ info?.text ?? '…' }}</span>
+      @if (!info?.capacity) {
+        <span class="tree-usage" [attr.title]="info?.detail ?? null">{{ info?.text ?? '…' }}</span>
+      }
     </div>
+    @if (info?.capacity; as capacity) {
+      <div class="storage-capacity">
+        <span>{{ info?.text }}</span
+        ><span class="ml-auto">{{ capacity.percent }}%</span>
+        <progress
+          [attr.aria-label]="'fileBrowser.properties.used' | translate"
+          max="100"
+          [value]="capacity.percent"
+        ></progress>
+        <span>{{ 'fileBrowser.properties.free' | translate }} {{ capacity.free }}</span>
+      </div>
+    }
     @if (opened) {
       @if (opened.state === 'loading') {
         <span class="tree-message" role="status">{{ 'common.loading' | translate }}</span>
