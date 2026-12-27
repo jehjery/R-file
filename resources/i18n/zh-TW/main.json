@@ -7,7 +7,7 @@
     "emptyFolder": "同步資料夾是空的",
     "transferring": "有變更等待同步",
     "upToDate": "所有裝置均已同步",
-    "sendOnPairing": "配對完成後，接收端電腦會自動下載以下項目。",
+    "sendOnPairing": "資料夾配對後，兩台裝置會互相補齊缺少的檔案。之後，修改與刪除操作也會雙向同步。",
     "title": "多台電腦同步",
     "enter": "輸入另一台電腦的代碼",
     "connect": "連線",

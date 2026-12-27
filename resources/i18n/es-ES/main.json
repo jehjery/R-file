@@ -7,7 +7,7 @@
     "emptyFolder": "La carpeta sincronizada está vacía",
     "transferring": "Cambios pendientes",
     "upToDate": "Todos los dispositivos están sincronizados",
-    "sendOnPairing": "El equipo receptor descargará estos elementos automáticamente después de vincularse.",
+    "sendOnPairing": "Al vincular dos carpetas, cada dispositivo recibe los archivos que le faltan. Después, los cambios y las eliminaciones se sincronizan en ambos sentidos.",
     "title": "Sincronizar entre equipos",
     "enter": "Introduce el código de otro equipo",
     "connect": "Conectar",

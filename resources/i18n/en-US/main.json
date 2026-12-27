@@ -7,7 +7,7 @@
     "emptyFolder": "Sync folder is empty",
     "transferring": "Changes pending",
     "upToDate": "All devices are in sync",
-    "sendOnPairing": "The receiving computer will download these items automatically after pairing.",
+    "sendOnPairing": "When you pair folders, each device gets the files it lacks. Later edits and deletions sync both ways.",
     "title": "Sync between computers",
     "enter": "Enter another computer’s code",
     "connect": "Connect",

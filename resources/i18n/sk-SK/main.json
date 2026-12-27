@@ -7,7 +7,7 @@
     "emptyFolder": "Synchronizovaný priečinok je prázdny",
     "transferring": "Čakajúce zmeny",
     "upToDate": "Všetky zariadenia sú synchronizované",
-    "sendOnPairing": "Prijímajúci počítač po spárovaní automaticky stiahne tieto položky.",
+    "sendOnPairing": "Po spárovaní priečinkov dostane každé zariadenie súbory, ktoré mu chýbajú. Potom sa úpravy aj odstránenia synchronizujú oboma smermi.",
     "title": "Synchronizovať medzi počítačmi",
     "enter": "Zadajte kód z iného počítača",
     "connect": "Pripojiť",

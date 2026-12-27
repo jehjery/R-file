@@ -7,7 +7,7 @@
     "emptyFolder": "Eşitleme klasörü boş",
     "transferring": "Bekleyen değişiklikler var",
     "upToDate": "Tüm cihazlar eşitlendi",
-    "sendOnPairing": "Alıcı bilgisayar eşleştirme tamamlandığında bu öğeleri otomatik olarak indirir.",
+    "sendOnPairing": "Klasörler eşleştirildiğinde her cihaz eksik dosyaları alır. Sonraki düzenleme ve silme işlemleri iki yönlü eşitlenir.",
     "title": "Bilgisayarlar arasında eşitle",
     "enter": "Diğer bilgisayarın kodunu girin",
     "connect": "Bağlan",

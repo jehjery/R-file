@@ -7,7 +7,7 @@
     "emptyFolder": "A pasta de sincronização está vazia",
     "transferring": "Alterações pendentes",
     "upToDate": "Todos os dispositivos estão sincronizados",
-    "sendOnPairing": "O computador receptor baixará estes itens automaticamente após o pareamento.",
+    "sendOnPairing": "Ao parear duas pastas, cada dispositivo recebe os arquivos que faltam. Depois, as alterações e exclusões são sincronizadas nos dois sentidos.",
     "title": "Sincronizar entre computadores",
     "enter": "Insira o código de outro computador",
     "connect": "Conectar",

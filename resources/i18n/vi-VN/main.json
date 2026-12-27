@@ -7,7 +7,7 @@
     "emptyFolder": "Thư mục đồng bộ đang trống",
     "transferring": "Đang chờ đồng bộ thay đổi",
     "upToDate": "Các máy đã đồng bộ xong",
-    "sendOnPairing": "Máy nhận sẽ tự tải các mục dưới đây sau khi kích hoạt mã.",
+    "sendOnPairing": "Khi ghép hai thư mục, mỗi máy sẽ nhận các tệp còn thiếu. Sau đó, việc sửa và xóa tệp cũng đồng bộ hai chiều.",
     "title": "Đồng bộ nhiều máy",
     "enter": "Nhập mã của máy khác",
     "connect": "Kết nối",

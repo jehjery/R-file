@@ -7,7 +7,14 @@ export interface SyncPanel {
     label: string;
     connected: boolean;
     path?: string;
-    progress?: { items: number; incoming: number; outgoing?: number };
+    selected?: string[];
+    progress?: {
+      receiving?: string[];
+      sending?: string[];
+      items: number;
+      incoming: number;
+      outgoing?: number;
+    };
   }[];
   history: {
     kind: 'paired' | 'disconnected' | 'finished' | 'error' | 'local';

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDeviceSync, decodeInvitation, prepareDirect } from './tree-sync.mjs';
+import { createDeviceSync, decodeInvitation, prepareDirect, queueNames } from './tree-sync.mjs';
 import {
   decodeRemoteInvitation,
   encodeRemoteInvitation,
@@ -61,6 +61,22 @@ test('rejects invalid codes, non-LAN hosts, and unsafe ports', () => {
     encode({ ...invitation, token: 'wrong' }),
   ])
     assert.throws(() => decodeInvitation(code));
+});
+
+test('lists active, queued and pending files once across connected peers', () => {
+  const a = { name: 'nested/tên #1.txt' };
+  assert.deepEqual(
+    queueNames([
+      null,
+      { progress: [a], queued: [{ name: 'b' }] },
+      { rest: [a, {}, null, { name: 'c' }] },
+    ]),
+    [a.name, 'b', 'c']
+  );
+  assert.equal(
+    queueNames([{ rest: Array.from({ length: 101 }, (_, i) => ({ name: String(i) })) }]).length,
+    100
+  );
 });
 
 test('validates original paths without copying', async t => {
@@ -123,6 +139,8 @@ test(
     await writeFile(join(pair[1].root, folder, 'reply.txt'), 'synced in reverse');
     const sender = await pair[0].panel(folder);
     assert.equal(sender.folders[0].id, folder);
+    assert.ok(Array.isArray(sender.folders[0].progress.receiving));
+    assert.ok(Array.isArray(sender.folders[0].progress.sending));
     assert.equal(sender.folders[0].path, join(pair[0].root, folder));
     assert.equal(sender.folders[0].progress?.items >= 1, true);
     assert.equal(await pair[1].openFolder(folder), join(pair[1].root, folder));
@@ -337,6 +355,15 @@ test(
       await check(file(1 - i, i), 'new' + i);
       assert.ok(!(await readdir(dirs[i])).includes(i ? 'private.txt' : 'private2.txt'));
     }
+    for (const i of [0, 1]) {
+      const [shared] = (await pair[i].panel()).folders;
+      assert.deepEqual((await pair[i].panel(shared.id)).folders[0].selected, [...names].sort());
+      const marker = join(dirs[i], '.stignore');
+      if (i) await writeFile(marker, '// custom', { flag: 'r+' });
+      await pair[i].disconnect(shared.id);
+      if (i) assert.ok((await readFile(marker, 'utf8')).startsWith('// custom'));
+      else await assert.rejects(readFile(marker), { code: 'ENOENT' });
+    }
   }
 );
 
@@ -351,9 +378,12 @@ test(
         state: join(fixture, 'state' + i),
         root: join(fixture, 'root' + i),
         binary: process.env.RFILE_TEST_SYNCTHING,
-        tunnel: async () => {
-          throw Error('offline');
-        },
+        tunnel:
+          process.env.RFILE_TEST_WAN === '1'
+            ? undefined
+            : async () => {
+                throw Error('offline');
+              },
       });
     const devices = dirs.map((_, i) => start(i));
     t.after(async () => {
@@ -362,7 +392,7 @@ test(
       await rm(fixture, { recursive: true, maxRetries: 5 });
     });
     for (const dir of dirs) await mkdir(dir);
-    const folder = i => join(dirs[i], 'Dự án');
+    const folder = i => join(dirs[i], i === 1 ? 'test' : 'Dự án');
     const file = i => join(folder(i), 'nested', 'tên #1.txt');
     await mkdir(join(folder(0), 'nested'), { recursive: true });
     await writeFile(file(0), 'initial');
@@ -382,10 +412,49 @@ test(
       assert.fail('peer ' + i + ' timed out on ' + value);
     };
     for (const i of [1, 2]) {
-      const code = await devices[0].invite([folder(0)], 'auto');
-      assert.match(code, /^RFILE1\./);
-      await devices[i].join(code, () => assert.fail('selected, must not prompt'), [dirs[i]]);
+      await mkdir(folder(i));
+      const code = await devices[0].invite(
+        [folder(0)],
+        process.env.RFILE_TEST_WAN === '1' ? true : 'auto'
+      );
+      const connect = () =>
+        devices[i].join(code, () => assert.fail('selected, must not prompt'), [folder(i)]);
+      const marker = join(folder(i), '.stignore');
+      await writeFile(marker, '!/old.exe\n*\n');
+      await assert.rejects(connect(), /Different selection/);
+      assert.equal(await readFile(marker, 'utf8'), '!/old.exe\n*\n');
+      await unlink(marker);
+      await mkdir(join(folder(i), 'nested'));
+      await writeFile(join(folder(i), 'nested', 'only' + i + '.txt'), 'peer' + i);
+      await writeFile(join(folder(i), 'same.txt'), 'same');
+      if (i === 1) {
+        await writeFile(join(folder(0), 'same.txt'), 'same');
+        await writeFile(join(folder(0), 'collision.txt'), 'machine A');
+        await writeFile(join(folder(i), 'collision.txt'), 'machine B');
+      }
+      await connect();
+      assert.equal(await devices[i].openFolder(), folder(i));
+      assert.ok(!(await readdir(dirs[i])).includes('.stignore'));
       await check(i, 'initial');
+      const both = async () => {
+        const copies = (await readdir(folder(i))).filter(n => n.startsWith('collision'));
+        const contents = await Promise.all(copies.map(n => readFile(join(folder(i), n), 'utf8')));
+        return contents.sort();
+      };
+      for (let n = 0; n < 120; n++) {
+        if (
+          (await readdir(join(folder(0), 'nested'))).includes('only' + i + '.txt') &&
+          (await both()).length === 2
+        )
+          break;
+        await delay(100);
+      }
+      assert.deepEqual(await both(), ['machine A', 'machine B']);
+      assert.equal(
+        await readFile(join(folder(0), 'nested', 'only' + i + '.txt'), 'utf8'),
+        'peer' + i
+      );
+      assert.equal((await readdir(folder(i))).filter(n => n.startsWith('same')).length, 1);
       await assert.rejects(readFile(join(dirs[i], 'private.txt')), { code: 'ENOENT' });
     }
     const [shared] = (await devices[0].panel()).folders;
@@ -403,6 +472,12 @@ test(
     await unlink(file(1));
     await check(2, undefined);
     await check(0, undefined);
+    await devices[1].disconnect(shared.id);
+    await delay(1000);
+    const again = await devices[0].invite([folder(0)]);
+    await devices[1].join(again, () => assert.fail('already selected'), [folder(1)]);
+    await writeFile(file(1), 'reconnected');
+    await check(0, 'reconnected');
   }
 );
 
@@ -438,7 +513,11 @@ test(
     await delay(3000);
     await writeFile(files[1], 'updated');
     for (let i = 0; i < 180; i++) {
-      if ((await readFile(files[0], 'utf8')) === 'updated') return;
+      // Windows can briefly hide the target during Syncthing's replacement.
+      const current = await readFile(files[0], 'utf8').catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (current === 'updated') return;
       await delay(100);
     }
     assert.fail('selected path did not sync');

@@ -7,7 +7,7 @@
     "emptyFolder": "同步文件夹为空",
     "transferring": "有更改等待同步",
     "upToDate": "所有设备均已同步",
-    "sendOnPairing": "配对完成后，接收电脑将自动下载以下项目。",
+    "sendOnPairing": "配对文件夹后，两台设备会互相补齐缺失的文件。之后，修改和删除操作也会双向同步。",
     "title": "多台电脑同步",
     "enter": "输入另一台电脑的代码",
     "connect": "连接",

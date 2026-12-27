@@ -1,6 +1,15 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
-import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { constants, existsSync, createReadStream } from 'node:fs';
 import { createServer as createHttpsServer } from 'node:https';
 import { createServer as createHttpServer } from 'node:http';
@@ -68,6 +77,20 @@ function selectionRules(names) {
   );
 }
 
+export function queueNames(queues) {
+  const names = new Set();
+  for (const queue of queues) {
+    for (const group of [queue?.progress, queue?.queued, queue?.rest]) {
+      if (!Array.isArray(group)) continue;
+      for (const item of group) {
+        if (typeof item?.name === 'string' && item.name) names.add(item.name);
+        if (names.size === 100) return [...names];
+      }
+    }
+  }
+  return [...names];
+}
+
 export async function prepareDirect(paths) {
   const files = await localSendPaths(paths);
   if (!files.length) throw Error('Invalid selection');
@@ -75,6 +98,8 @@ export async function prepareDirect(paths) {
   if (files.some(file => dirname(file) !== path)) throw Error('Select items from one folder');
   const names = files.map(file => basename(file));
   selectionRules(names);
+  if (files.length === 1 && (await lstat(files[0])).isDirectory())
+    return { path: files[0], names, wholeFolder: true };
   return { path, names };
 }
 
@@ -87,16 +112,20 @@ async function fileDigest(path) {
 }
 
 async function validateLocation(config, direct, root, state) {
-  const { path, names, receiving } = direct;
+  const { path, names, receiving, wholeFolder } = direct;
   const rules = selectionRules(names);
   if (
     !isAbsolute(path) ||
+    dirname(path) === path ||
     relative(path, await realpath(path)) ||
     !(await lstat(path)).isDirectory()
   )
     throw Error('Unsafe directory');
   const match = config.folders.find(
-    f => f.path === path && folderIdPattern.test(f.id) && f.markerName === '.stignore'
+    f =>
+      f.path === path &&
+      folderIdPattern.test(f.id) &&
+      f.markerName === (wholeFolder ? '.stfolder' : '.stignore')
   );
   const inside = (parent, child) => {
     const offset = relative(parent, child);
@@ -109,6 +138,11 @@ async function validateLocation(config, direct, root, state) {
   )
     throw Error('Overlapping paths');
   const marker = join(path, '.stignore');
+  if (wholeFolder) {
+    if (names.length !== 1 || existsSync(marker)) throw Error('Different selection');
+    if (!match && existsSync(join(path, '.stfolder'))) throw Error('Different selection');
+    return match;
+  }
   if (match || existsSync(marker)) {
     const info = await lstat(marker);
     if (!info.isFile() || info.nlink !== 1 || (await readFile(marker, 'utf8')) !== rules)
@@ -134,11 +168,18 @@ async function validateLocation(config, direct, root, state) {
   return match;
 }
 
-async function writeRules({ path, names }) {
+async function writeRules({ path, names }, receipt) {
   const marker = join(path, '.stignore');
   const rules = selectionRules(names);
-  if (!existsSync(marker)) await writeFile(marker, rules, { flag: 'wx' });
-  else if ((await readFile(marker, 'utf8')) !== rules) throw Error('Different selection');
+  if (!existsSync(marker)) {
+    await writeFile(marker, rules, { flag: 'wx' });
+    await writeFile(
+      receipt,
+      createHash('sha256')
+        .update(path + '\0' + rules)
+        .digest('hex')
+    );
+  } else if ((await readFile(marker, 'utf8')) !== rules) throw Error('Different selection');
 }
 
 async function readJson(message) {
@@ -243,7 +284,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
     typeof folder?.path === 'string' &&
     folderIdPattern.test(folder.id) &&
     (relative(root, folder.path) === folder.id ||
-      (folder.markerName === '.stignore' && isAbsolute(folder.path)));
+      (['.stignore', '.stfolder'].includes(folder.markerName) && isAbsolute(folder.path)));
   const logPath = join(state, 'rfile-history.json');
   const readHistory = async () => {
     try {
@@ -386,8 +427,8 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       } else {
         const folder = await local.api('config/defaults/folder');
         const path = direct ? direct.path : join(root, folderID);
-        if (direct) await writeRules(direct);
-        else await mkdir(path, { recursive: true });
+        if (!direct) await mkdir(path, { recursive: true });
+        else if (!direct.wholeFolder) await writeRules(direct, join(state, folderID + '.rules'));
         config.folders.push({
           ...folder,
           ...fastSyncSettings,
@@ -398,7 +439,11 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           ignorePerms: true,
           devices: [{ deviceID: local.id }, { deviceID }],
           ...(direct
-            ? { markerName: '.stignore', versioning: { ...folder.versioning, type: '' } }
+            ? {
+                maxConflicts: -1,
+                markerName: direct.wholeFolder ? '.stfolder' : '.stignore',
+                versioning: { ...folder.versioning, type: '' },
+              }
             : { versioning: { ...folder.versioning, type: 'simple', params: { keep: '5' } } }),
         });
       }
@@ -440,6 +485,23 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       const activeFolder = owned.find(folder => folder.id === selectedFolder);
       const remotePeers =
         activeFolder?.devices.filter(device => device.deviceID !== local.id) ?? [];
+      const queues =
+        activeFolder &&
+        Promise.all([
+          local.api('db/need?perpage=100&folder=' + activeFolder.id).catch(() => null),
+          ...remotePeers.map(({ deviceID }) =>
+            connections.connections?.[deviceID]?.connected
+              ? local
+                  .api(
+                    'db/remoteneed?perpage=100&folder=' +
+                      activeFolder.id +
+                      '&device=' +
+                      encodeURIComponent(deviceID)
+                  )
+                  .catch(() => null)
+              : null
+          ),
+        ]);
       const progress =
         activeFolder &&
         Promise.all([
@@ -507,6 +569,18 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       });
       saveTail = save.catch(() => {});
       const savedHistory = await save;
+      const [incoming, ...outgoing] = queues ? await queues : [];
+      let selected;
+      if (activeFolder?.markerName === '.stignore') {
+        const marker = join(activeFolder.path, '.stignore');
+        const info = await lstat(marker).catch(() => null);
+        if (info?.isFile() && info.size <= 32768) {
+          const rules = await readFile(marker, 'utf8').catch(() => '');
+          const lines = rules.split('\n');
+          if (lines.at(-2) === '*' && lines.slice(0, -2).every(line => line.startsWith('!/')))
+            selected = lines.slice(0, -2).map(line => line.slice(2));
+        }
+      }
       const [localCompletion, ...peerCompletions] = progress ? await progress : [];
       for (const [index, events] of eventStreams.entries()) {
         const lastId = events.at(-1)?.id;
@@ -519,10 +593,13 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           id: folder.id,
           label: folder.label,
           path: folder.path,
+          selected: folder === activeFolder ? selected : undefined,
           progress:
             folder === activeFolder && localCompletion
               ? {
                   items: localCompletion.globalItems,
+                  receiving: queueNames([incoming]),
+                  sending: queueNames(outgoing),
                   incoming: localCompletion.needItems + localCompletion.needDeletes,
                   outgoing:
                     peerCompletions.length && peerCompletions.every(p => p?.remoteState === 'valid')
@@ -563,6 +640,26 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         const folder = await local.api('config/folders/' + folderID);
         if (!isManagedFolder(folder)) throw Error('Unknown sync folder');
         await local.api('config/folders/' + folderID, 'DELETE');
+        // Only retire an unchanged filter created for this exact pairing.
+        const receipt = join(state, folderID + '.rules');
+        if (folder.markerName === '.stignore' && existsSync(receipt)) {
+          const marker = join(folder.path, '.stignore');
+          const info = await lstat(marker).catch(() => null);
+          if (info?.isFile() && info.nlink === 1) {
+            const rules = await readFile(marker);
+            if (
+              createHash('sha256')
+                .update(folder.path + '\0')
+                .update(rules)
+                .digest('hex') === (await readFile(receipt, 'utf8'))
+            ) {
+              await writeFile(join(state, folderID + '-' + Date.now() + '.stignore.bak'), rules, {
+                flag: 'wx',
+              });
+              if ((await readFile(marker)).equals(rules)) await unlink(marker);
+            }
+          }
+        }
         await appendHistory('disconnected', folderID).catch(() => {});
       });
       saveTail = save.catch(() => {});
@@ -648,8 +745,8 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       const folders = await readdir(root, { withFileTypes: true }).catch(() => []);
       if (
         folders.some(folder => folder.isDirectory() && folderIdPattern.test(folder.name)) ||
-        (await readFile(join(state, 'config.xml'), 'utf8')).includes(
-          '<markerName>.stignore</markerName>'
+        /<folder\s+[^>]*\bid="rfile-[a-f0-9]{16}"/.test(
+          await readFile(join(state, 'config.xml'), 'utf8')
         )
       ) {
         await ready();
@@ -735,7 +832,12 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             reply.writeHead(403).end();
             return;
           }
-          if (direct && !['preview', 'compare', 'commit'].includes(input.phase))
+          if (
+            direct &&
+            !(
+              direct.wholeFolder ? ['preview', 'commit-folder'] : ['preview', 'compare', 'commit']
+            ).includes(input.phase)
+          )
             throw Error('Update required');
           let digests;
           if (input.phase === 'compare' && direct) {
@@ -766,6 +868,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             folderID,
             port: local.port,
             names: direct?.names,
+            wholeFolder: direct?.wholeFolder,
             digests,
           };
           reply.end(
@@ -838,7 +941,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         const existing = config.folders.find(
           f =>
             f.id === preview.folderID &&
-            f.markerName === '.stignore' &&
+            f.markerName === (preview.wholeFolder ? '.stfolder' : '.stignore') &&
             f.devices.some(d => d.deviceID === preview.deviceID)
         );
         let path;
@@ -849,6 +952,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           if (paths.length === 1 && (await lstat(paths[0])).isDirectory()) {
             path = paths[0];
           } else {
+            if (preview.wholeFolder) throw Error('Different selection');
             const target = await prepareDirect(paths);
             if (selectionRules(target.names) !== selectionRules(preview.names))
               throw Error('Different selection');
@@ -868,12 +972,19 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         } else path = existing?.path ?? (await chooseDirectory(preview.names));
         if (!path) return false;
         if (existing && relative(existing.path, path)) throw Error('Different selection');
-        direct = { path, names: preview.names, receiving: true, confirmed };
+        direct = {
+          path,
+          names: preview.names,
+          receiving: true,
+          confirmed,
+          wholeFolder: preview.wholeFolder === true,
+        };
         const match = await validateLocation(config, direct, root, state);
         if (match && match.id !== preview.folderID) throw Error('Different selection');
       }
-      const peer = await redeem('commit');
+      const peer = await redeem(direct?.wholeFolder ? 'commit-folder' : 'commit');
       if (
+        peer.wholeFolder !== preview?.wholeFolder ||
         JSON.stringify(peer.names) !== JSON.stringify(preview?.names) ||
         (preview && (preview.deviceID !== peer.deviceID || preview.folderID !== peer.folderID))
       )

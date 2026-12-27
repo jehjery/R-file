@@ -7,7 +7,7 @@
     "emptyFolder": "Le dossier de synchronisation est vide",
     "transferring": "Modifications en attente",
     "upToDate": "Tous les appareils sont synchronisés",
-    "sendOnPairing": "L’ordinateur destinataire téléchargera automatiquement ces éléments après l’association.",
+    "sendOnPairing": "Lorsque vous associez deux dossiers, chaque appareil reçoit les fichiers qui lui manquent. Les modifications et suppressions sont ensuite synchronisées dans les deux sens.",
     "title": "Synchroniser les ordinateurs",
     "enter": "Saisir le code d’un autre ordinateur",
     "connect": "Connecter",

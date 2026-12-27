@@ -508,11 +508,30 @@
         <p>{{ (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate }}</p>
         @if (folder.path) {
           <code class="sync-path">{{ folder.path }}</code>
-          <p>{{ 'treeSync.folderHint' | translate }}</p>
+          @if (folder.selected?.length) {
+            <div class="share-files">
+              @for (name of folder.selected; track $index) {
+                <div class="truncate" [title]="name">{{ name }}</div>
+              }
+            </div>
+          } @else {
+            <p>{{ 'treeSync.folderHint' | translate }}</p>
+          }
         }
         @if (folder.progress; as progress) {
+          <div class="share-files">
+            @for (name of progress.receiving; track name) {
+              <div class="truncate" [title]="name">↓ {{ name }}</div>
+            }
+            @for (name of progress.sending; track name) {
+              <div class="truncate" [title]="name">↑ {{ name }}</div>
+            }
+          </div>
           @if (progress.incoming > 0 || (progress.outgoing ?? 0) > 0) {
-            <p>{{ 'treeSync.transferring' | translate }}</p>
+            <p>
+              {{ 'treeSync.transferring' | translate }} · ↓ {{ progress.incoming }} · ↑
+              {{ progress.outgoing ?? '…' }}
+            </p>
           } @else if (progress.items === 0) {
             <p>{{ 'treeSync.emptyFolder' | translate }}</p>
           } @else if (folder.connected && progress.outgoing === 0) {
@@ -577,7 +596,9 @@
             type="button"
             (click)="selectedSyncFolderId.set(folder.id); refreshSyncPanel()"
           >
-            <span>{{ folder.label }}</span>
+            <span class="truncate" [title]="folder.path || folder.label">{{
+              folder.path || folder.label
+            }}</span>
             <span>{{
               (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate
             }}</span>
@@ -591,11 +612,15 @@
           (syncCode().startsWith('RFILE1.') ? 'treeSync.lanOnly' : 'treeSync.details') | translate
         }}
       </p>
-      @if (syncFiles().length) {
+      @if (canInviteSync) {
         <p>{{ 'treeSync.sendOnPairing' | translate }}</p>
+      }
+      @if (syncFiles().length) {
         <div class="share-files">
           @for (item of syncFiles(); track $index) {
-            <div class="truncate" [title]="item.entry.Name">{{ item.entry.Name }}</div>
+            <div class="truncate" [title]="getFormattedPath(item)">
+              {{ getFormattedPath(item) }}
+            </div>
           }
         </div>
       }
