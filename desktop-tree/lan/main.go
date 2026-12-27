@@ -74,6 +74,7 @@ type peer struct {
 	host    string
 }
 type status struct {
+	PINRequired bool     `json:"pinRequired,omitempty"`
 	Phase       string   `json:"phase"`
 	Alias       string   `json:"alias"`
 	Addresses   []string `json:"addresses"`
@@ -90,7 +91,7 @@ type session struct {
 	finished chan struct{}
 	sync.Mutex
 	state  status
-	answer chan bool
+	answer chan command
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -99,7 +100,7 @@ func (s *session) update(f func(*status)) { s.Lock(); defer s.Unlock(); f(&s.sta
 func (s *session) snapshot() status       { s.Lock(); defer s.Unlock(); return s.state }
 func start() *session {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &session{finished: make(chan struct{}), ctx: ctx, cancel: cancel, answer: make(chan bool, 1)}
+	return &session{finished: make(chan struct{}), ctx: ctx, cancel: cancel, answer: make(chan command, 1)}
 }
 
 type command struct {
@@ -160,7 +161,7 @@ func main() {
 		st := s.snapshot()
 		if st.Phase == "pending" && (c.Action == "accept" || c.Action == "reject") {
 			select {
-			case s.answer <- c.Action == "accept":
+			case s.answer <- c:
 			default:
 			}
 		}

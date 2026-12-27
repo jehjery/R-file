@@ -13,7 +13,7 @@ export function createReceiver(downloads, instance = '') {
     worker.lines.close();
     worker = undefined;
   }
-  async function command(action, alias) {
+  async function command(action, alias, pin) {
     if (!['receive', 'rename', 'status', 'accept', 'reject', 'stop'].includes(action))
       throw Error('Invalid action');
     if (action === 'stop') {
@@ -43,10 +43,10 @@ export function createReceiver(downloads, instance = '') {
     child.once('exit', abort);
     try {
       const response = once(lines, 'line', { signal: controller.signal });
-      child.stdin.write(JSON.stringify({ action, alias }) + '\n');
+      child.stdin.write(JSON.stringify({ action, alias, pin }) + '\n');
       const [line] = await response;
       const state = JSON.parse(line);
-      if (['failed', 'done', 'declined'].includes(state.phase)) stop();
+      if (['failed', 'done', 'wrongPin', 'declined'].includes(state.phase)) stop();
       return state;
     } catch {
       stop();
@@ -56,8 +56,8 @@ export function createReceiver(downloads, instance = '') {
       child.off('exit', abort);
     }
   }
-  return (action, alias) => {
-    const result = queue.then(() => command(action, alias));
+  return (action, alias, pin) => {
+    const result = queue.then(() => command(action, alias, pin));
     queue = result.catch(() => {});
     return result;
   };

@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
-import { constants, existsSync } from 'node:fs';
+import { constants, existsSync, createReadStream } from 'node:fs';
 import { createServer as createHttpsServer } from 'node:https';
 import { createServer as createHttpServer } from 'node:http';
 import { request as httpRequest } from 'node:http';
@@ -78,6 +78,14 @@ export async function prepareDirect(paths) {
   return { path, names };
 }
 
+async function fileDigest(path) {
+  const stat = await lstat(path);
+  if (!stat.isFile() || stat.nlink !== 1) throw Error('Unsafe selection');
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
 async function validateLocation(config, direct, root, state) {
   const { path, names, receiving } = direct;
   const rules = selectionRules(names);
@@ -110,7 +118,15 @@ async function validateLocation(config, direct, root, state) {
     const info = await lstat(join(path, name)).catch(e => {
       if (e.code !== 'ENOENT') throw e;
     });
-    if (receiving && !match && info) throw Error('Destination exists');
+    if (receiving && !match && info) {
+      if (
+        !direct.confirmed?.has(name) ||
+        !info.isFile() ||
+        info.nlink !== 1 ||
+        (await fileDigest(join(path, name))) !== direct.confirmed.get(name)
+      )
+        throw Error('Destination exists');
+    }
     if (!receiving && !info) throw Error('Missing source');
     if (info && !(info.isDirectory() || (info.isFile() && info.nlink === 1)))
       throw Error('Unsafe selection');
@@ -719,9 +735,15 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             reply.writeHead(403).end();
             return;
           }
-          if (direct && !['preview', 'commit'].includes(input.phase))
+          if (direct && !['preview', 'compare', 'commit'].includes(input.phase))
             throw Error('Update required');
-          if (input.phase !== 'preview') {
+          let digests;
+          if (input.phase === 'compare' && direct) {
+            digests = [];
+            for (const name of direct.names)
+              digests.push(await fileDigest(join(direct.path, name)));
+          }
+          if (input.phase !== 'preview' && input.phase !== 'compare') {
             peer = input.deviceID;
             const transfer = addPeer(
               local,
@@ -744,6 +766,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             folderID,
             port: local.port,
             names: direct?.names,
+            digests,
           };
           reply.end(
             JSON.stringify(
@@ -793,7 +816,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         'RFILE1.' + Buffer.from(JSON.stringify({ hosts, port, pin, token })).toString('base64url')
       );
     },
-    async join(code, chooseDirectory) {
+    async join(code, chooseDirectory, selected = []) {
       const online = typeof code === 'string' && code.trim().startsWith('RFILE2.');
       const local = await ready();
       const invite = online ? null : decodeInvitation(code);
@@ -805,10 +828,49 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       if (chooseDirectory) {
         preview = await redeem('preview');
         selectionRules(preview.names);
-        const path = await chooseDirectory(preview.names);
+        if (
+          !folderIdPattern.test(preview.folderID) ||
+          !deviceIdPattern.test(preview.deviceID) ||
+          preview.deviceID === local.id
+        )
+          throw Error('Invalid invitation');
+        const config = await local.api('config');
+        const existing = config.folders.find(
+          f =>
+            f.id === preview.folderID &&
+            f.markerName === '.stignore' &&
+            f.devices.some(d => d.deviceID === preview.deviceID)
+        );
+        let path;
+        let confirmed;
+        if (selected.length) {
+          const paths = await localSendPaths(selected);
+          if (!paths.length) throw Error('Invalid selection');
+          if (paths.length === 1 && (await lstat(paths[0])).isDirectory()) {
+            path = paths[0];
+          } else {
+            const target = await prepareDirect(paths);
+            if (selectionRules(target.names) !== selectionRules(preview.names))
+              throw Error('Different selection');
+            path = target.path;
+            if (!existing) {
+              const comparison = await redeem('compare');
+              if (
+                comparison.deviceID !== preview.deviceID ||
+                comparison.folderID !== preview.folderID ||
+                JSON.stringify(comparison.names) !== JSON.stringify(preview.names) ||
+                comparison.digests?.length !== preview.names.length
+              )
+                throw Error('Destination exists');
+              confirmed = new Map(preview.names.map((name, i) => [name, comparison.digests[i]]));
+            }
+          }
+        } else path = existing?.path ?? (await chooseDirectory(preview.names));
         if (!path) return false;
-        direct = { path, names: preview.names, receiving: true };
-        await validateLocation(await local.api('config'), direct, root, state);
+        if (existing && relative(existing.path, path)) throw Error('Different selection');
+        direct = { path, names: preview.names, receiving: true, confirmed };
+        const match = await validateLocation(config, direct, root, state);
+        if (match && match.id !== preview.folderID) throw Error('Different selection');
       }
       const peer = await redeem('commit');
       if (

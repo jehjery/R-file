@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Tệp trùng tên có thể bị ghi đè. Hãy chọn thư mục trống hoặc các tệp có nội dung giống nhau.",
+    "selectionError": "Kiểm tra tên tệp và thư mục đã chọn. Hãy tránh thư mục có quy tắc đồng bộ khác.",
     "lanOnly": "Không tạo được mã Internet. Mã này chỉ dùng được trong cùng mạng nội bộ và hết hạn sau 5 phút.",
     "folderHint": "Hãy chép tệp vào thư mục này để đồng bộ các thay đổi giữa hai máy.",
     "emptyFolder": "Thư mục đồng bộ đang trống",
@@ -2682,7 +2684,9 @@
     "scanFailed": "Không tìm được thiết bị do lỗi mạng. Hãy thử làm mới.",
     "recent": "Gần đây",
     "sent": "Đã gửi xong tất cả tệp.",
-    "pin": "Mã PIN nếu máy nhận yêu cầu",
+    "pin": "PIN tùy chọn (1–12 chữ số)",
+    "enterPin": "Nhập PIN do người gửi cung cấp",
+    "wrongPin": "PIN không đúng. Hãy yêu cầu gửi lại.",
     "shared": "Được chia sẻ với tôi",
     "create": "TẠO LINK",
     "paste": "Với Messenger hoặc Zalo, chọn người nhận rồi dán liên kết vào tin nhắn.",

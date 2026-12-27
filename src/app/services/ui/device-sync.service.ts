@@ -19,7 +19,7 @@ export interface SyncPanel {
 }
 
 type SyncAction = 'invite' | 'join' | 'open' | 'status' | 'panel' | 'disconnect';
-type SyncResult = string | boolean | SyncPanel | null;
+type SyncResult = string | boolean | SyncPanel | { error: string } | null;
 type SyncRequest = (action: SyncAction, payload?: string | string[]) => Promise<SyncResult>;
 
 @Injectable({ providedIn: 'root' })

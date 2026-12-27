@@ -8,7 +8,7 @@ import { createServer } from 'node:https';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { sendFiles, localSend, localSendPaths } from './tree-localsend.mjs';
 
 test('passes a folder and a Unicode file as separate arguments', async t => {
@@ -72,15 +72,20 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
     for await (const part of req) body.push(part);
     const data = Buffer.concat(body).toString();
     requests.push(url.pathname);
-    if (url.pathname === '/api/localsend/v2/prepare-upload') {
-      if (url.searchParams.get('pin') !== '1234') return res.writeHead(401).end();
+    if (url.pathname.endsWith('/pin-rejected')) return res.writeHead(204).end();
+    if (url.pathname.endsWith('/prepare-upload')) return res.writeHead(401).end();
+    if (url.pathname === '/api/localsend/v2/prepare-upload-pin') {
+      assert.equal(url.search, '');
+      const proof = createHmac('sha256', '1234')
+        .update(req.headers['x-rfile-challenge'])
+        .digest('hex');
       const { files, info } = JSON.parse(data);
       senderAlias = info.alias;
       const tokens = {};
       for (const [id, item] of Object.entries(files))
         if (mode === 'all' || id === '0') tokens[id] = item.fileName;
       if (mode === 'changed') await writeFile(file, 'unexpected change');
-      return res.end(JSON.stringify({ sessionId: 'test & id', files: tokens }));
+      return res.end(JSON.stringify({ sessionId: 'test & id', files: tokens, proof }));
     }
     received.push([url.searchParams.get('token'), data, url.searchParams.get('sessionId')]);
     res.end();
@@ -108,6 +113,8 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
     socket.on('error', reject);
   });
   await assert.rejects(sendFiles(peer, [file]), /refused/);
+  await assert.rejects(sendFiles(peer, [file], '1235'), /PIN rejected/);
+  assert.deepEqual(received, []);
   const updates = [];
   assert.equal(
     await sendFiles(

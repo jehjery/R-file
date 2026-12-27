@@ -17,10 +17,11 @@ Chạy bộ cài EXE của phiên bản mới. Hãy để các lượt gửi, nh
 - Gửi và nhận tệp nội bộ ngay trong R-file trên Windows, Ubuntu và Android ARM64. Hai thiết bị cần ở cùng mạng nội bộ và cho phép tìm nhau qua multicast.
   1. Mở R-file trên cả hai thiết bị. Từ 0.3.14, khi ứng dụng mở và đã mở khóa, máy tự chờ nhận. Biểu tượng **Nhận tệp nội bộ** cho biết tên máy và IP. Chọn **Đổi tên** để đặt tên hiển thị cho các thiết bị cùng mạng. Trên Android, cấp quyền quản lý tệp khi được hỏi.
   2. Trên máy gửi, chọn tệp hoặc thư mục cục bộ, bấm **Chia sẻ** và chọn máy trong **Thiết bị lân cận**. Trên máy nhận, chọn **Chấp nhận** hoặc **Từ chối** khi có yêu cầu.
-  3. Nếu không thấy thiết bị, nhập địa chỉ IPv4 hiện trên màn hình nhận vào ô **IP máy nhận** rồi chọn **Tìm theo IP**. Hai máy phải liên lạc được với nhau qua UDP 53317 và cổng HTTPS của phiên nhận.
-  4. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng hộp thoại khi chưa xác nhận sẽ từ chối yêu cầu. Sau mỗi lượt, R-file tự chờ lượt tiếp theo. Thoát ứng dụng để dừng chờ nhận.
+  3. Từ bản 0.3.18, nếu đặt PIN, hãy cập nhật cả hai máy và báo PIN cho người nhận qua kênh riêng. Người nhận nhập đúng PIN rồi bấm **Chấp nhận**. Nếu nhập sai, người gửi cần gửi lại.
+  4. Nếu không thấy thiết bị, nhập địa chỉ IPv4 hiện trên màn hình nhận vào ô **IP máy nhận** rồi chọn **Tìm theo IP**. Hai máy phải liên lạc được với nhau qua UDP 53317 và cổng HTTPS của phiên nhận.
+  5. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng hộp thoại khi chưa xác nhận sẽ từ chối yêu cầu. Sau mỗi lượt, R-file tự chờ lượt tiếp theo. Thoát ứng dụng để dừng chờ nhận.
 - Để chia sẻ qua Internet, chọn **Tạo link**. Máy gửi cần duy trì ứng dụng và kết nối mạng khi phục vụ liên kết.
-- Ghép hai máy bằng mã để đồng bộ các mục đã chọn qua Syncthing. Chọn thư mục đích khi nhập mã. Thao tác xóa có thể lan sang máy còn lại, hãy thử với dữ liệu riêng trước.
+- Ghép hai máy bằng mã để đồng bộ các mục đã chọn qua Syncthing. Trên Windows và Ubuntu, chọn trước thư mục đích hoặc các tệp cùng tên và cùng nội dung rồi nhập mã. Nếu chưa chọn và chưa ghép, R-file sẽ hỏi nơi lưu. Thao tác xóa có thể lan sang máy còn lại, hãy thử với dữ liệu riêng trước.
 
 ## Mã nguồn
 

@@ -4,7 +4,7 @@ import { request as secureRequest } from 'node:https';
 import { isIPv4 } from 'node:net';
 import { connect } from 'node:tls';
 import { once } from 'node:events';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { open, opendir, realpath, lstat } from 'node:fs/promises';
 import { join, basename, relative, posix, win32 } from 'node:path';
@@ -165,7 +165,7 @@ async function discover(addressHint, instance) {
   }
 }
 
-async function post(peer, endpoint, body, size, signal) {
+async function post(peer, endpoint, body, size, signal, headers) {
   const options = {
     signal,
     host: peer.ip,
@@ -175,6 +175,7 @@ async function post(peer, endpoint, body, size, signal) {
     headers: {
       'Content-Type': size === undefined ? 'application/json' : 'application/octet-stream',
       'Content-Length': size ?? body.length,
+      ...headers,
     },
   };
   const secure = peer.protocol === 'https';
@@ -201,7 +202,7 @@ async function post(peer, endpoint, body, size, signal) {
   const reply = once(req, 'response');
   const send = size === undefined ? req.end(body) : pipeline(body, req, { signal });
   const [[res]] = await Promise.all([reply, send]);
-  if (res.statusCode !== 200) {
+  if (res.statusCode !== 200 && res.statusCode !== 204) {
     res.destroy();
     throw Error('Transfer refused');
   }
@@ -234,9 +235,15 @@ export async function sendFiles(peer, paths, pin = '', progress, signal, instanc
   }
   for (const path of await localSendPaths(paths)) await add(path, basename(path));
   if (!sources.size) throw Error('No files');
-  const { sessionId, files: tokens } = await post(
+  if (pin && peer.protocol !== 'https') throw Error('PIN requires HTTPS');
+  const nonce = randomBytes(24).toString('hex');
+  const {
+    sessionId,
+    files: tokens,
+    proof,
+  } = await post(
     peer,
-    'prepare-upload' + (pin ? '?pin=' + pin : ''),
+    pin ? 'prepare-upload-pin' : 'prepare-upload',
     Buffer.from(
       JSON.stringify({
         info: instance
@@ -254,9 +261,23 @@ export async function sendFiles(peer, paths, pin = '', progress, signal, instanc
       })
     ),
     undefined,
-    signal
+    signal,
+    pin ? { 'X-Rfile-Challenge': nonce } : undefined
   );
   if (!sessionId || !tokens) throw Error('No session');
+  if (pin) {
+    const expected = createHmac('sha256', pin).update(nonce).digest('hex');
+    if (
+      typeof proof !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(proof) ||
+      !timingSafeEqual(Buffer.from(expected), Buffer.from(proof))
+    ) {
+      await post(peer, 'pin-rejected', Buffer.alloc(0), undefined, signal, {
+        'X-Rfile-Session': sessionId,
+      }).catch(() => undefined);
+      throw Error('PIN rejected');
+    }
+  }
   const accepted = Object.values(files).filter(
     f => typeof tokens[f.id] === 'string' && tokens[f.id]
   );

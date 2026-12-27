@@ -76,6 +76,23 @@
       }
       @case ('pending') {
         <strong>{{ 'treeShare.incoming' | translate }} · {{ s.sender }}</strong>
+        @if (s.pinRequired) {
+          <input
+            #pinInput
+            type="password"
+            inputmode="numeric"
+            maxlength="12"
+            autocomplete="off"
+            [placeholder]="'treeShare.enterPin' | translate"
+            [attr.aria-label]="'treeShare.enterPin' | translate"
+            (input)="pin.set(pinInput.value)"
+            (keydown.enter)="accept()"
+            [disabled]="inbox.answered()"
+          />
+        }
+      }
+      @case ('wrongPin') {
+        <span class="error-entry">{{ 'treeShare.wrongPin' | translate }}</span>
       }
       @case ('receiving') {
         <strong>{{ s.sender }}</strong
@@ -178,8 +195,8 @@
       matButton="filled"
       type="button"
       data-tone="accent"
-      [disabled]="inbox.answered()"
-      (click)="inbox.run('accept')"
+      [disabled]="inbox.answered() || (s.pinRequired && !validPin())"
+      (click)="accept()"
     >
       {{ 'treeShare.accept' | translate }}
     </button>

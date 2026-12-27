@@ -129,3 +129,19 @@ it('keeps the confirmed Unicode alias across restarts and ignores refused change
   inbox.setEnabled(true);
   expect(receive).toHaveBeenLastCalledWith('receive', 'Máy của Tân');
 });
+
+it('requires digits for a PIN offer, keeps leading zeros and rearms after rejection', async () => {
+  receive
+    .mockResolvedValueOnce({ phase: 'pending', pinRequired: true })
+    .mockResolvedValueOnce({ phase: 'wrongPin' });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(1);
+  for (const pin of ['', undefined, 'abc', '1234567890123'])
+    await inbox.run('accept', undefined, pin);
+  expect(receive).toHaveBeenCalledTimes(1);
+  await inbox.run('accept', undefined, '0012');
+  expect(receive).toHaveBeenLastCalledWith('accept', undefined, '0012');
+  await vi.advanceTimersByTimeAsync(260);
+  expect(receive).toHaveBeenLastCalledWith('receive');
+  expect(inbox.groups()).toEqual([]);
+});

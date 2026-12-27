@@ -323,7 +323,8 @@ test(
       );
       await assert.rejects(pair[1].join(code, () => dirs[1]));
     }
-    await pair[1].join(nextCode, () => dirs[1]);
+    await pair[1].join(nextCode, () => assert.fail('already paired, must not prompt'));
+    await pair[1].join(nextCode, () => assert.fail('selected, must not prompt'), [dirs[1]]);
     for (const i of [0, 1]) {
       assert.equal(await pair[i].openFolder(), dirs[i]);
       assert.equal((await pair[i].panel()).folders.length, 1);
@@ -383,7 +384,7 @@ test(
     for (const i of [1, 2]) {
       const code = await devices[0].invite([folder(0)], 'auto');
       assert.match(code, /^RFILE1\./);
-      await devices[i].join(code, () => dirs[i]);
+      await devices[i].join(code, () => assert.fail('selected, must not prompt'), [dirs[i]]);
       await check(i, 'initial');
       await assert.rejects(readFile(join(dirs[i], 'private.txt')), { code: 'ENOENT' });
     }
@@ -402,5 +403,44 @@ test(
     await unlink(file(1));
     await check(2, undefined);
     await check(0, undefined);
+  }
+);
+
+test(
+  'preselected files join without a picker and conflicting contents stay untouched',
+  { skip: !process.env.RFILE_TEST_SYNCTHING, timeout: 75000 },
+  async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'rfile-preselected-'));
+    const pair = [0, 1].map(i =>
+      createDeviceSync({
+        state: join(dir, 'state' + i),
+        root: join(dir, 'root' + i),
+        binary: process.env.RFILE_TEST_SYNCTHING,
+      })
+    );
+    t.after(async () => {
+      await Promise.allSettled(pair.map(d => d.stop()));
+      await delay(1100);
+      await rm(dir, { recursive: true, maxRetries: 5 });
+    });
+    const files = [0, 1].map(i => join(dir, 'dir' + i, 'Tệp thử.txt'));
+    for (const i of [0, 1]) {
+      await mkdir(join(dir, 'dir' + i));
+      await writeFile(files[i], String(i));
+    }
+    const code = await pair[0].invite([files[0]]);
+    const joinSelected = () => pair[1].join(code, () => assert.fail('must not prompt'), [files[1]]);
+    await assert.rejects(joinSelected(), /Destination exists/);
+    assert.equal(await readFile(files[1], 'utf8'), '1');
+    await writeFile(files[1], '0');
+    assert.equal(await joinSelected(), true);
+    assert.equal(await pair[1].openFolder(), join(dir, 'dir1'));
+    await delay(3000);
+    await writeFile(files[1], 'updated');
+    for (let i = 0; i < 180; i++) {
+      if ((await readFile(files[0], 'utf8')) === 'updated') return;
+      await delay(100);
+    }
+    assert.fail('selected path did not sync');
   }
 );

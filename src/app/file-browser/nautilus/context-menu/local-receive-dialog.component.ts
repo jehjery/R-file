@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
   Injectable,
@@ -43,6 +44,18 @@ interface Receipt {
 })
 export class LocalReceiveDialogComponent {
   readonly inbox = inject<LocalInbox>(MAT_DIALOG_DATA);
+  readonly pin = signal('');
+  constructor() {
+    effect(() => {
+      if (this.inbox.state().phase !== 'pending') this.pin.set('');
+    });
+  }
+  readonly validPin = computed(() => /^[0-9]{1,12}$/.test(this.pin()));
+  accept(): void {
+    if (this.inbox.state().pinRequired && !this.validPin()) return;
+    void this.inbox.run('accept', undefined, this.pin());
+    this.pin.set('');
+  }
   readonly draft = signal<string | null>(null);
   readonly name = computed(() => {
     const value = this.draft()?.trim() ?? '';
@@ -166,24 +179,28 @@ export class LocalInbox implements OnDestroy {
         void this.run('reject');
       } else if (phase === 'receiving' || phase === 'pending') {
         void this.run('stop');
-      } else if (['done', 'declined', 'failed'].includes(phase)) {
+      } else if (['done', 'wrongPin', 'declined', 'failed'].includes(phase)) {
         this.state.set({ phase: 'starting' });
       }
     });
   }
-  async run(action: Action, alias?: string): Promise<void> {
+  async run(action: Action, alias?: string, pin?: string): Promise<void> {
     if (!this.enabled || !this.bridge?.receive) return;
     if (action === 'accept' || action === 'reject') {
       if (this.answered() || this.state().phase !== 'pending') return;
+      if (action === 'accept' && this.state().pinRequired && (!pin || !/^[0-9]{1,12}$/.test(pin)))
+        return;
       this.answered.set(true);
     }
     clearTimeout(this.timer);
     const request = ++this.sequence;
     if (action === 'receive') alias = this.storage.get<string | undefined>('lan.alias', undefined);
     const result =
-      typeof alias === 'string' && alias
-        ? this.bridge.receive(action, alias)
-        : this.bridge.receive(action);
+      action === 'accept' && this.state().pinRequired
+        ? this.bridge.receive(action, undefined, pin)
+        : typeof alias === 'string' && alias
+          ? this.bridge.receive(action, alias)
+          : this.bridge.receive(action);
     const next: LanState = await result.catch(() => ({ phase: 'failed' }));
     if (action === 'rename' && next.alias && next.alias === alias)
       this.storage.set('lan.alias', next.alias);
@@ -204,10 +221,10 @@ export class LocalInbox implements OnDestroy {
       this.receipts.set(recent);
       this.storage.set('lan.receipts', recent);
     }
-    const terminal = ['done', 'declined', 'failed', 'idle'].includes(phase);
+    const terminal = ['done', 'wrongPin', 'declined', 'failed', 'idle'].includes(phase);
     const keepResult =
       this.showing &&
-      ['done', 'declined', 'failed'].includes(this.state().phase) &&
+      ['done', 'wrongPin', 'declined', 'failed'].includes(this.state().phase) &&
       ['starting', 'listening'].includes(phase);
     if (!keepResult) this.state.set(next);
     if (phase === 'pending' && !this.incoming) {

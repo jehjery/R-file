@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "同名のファイルが上書きされる可能性があります。空のフォルダーか、内容が同じファイルを選択してください。",
+    "selectionError": "選択した名前とフォルダーを確認してください。同期ルールが異なるフォルダーは避けてください。",
     "lanOnly": "インターネット用のコードを作成できませんでした。このコードは同じネットワーク内でのみ使用でき、5分後に失効します。",
     "folderHint": "このフォルダーにファイルをコピーすると、両方の端末で変更が同期されます。",
     "emptyFolder": "同期フォルダーは空です",
@@ -5425,7 +5427,9 @@
     "scanFailed": "端末の検索中にネットワークエラーが発生しました。更新してください。",
     "recent": "最近使用",
     "sent": "すべてのファイルを送信しました。",
-    "pin": "受信側で必要な場合は PIN を入力",
+    "pin": "PIN（任意、1～12桁）",
+    "enterPin": "送信者から受け取ったPINを入力",
+    "wrongPin": "PINが違います。再送を依頼してください。",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

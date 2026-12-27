@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Files with matching names could be overwritten. Select an empty folder or files with identical contents.",
+    "selectionError": "Check the selected names and folder. Avoid folders with different sync rules.",
     "lanOnly": "Could not create an Internet code. This code works only on the same local network and expires in 5 minutes.",
     "folderHint": "Changes sync inside this folder. Copy the files you want to sync here.",
     "emptyFolder": "Sync folder is empty",
@@ -69,7 +71,9 @@
     "scanFailed": "Network error during discovery. Try refreshing.",
     "recent": "Recent",
     "sent": "All files sent.",
-    "pin": "PIN if required by the receiver",
+    "pin": "Optional PIN (1–12 digits)",
+    "enterPin": "Enter the PIN from the sender",
+    "wrongPin": "Incorrect PIN. Ask the sender to try again.",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

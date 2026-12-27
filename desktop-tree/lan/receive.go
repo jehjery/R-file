@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -24,6 +25,12 @@ import (
 )
 
 var invalid = errors.New("invalid LocalSend transfer")
+
+func pinProof(pin, nonce string) string {
+	mac := hmac.New(sha256.New, []byte(pin))
+	mac.Write([]byte(nonce))
+	return hex.EncodeToString(mac.Sum(nil))
+}
 
 func certificate() (tls.Certificate, string, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -157,7 +164,14 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 	defer r.mu.Unlock()
 	switch q.URL.Path {
-	case prefix + "prepare-upload":
+	case prefix + "prepare-upload", prefix + "prepare-upload-pin":
+		nonce := q.Header.Get("X-Rfile-Challenge")
+		protected := q.URL.Path == prefix+"prepare-upload-pin"
+		legacy := q.URL.Query().Get("pin")
+		if protected && (len(nonce) != 48 || legacy != "") {
+			w.WriteHeader(400)
+			return
+		}
 		if r.s.snapshot().Phase != "listening" {
 			w.WriteHeader(409)
 			return
@@ -177,27 +191,22 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			st.Sender = o.Info.Alias + " · " + host
 			st.Names = names
 			st.Total = total
+			st.PINRequired = protected || legacy != ""
 			st.Phase = "pending"
 		})
-		var accepted bool
+		var answer command
 		select {
-		case accepted = <-r.s.answer:
+		case answer = <-r.s.answer:
 		case <-r.s.ctx.Done():
 		case <-q.Context().Done():
 		case <-time.After(75 * time.Second):
 		}
-		if !accepted || q.Context().Err() != nil || r.s.ctx.Err() != nil {
+		validPIN := answer.PIN != "" && len(answer.PIN) <= 12 && strings.Trim(answer.PIN, "0123456789") == ""
+		if answer.Action != "accept" || ((protected || legacy != "") && !validPIN) ||
+			(legacy != "" && !hmac.Equal([]byte(legacy), []byte(answer.PIN))) ||
+			q.Context().Err() != nil || r.s.ctx.Err() != nil {
 			r.s.update(func(st *status) { st.Phase = "declined" })
 			w.WriteHeader(403)
-			return
-		}
-		if os.MkdirAll(r.base, 0700) != nil {
-			r.fail(w)
-			return
-		}
-		dir, err := os.MkdirTemp(r.base, "R-file-")
-		if err != nil {
-			r.fail(w)
 			return
 		}
 		r.files = o.Files
@@ -207,10 +216,22 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		for id := range r.files {
 			r.tokens[id] = token()
 		}
-		r.s.update(func(st *status) { st.Phase = "receiving"; st.Destination = dir })
+		r.s.update(func(st *status) { st.Phase = "receiving" })
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"sessionId": r.sessionID, "files": r.tokens})
+		reply := map[string]any{"sessionId": r.sessionID, "files": r.tokens}
+		if protected {
+			reply["proof"] = pinProof(answer.PIN, nonce)
+		}
+		json.NewEncoder(w).Encode(reply)
 		r.waitForFile()
+	case prefix + "pin-rejected":
+		if r.source != host || r.sessionID == "" || q.Header.Get("X-Rfile-Session") != r.sessionID || r.s.snapshot().Phase != "receiving" || r.s.snapshot().Index != 0 {
+			w.WriteHeader(403)
+			return
+		}
+		r.timer.Stop()
+		r.s.update(func(st *status) { st.Phase = "wrongPin" })
+		w.WriteHeader(204)
 	case prefix + "upload":
 		v := q.URL.Query()
 		id := v.Get("fileId")
@@ -220,6 +241,18 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			return
 		}
 		r.timer.Stop()
+		if r.s.snapshot().Index == 0 {
+			if err := os.MkdirAll(r.base, 0700); err != nil {
+				r.fail(w)
+				return
+			}
+			dir, err := os.MkdirTemp(r.base, "R-file-")
+			if err != nil {
+				r.fail(w)
+				return
+			}
+			r.s.update(func(st *status) { st.Destination = dir })
+		}
 		r.s.update(func(st *status) { st.Index++; st.Name = file.Name })
 		if err := r.save(q, file); err != nil {
 			r.fail(w)

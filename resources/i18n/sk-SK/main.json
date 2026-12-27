@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Súbory s rovnakým názvom by sa mohli prepísať. Vyberte prázdny priečinok alebo súbory s rovnakým obsahom.",
+    "selectionError": "Skontrolujte vybraté názvy a priečinok. Vyhnite sa priečinkom s odlišnými pravidlami synchronizácie.",
     "lanOnly": "Nepodarilo sa vytvoriť kód pre internet. Tento kód funguje iba v rovnakej lokálnej sieti a jeho platnosť vyprší o 5 minút.",
     "folderHint": "Skopírujte súbory do tohto priečinka, aby sa zmeny synchronizovali medzi oboma zariadeniami.",
     "emptyFolder": "Synchronizovaný priečinok je prázdny",
@@ -5570,7 +5572,9 @@
     "scanFailed": "Pri vyhľadávaní zariadení nastala chyba siete. Skúste obnoviť zoznam.",
     "recent": "Nedávno použité",
     "sent": "Všetky súbory boli odoslané.",
-    "pin": "PIN, ak ho príjemca vyžaduje",
+    "pin": "Voliteľný PIN (1 až 12 číslic)",
+    "enterPin": "Zadajte PIN od odosielateľa",
+    "wrongPin": "Nesprávny PIN. Požiadajte o opätovné odoslanie.",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

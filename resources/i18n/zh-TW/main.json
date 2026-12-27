@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "同名檔案可能遭到覆寫。請選取空白資料夾或內容相同的檔案。",
+    "selectionError": "請檢查選取的名稱和資料夾，避免使用同步規則不同的資料夾。",
     "lanOnly": "無法產生網際網路配對碼。此配對碼僅限同一區域網路使用，5 分鐘後失效。",
     "folderHint": "將檔案複製到此資料夾，即可在兩台裝置之間同步變更。",
     "emptyFolder": "同步資料夾是空的",
@@ -5425,7 +5427,9 @@
     "scanFailed": "搜尋裝置時發生網路錯誤。請嘗試重新整理。",
     "recent": "最近使用",
     "sent": "所有檔案已傳送。",
-    "pin": "若接收端要求，請輸入 PIN 碼",
+    "pin": "選填 PIN 碼（1–12 位數字）",
+    "enterPin": "輸入傳送者提供的 PIN 碼",
+    "wrongPin": "PIN 碼錯誤。請要求對方重新傳送。",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

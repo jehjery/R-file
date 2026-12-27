@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Des fichiers de même nom risquent d’être écrasés. Choisissez un dossier vide ou des fichiers au contenu identique.",
+    "selectionError": "Vérifiez les noms et le dossier sélectionné. Évitez les dossiers avec des règles de synchronisation différentes.",
     "lanOnly": "Impossible de créer un code Internet. Ce code ne fonctionne que sur le même réseau local et expire dans 5 minutes.",
     "folderHint": "Copiez les fichiers dans ce dossier pour synchroniser les modifications entre les deux appareils.",
     "emptyFolder": "Le dossier de synchronisation est vide",
@@ -5498,7 +5500,9 @@
     "scanFailed": "Erreur réseau pendant la recherche. Essayez d’actualiser la liste.",
     "recent": "Récent",
     "sent": "Tous les fichiers ont été envoyés.",
-    "pin": "Code PIN si le destinataire l’exige",
+    "pin": "Code PIN facultatif (1 à 12 chiffres)",
+    "enterPin": "Entrez le code PIN de l’expéditeur",
+    "wrongPin": "Code PIN incorrect. Demandez un nouvel envoi.",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

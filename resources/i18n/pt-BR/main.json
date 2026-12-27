@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Arquivos de mesmo nome podem ser sobrescritos. Selecione uma pasta vazia ou arquivos com conteúdo idêntico.",
+    "selectionError": "Confira os nomes e a pasta selecionada. Evite pastas com regras de sincronização diferentes.",
     "lanOnly": "Não foi possível criar um código para a Internet. Este código só funciona na mesma rede local e expira em 5 minutos.",
     "folderHint": "Copie os arquivos para esta pasta para sincronizar as alterações entre os dois dispositivos.",
     "emptyFolder": "A pasta de sincronização está vazia",
@@ -5498,7 +5500,9 @@
     "scanFailed": "Erro de rede ao procurar dispositivos. Tente atualizar a lista.",
     "recent": "Recente",
     "sent": "Todos os arquivos foram enviados.",
-    "pin": "PIN se exigido pelo destinatário",
+    "pin": "PIN opcional (1 a 12 dígitos)",
+    "enterPin": "Digite o PIN do remetente",
+    "wrongPin": "PIN incorreto. Peça ao remetente para enviar novamente.",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

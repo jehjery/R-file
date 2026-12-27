@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "同名文件可能被覆盖。请选择空文件夹或内容相同的文件。",
+    "selectionError": "请检查所选名称和文件夹，避免使用同步规则不同的文件夹。",
     "lanOnly": "无法生成互联网配对码。此配对码仅限同一局域网使用，5 分钟后失效。",
     "folderHint": "将文件复制到此文件夹，即可在两台设备之间同步更改。",
     "emptyFolder": "同步文件夹为空",
@@ -5425,7 +5427,9 @@
     "scanFailed": "查找设备时发生网络错误。请尝试刷新。",
     "recent": "最近使用",
     "sent": "所有文件已发送。",
-    "pin": "如接收方要求，请输入 PIN 码",
+    "pin": "可选 PIN 码（1–12 位数字）",
+    "enterPin": "输入发送方提供的 PIN 码",
+    "wrongPin": "PIN 码错误。请让发送方重新发送。",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

@@ -170,6 +170,24 @@ describe('Nautilus context menu paths', () => {
     expect(parsed.searchParams.has('to')).toBe(false);
     expect(parsed.protocol).toBe(provider === 'system' ? 'mailto:' : 'https:');
   });
+  it('passes existing selections with the code and preserves them when the destination conflicts', async () => {
+    const ctx = {
+      canInviteSync: true,
+      syncFiles: signal(['a', 'b']),
+      getFormattedPath: (item: string): string => 'E:/test/' + item,
+      sync: vi.fn().mockResolvedValue({ error: 'treeSync.conflict' }),
+      syncBusy: signal(false),
+      syncStatus: signal(''),
+      syncInput: signal(' RFILE2.example '),
+    };
+    await NautilusContextMenuComponent.prototype.syncDevice.call(
+      ctx as unknown as NautilusContextMenuComponent,
+      'join'
+    );
+    expect(ctx.sync).toHaveBeenCalledWith('join', ['RFILE2.example', 'E:/test/a', 'E:/test/b']);
+    expect(ctx.syncStatus()).toBe('treeSync.conflict');
+    expect(ctx.syncFiles()).toEqual(['a', 'b']);
+  });
   it('trims the invitation and reports a successful pairing', async () => {
     const ctx = {
       sync: vi.fn().mockResolvedValue(true),

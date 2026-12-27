@@ -1,5 +1,7 @@
 {
   "treeSync": {
+    "conflict": "Aynı adlı dosyaların üzerine yazılabilir. Boş bir klasör veya içeriği aynı olan dosyalar seçin.",
+    "selectionError": "Seçilen adları ve klasörü kontrol edin. Farklı eşitleme kuralları olan klasörlerden kaçının.",
     "lanOnly": "İnternet kodu oluşturulamadı. Bu kod yalnızca aynı yerel ağda çalışır ve 5 dakika sonra geçerliliğini yitirir.",
     "folderHint": "Değişikliklerin iki cihaz arasında eşitlenmesi için dosyaları bu klasöre kopyalayın.",
     "emptyFolder": "Eşitleme klasörü boş",
@@ -5497,7 +5499,9 @@
     "scanFailed": "Cihaz ararken ağ hatası oluştu. Listeyi yenilemeyi deneyin.",
     "recent": "Son kullanılan",
     "sent": "Tüm dosyalar gönderildi.",
-    "pin": "Alıcı gerektiriyorsa PIN kodu",
+    "pin": "İsteğe bağlı PIN (1–12 rakam)",
+    "enterPin": "Gönderenin verdiği PIN’i girin",
+    "wrongPin": "PIN yanlış. Gönderenin yeniden göndermesini isteyin.",
     "shared": "Shared with me",
     "create": "CREATE LINK",
     "paste": "For Messenger or Zalo, select a contact and paste the link.",

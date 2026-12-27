@@ -179,7 +179,9 @@ export class NautilusContextMenuComponent {
       data: { sender: localSender, files, shareActions },
     });
   }
-  openSync(items: (FileBrowserItem | null)[] = []): void {
+  openSync(
+    items: (FileBrowserItem | null)[] = this.canInviteSync ? this.shareableSelection() : []
+  ): void {
     if (!this.sync || this.syncBusy() || this.dialog.getDialogById('rfile-device-sync')) return;
     this.syncFiles.set(items.filter((item): item is FileBrowserItem => !!item?.meta.isLocal));
     this.syncInput.set('');
@@ -221,7 +223,7 @@ export class NautilusContextMenuComponent {
     const selection = this.selectedSyncFolderId();
     const result = await this.sync?.('panel', selection || undefined).catch(() => null);
     if (selection !== this.selectedSyncFolderId()) return;
-    if (result && typeof result === 'object') this.syncPanel.set(result);
+    if (result && typeof result === 'object' && 'folders' in result) this.syncPanel.set(result);
   }
 
   async syncDevice(
@@ -237,10 +239,17 @@ export class NautilusContextMenuComponent {
         action === 'invite'
           ? this.syncFiles().map(item => this.getFormattedPath(item))
           : action === 'join'
-            ? this.syncInput().trim()
+            ? this.canInviteSync && this.syncFiles().length
+              ? [
+                  this.syncInput().trim(),
+                  ...this.syncFiles().map(item => this.getFormattedPath(item)),
+                ]
+              : this.syncInput().trim()
             : folder;
       const result = await this.sync(action, payload);
-      if (action === 'invite' && typeof result === 'string') this.syncCode.set(result);
+      if (result && typeof result === 'object' && 'error' in result)
+        this.syncStatus.set(result.error);
+      else if (action === 'invite' && typeof result === 'string') this.syncCode.set(result);
       else if (action === 'join' && result === true) {
         this.syncInput.set('');
         this.syncStatus.set('treeSync.paired');
@@ -295,7 +304,7 @@ export class NautilusContextMenuComponent {
 
   readonly shareableSelection = computed(() => {
     const selected = this.selectionSvc.getSelectedItemsList(this.getActiveFiles());
-    return selected.length > 1 &&
+    return selected.length > 0 &&
       selected.length <= 100 &&
       selected.every(item => item.meta.isLocal)
       ? selected

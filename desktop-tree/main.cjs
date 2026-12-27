@@ -39,9 +39,9 @@ app.whenReady().then(async()=>{
  const receive=createReceiver(app.getPath('downloads'),instance);
  ipcMain.handle('tree:inbox-files',event=>trusted(event)?inboxFiles(app.getPath('downloads')):[]);
  let incoming=false, notice, localAlias;
- ipcMain.handle('tree:receive',async(event,action,alias)=>{
+ ipcMain.handle('tree:receive',async(event,action,alias,pin)=>{
    if(!trusted(event))return false;
-   const state=await receive(action,typeof alias==='string'&&alias.length<=64?alias:undefined);
+   const state=await receive(action,typeof alias==='string'&&alias.length<=64?alias:undefined,typeof pin==='string'&&pin.length<=12?pin:undefined);
    if(state.alias)localAlias=state.alias;
    if(!win.isDestroyed()){
      if(state.phase==='pending'&&!incoming&&!win.isFocused()){
@@ -112,18 +112,23 @@ app.whenReady().then(async()=>{
      }
      if (action === 'status') return sync.paired();
      if (action === 'join') {
-       const joined = await sync.join(code, async names => {
+       const [invitation,...selected]=Array.isArray(code)?code:[code];
+       const joined = await sync.join(invitation, async names => {
          const picked = await dialog.showOpenDialog(win, {
            title: 'R-file ⇄ ' + names.join(', ').slice(0, 180),
            defaultPath: app.getPath('downloads'),
            properties: ['openDirectory', 'createDirectory'],
          });
          return picked.canceled ? undefined : picked.filePaths[0];
-       });
+       },selected);
        return joined || 'cancelled';
      }
      if (action === 'open') return await sync.openFolder(code);
-   } catch {
+   } catch (error) {
+     if(action==='join'||action==='invite'){
+       if(error.message==='Destination exists')return {error:'treeSync.conflict'};
+       if(['Invalid selection','Unsafe selection','Different selection','Overlapping paths','Select items from one folder','Folder mismatch','Unsafe directory'].includes(error.message))return {error:'treeSync.selectionError'};
+     }
      // The pairing UI shows a localized error without exposing credentials.
    }
    return null;

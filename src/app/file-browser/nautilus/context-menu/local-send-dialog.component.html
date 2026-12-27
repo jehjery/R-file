@@ -121,6 +121,7 @@
         <input
           #pin
           type="password"
+          pattern="[0-9]{1,12}"
           inputmode="numeric"
           maxlength="12"
           autocomplete="off"
@@ -134,7 +135,7 @@
               [title]="peer.alias + ' · ' + peer.address"
               type="button"
               data-tone="accent"
-              (click)="send(peer, pin.value)"
+              (click)="pin.reportValidity() && send(peer, pin.value)"
             >
               <mat-icon [svgIcon]="peer.mobile ? 'smartphone' : 'desktop'"></mat-icon>
               <strong class="truncate">{{ peer.alias }}</strong>

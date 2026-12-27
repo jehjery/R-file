@@ -5,7 +5,7 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
  addEventListener('dragstart',e=>{if(e.isTrusted&&e.target.matches?.('.entry-icon-wrapper[draggable=true]'))pressed=true},true);
  for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,()=>pressed=false,true);
  let seq=0;
- contextBridge.exposeInMainWorld('treeFiles',{...(['win32','linux'].includes(process.platform)?{update:(action,version)=>ipcRenderer.invoke('tree:update',action,version),sync:(action,code)=>ipcRenderer.invoke('tree:sync',action,code),inboxFiles:()=>ipcRenderer.invoke('tree:inbox-files'),receive:(action,alias)=>ipcRenderer.invoke('tree:receive',action,alias),localSend:async(id,paths,pin,progress,address)=>{
+ contextBridge.exposeInMainWorld('treeFiles',{...(['win32','linux'].includes(process.platform)?{update:(action,version)=>ipcRenderer.invoke('tree:update',action,version),sync:(action,code)=>ipcRenderer.invoke('tree:sync',action,code),inboxFiles:()=>ipcRenderer.invoke('tree:inbox-files'),receive:(action,alias,pin)=>ipcRenderer.invoke('tree:receive',action,alias,pin),localSend:async(id,paths,pin,progress,address)=>{
    const update=(_,value)=>progress(value);
    if(progress)ipcRenderer.on('tree:localsend-progress',update);
    try{return await ipcRenderer.invoke('tree:localsend',id,paths,pin,address)}

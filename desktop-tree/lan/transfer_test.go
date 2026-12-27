@@ -24,7 +24,13 @@ func TestOffer(t *testing.T) {
 	}
 }
 func TestTransfer(t *testing.T) {
-	for _, accept := range []bool{false, true} {
+	for _, tc := range []struct {
+		pin, input, action string
+		ok                 bool
+	}{
+		{"", "", "reject", false}, {"", "", "accept", true}, {"0012", "", "accept", false}, {"0012", "012", "accept", false}, {"0012", "0012", "accept", true},
+	} {
+		accept := tc.ok
 		receiverState := start()
 		sender := start()
 		dest := filepath.Join(t.TempDir(), "inbox")
@@ -55,7 +61,7 @@ func TestTransfer(t *testing.T) {
 			}
 		}
 		done := make(chan error, 1)
-		go func() { done <- sender.send(p, []string{folder}, "") }()
+		go func() { done <- sender.send(p, []string{folder}, tc.pin) }()
 		end := time.Now().Add(5 * time.Second)
 		for receiverState.snapshot().Phase != "pending" && time.Now().Before(end) {
 			time.Sleep(time.Millisecond * 10)
@@ -66,7 +72,10 @@ func TestTransfer(t *testing.T) {
 		if _, err = os.Stat(dest); !os.IsNotExist(err) {
 			t.Fatal("wrote before approval")
 		}
-		receiverState.answer <- accept
+		if receiverState.snapshot().PINRequired != (tc.pin != "") {
+			t.Fatal("wrong PIN requirement")
+		}
+		receiverState.answer <- command{Action: tc.action, PIN: tc.input}
 		err = <-done
 		st := receiverState.snapshot()
 		if accept {
@@ -80,8 +89,13 @@ func TestTransfer(t *testing.T) {
 			if fi, err := os.Stat(filepath.Join(st.Destination, "Tài liệu", "rỗng")); err != nil || fi.Size() != 0 {
 				t.Fatal("empty file")
 			}
-		} else if err == nil || st.Phase != "declined" {
+		} else if err == nil || (st.Phase != "declined" && st.Phase != "wrongPin") || st.Bytes != 0 {
 			t.Fatal("reject ignored")
+		}
+		if !accept {
+			if _, err = os.Stat(dest); !os.IsNotExist(err) {
+				t.Fatal("created unapproved destination")
+			}
 		}
 		sender.cancel()
 		receiverState.cancel()

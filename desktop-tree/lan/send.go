@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -115,12 +116,16 @@ func (s *session) send(p peer, paths []string, pin string) error {
 	defer client.CloseIdleConnections()
 	base := "https://" + net.JoinHostPort(p.host, strconv.Itoa(p.target.Port)) + prefix
 	prepare := base + "prepare-upload"
+	nonce := token()
 	if pin != "" {
-		prepare += "?pin=" + pin
+		prepare += "-pin"
 	}
 	req, err := http.NewRequestWithContext(s.ctx, "POST", prepare, bytes.NewReader(data))
 	if err != nil {
 		return err
+	}
+	if pin != "" {
+		req.Header.Set("X-Rfile-Challenge", nonce)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
@@ -129,10 +134,21 @@ func (s *session) send(p peer, paths []string, pin string) error {
 	}
 	defer resp.Body.Close()
 	var reply struct {
+		Proof     string            `json:"proof"`
 		SessionID string            `json:"sessionId"`
 		Files     map[string]string `json:"files"`
 	}
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&reply) != nil || reply.SessionID == "" {
+		return invalid
+	}
+	if pin != "" && !hmac.Equal([]byte(reply.Proof), []byte(pinProof(pin, nonce))) {
+		cancel, err := http.NewRequestWithContext(s.ctx, "POST", base+"pin-rejected", nil)
+		if err == nil {
+			cancel.Header.Set("X-Rfile-Session", reply.SessionID)
+			if res, e := client.Do(cancel); e == nil {
+				res.Body.Close()
+			}
+		}
 		return invalid
 	}
 	s.update(func(st *status) { st.Total = total; st.Names = make([]string, len(files)); st.Phase = "sending" })
