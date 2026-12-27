@@ -72,6 +72,53 @@
       <small>{{ s.destination }}</small>
     }
   </section>
+  @if (s.phase === 'listening') {
+    @if (inbox.nearby().length) {
+      <section class="form-section">
+        <div class="section-label">{{ 'treeShare.nearby' | translate }}</div>
+        @for (peer of inbox.nearby(); track peer.id) {
+          <div class="selection-row">
+            <mat-icon [svgIcon]="peer.mobile ? 'smartphone' : 'desktop'"></mat-icon>
+            <strong class="truncate">{{ peer.alias }}</strong>
+            <small class="ml-auto">{{ peer.address }}</small>
+          </div>
+        }
+      </section>
+    }
+    <section class="form-section">
+      <div class="section-label">{{ 'treeShare.receipts' | translate }}</div>
+      @for (group of inbox.groups(); track group[0]) {
+        <details class="transfer" [open]="$first">
+          <summary>
+            <strong
+              ><bdi>{{ group[0] || ('treeShare.unknownSender' | translate) }}</bdi></strong
+            >
+          </summary>
+          @for (batch of group[1]; track batch.destination) {
+            @if (batch.time) {
+              <div class="selection-row">
+                <small>{{ batch.time | date: 'dd/MM/yyyy HH:mm:ss' }}</small>
+                <small class="ml-auto">{{ batch.total | formatFileSize }}</small>
+              </div>
+            }
+            <div class="selection-list">
+              @for (file of batch.names; track $index) {
+                <div class="selection-row">
+                  <mat-icon svgIcon="file"></mat-icon
+                  ><bdi class="truncate" [title]="file">{{ file }}</bdi>
+                </div>
+              }
+            </div>
+            <div class="truncate" [title]="batch.destination">
+              <small>{{ batch.destination }}</small>
+            </div>
+          }
+        </details>
+      } @empty {
+        <div class="empty-state">{{ 'treeShare.noReceipts' | translate }}</div>
+      }
+    </section>
+  }
 </main>
 <footer>
   @if (s.phase === 'pending') {

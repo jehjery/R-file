@@ -1,3 +1,4 @@
+import { opendir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -60,4 +61,31 @@ export function createReceiver(downloads, instance = '') {
     queue = result.catch(() => {});
     return result;
   };
+}
+
+export async function inboxFiles(downloads) {
+  const root = join(downloads, 'R-file');
+  const batches = [];
+  let remaining = 500;
+  async function collect(dir, prefix, names, depth) {
+    const stream = await opendir(dir).catch(() => null);
+    if (!stream) return;
+    for await (const entry of stream) {
+      if (--remaining < 0) break;
+      if (entry.isFile()) names.push(prefix + entry.name);
+      else if (entry.isDirectory() && depth < 16)
+        await collect(join(dir, entry.name), prefix + entry.name + '/', names, depth + 1);
+    }
+  }
+  const folders = await opendir(root).catch(() => null);
+  if (!folders) return [];
+  for await (const folder of folders) {
+    if (!folder.isDirectory() || !/^R-file-\d+$/.test(folder.name)) continue;
+    const destination = join(root, folder.name);
+    const names = [];
+    await collect(destination, '', names, 0);
+    if (names.length) batches.push({ destination, names });
+    if (remaining <= 0 || batches.length >= 50) break;
+  }
+  return batches;
 }

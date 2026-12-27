@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   signal,
   Injectable,
@@ -11,9 +12,19 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialog } from '@angular/material/d
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { DatePipe } from '@angular/common';
+import { LocalStorageService } from '../../../services/ui/state/local-storage.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { FormatFileSizePipe } from '@app/pipes';
-import { localSender, type Action, type LanState } from './lan-bridge';
+import { localSender, type Action, type LanState, type Peer } from './lan-bridge';
+
+interface Receipt {
+  sender: string;
+  destination: string;
+  names: string[];
+  time: number;
+  total: number;
+}
 
 @Component({
   selector: 'app-local-receive-dialog',
@@ -24,6 +35,7 @@ import { localSender, type Action, type LanState } from './lan-bridge';
     MatIconModule,
     MatProgressBarModule,
     TranslatePipe,
+    DatePipe,
     FormatFileSizePipe,
   ],
   templateUrl: './local-receive-dialog.component.html',
@@ -41,6 +53,27 @@ export const LAN_RECEIVER = new InjectionToken('LAN_RECEIVER', {
 export class LocalInbox implements OnDestroy {
   private readonly bridge = inject(LAN_RECEIVER);
   private readonly dialogs = inject(MatDialog);
+  private readonly storage = inject(LocalStorageService);
+  private readonly receipts = signal<Receipt[]>([]);
+  private readonly previous = signal<{ destination: string; names: string[] }[]>([]);
+  readonly nearby = signal<Peer[]>([]);
+  readonly groups = computed(() => {
+    const bySender = new Map<string, Receipt[]>();
+    const known = new Set<string>();
+    for (const receipt of this.receipts()) {
+      known.add(receipt.destination);
+      const list = bySender.get(receipt.sender) ?? [];
+      list.push(receipt);
+      bySender.set(receipt.sender, list);
+    }
+    const older = this.previous().filter(item => !known.has(item.destination));
+    if (older.length)
+      bySender.set(
+        '',
+        older.map(item => ({ ...item, sender: '', time: 0, total: 0 }))
+      );
+    return [...bySender.entries()];
+  });
   private enabled = false;
   private timer?: ReturnType<typeof setTimeout>;
   private sequence = 0;
@@ -53,9 +86,29 @@ export class LocalInbox implements OnDestroy {
     if (!this.bridge?.receive || this.enabled === enabled) return;
     this.enabled = enabled;
     if (enabled) {
+      const saved = this.storage.get<Receipt[]>('lan.receipts', []);
+      this.receipts.set(
+        Array.isArray(saved)
+          ? saved
+              .filter(
+                r =>
+                  r &&
+                  typeof r.sender === 'string' &&
+                  typeof r.destination === 'string' &&
+                  Number.isFinite(r.time) &&
+                  Number.isFinite(r.total) &&
+                  Array.isArray(r.names) &&
+                  r.names.every(n => typeof n === 'string')
+              )
+              .slice(0, 50)
+          : []
+      );
       this.state.set({ phase: 'starting' });
       void this.run('receive');
     } else {
+      this.receipts.set([]);
+      this.previous.set([]);
+      this.nearby.set([]);
       clearTimeout(this.timer);
       ++this.sequence;
       this.incoming = false;
@@ -70,6 +123,21 @@ export class LocalInbox implements OnDestroy {
   open(): void {
     if (!this.enabled || this.showing) return;
     this.showing = true;
+    if (this.bridge?.inboxFiles && !this.incoming) {
+      this.nearby.set([]);
+      void this.bridge
+        .inboxFiles()
+        .then(files => {
+          if (this.enabled && this.showing) this.previous.set(files);
+        })
+        .catch(() => undefined);
+      void this.bridge
+        .localSend()
+        .then(peers => {
+          if (this.enabled && this.showing && Array.isArray(peers)) this.nearby.set(peers);
+        })
+        .catch(() => undefined);
+    }
     const ref = this.dialogs.open(LocalReceiveDialogComponent, {
       id: 'rfile-receive',
       width: '36rem',
@@ -102,6 +170,21 @@ export class LocalInbox implements OnDestroy {
     const next: LanState = await this.bridge.receive(action).catch(() => ({ phase: 'failed' }));
     if (request !== this.sequence) return;
     const phase = next.phase;
+    if (phase === 'done' && next.sender && next.destination && next.names?.length) {
+      const receipt = {
+        sender: next.sender,
+        destination: next.destination,
+        names: next.names,
+        time: Date.now(),
+        total: next.total ?? 0,
+      };
+      const recent = [
+        receipt,
+        ...this.receipts().filter(r => r.destination !== receipt.destination),
+      ].slice(0, 50);
+      this.receipts.set(recent);
+      this.storage.set('lan.receipts', recent);
+    }
     const terminal = ['done', 'declined', 'failed', 'idle'].includes(phase);
     const keepResult =
       this.showing &&

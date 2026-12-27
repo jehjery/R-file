@@ -143,7 +143,10 @@ async function discover(addressHint, instance) {
       await delay(900);
     }
 
-    peers.clear();
+    // The receive panel can discover devices while a send dialog is still open.
+    for (const [id, peer] of peers) {
+      if (peer.expires < Date.now() || peers.size > 192) peers.delete(id);
+    }
     return [...found.values()].map(peer => {
       const id = randomBytes(16).toString('hex');
       peers.set(id, { ...peer, expires: Date.now() + 120000 });

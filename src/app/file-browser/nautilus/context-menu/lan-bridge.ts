@@ -20,6 +20,7 @@ export interface Sender {
     progress?: (value: Progress) => void,
     address?: string
   ) => Promise<Peer[] | boolean>;
+  inboxFiles?: () => Promise<{ destination: string; names: string[] }[]>;
   receive?: (action: Action) => Promise<LanState>;
   closeScan?: () => void;
   cancelLocalSend: () => void;

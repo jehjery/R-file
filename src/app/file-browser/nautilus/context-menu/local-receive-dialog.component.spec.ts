@@ -8,6 +8,7 @@ let inbox: LocalInbox;
 let closed: Subject<void>;
 const open = vi.fn();
 beforeEach(() => {
+  localStorage.removeItem('rcman.lan.receipts');
   vi.useFakeTimers();
   vi.resetAllMocks();
   closed = new Subject();
@@ -23,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   inbox.ngOnDestroy();
+  localStorage.removeItem('rcman.lan.receipts');
   vi.useRealTimers();
 });
 it.each(['accept', 'reject'] as const)(
@@ -74,4 +76,42 @@ it('recovers after failure and ignores a delayed request after teardown', async 
   finish({ phase: 'pending' });
   await vi.advanceTimersByTimeAsync(1000);
   expect(open).not.toHaveBeenCalled();
+});
+
+it('groups completed receipts by alias and IP, preserves names and reloads after unlock', async () => {
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(10);
+  const received = {
+    phase: 'done',
+    sender: 'PC · 192.168.1.2',
+    destination: '/a',
+    names: ['Thử #1.txt', 'b'],
+    total: 11,
+  };
+  for (const state of [
+    received,
+    received,
+    { ...received, destination: '/b' },
+    { ...received, sender: 'PC · 192.168.1.3', destination: '/c' },
+    { ...received, phase: 'declined', destination: '/d' },
+    { ...received, phase: 'failed', destination: '/e' },
+  ]) {
+    receive.mockResolvedValueOnce(state);
+    await inbox.run('status');
+  }
+  inbox.setEnabled(false);
+  expect(inbox.groups()).toEqual([]);
+  inbox.setEnabled(true);
+  expect(inbox.groups().map(([sender, list]) => [sender, list.map(r => r.destination)])).toEqual([
+    ['PC · 192.168.1.3', ['/c']],
+    ['PC · 192.168.1.2', ['/b', '/a']],
+  ]);
+  expect(inbox.groups()[1][1][0].names).toEqual(received.names);
+});
+it('ignores malformed local history and empty transfers', async () => {
+  localStorage.setItem('rcman.lan.receipts', '[null,{}]');
+  receive.mockResolvedValueOnce({ phase: 'done', names: [] });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(inbox.groups()).toEqual([]);
 });

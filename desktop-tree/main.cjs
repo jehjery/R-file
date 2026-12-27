@@ -34,9 +34,10 @@ app.whenReady().then(async()=>{
    return update(action,version);
  });
  const {localSend} = await import('./tree-localsend.mjs');
- const {createReceiver} = await import('./tree-receive.mjs');
+ const {createReceiver,inboxFiles} = await import('./tree-receive.mjs');
  const instance=require('node:crypto').randomBytes(16).toString('hex');
  const receive=createReceiver(app.getPath('downloads'),instance);
+ ipcMain.handle('tree:inbox-files',event=>trusted(event)?inboxFiles(app.getPath('downloads')):[]);
  let incoming=false, notice;
  ipcMain.handle('tree:receive',async(event,action)=>{
    if(!trusted(event))return false;
