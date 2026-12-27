@@ -110,3 +110,14 @@ func TestRejectNonLanDiscovery(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalAlias(t *testing.T) {
+	for _, name := range []string{"", "  ", "bad\nname", "x\u202eexe", "123456789012345678901234567890123"} {
+		if validAlias(name) {
+			t.Errorf("accepted %q", name)
+		}
+	}
+	if !validAlias("Laptop của Tân 🏠") {
+		t.Fatal("valid alias rejected")
+	}
+}

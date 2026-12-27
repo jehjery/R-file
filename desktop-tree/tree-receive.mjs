@@ -13,8 +13,8 @@ export function createReceiver(downloads, instance = '') {
     worker.lines.close();
     worker = undefined;
   }
-  async function command(action) {
-    if (!['receive', 'status', 'accept', 'reject', 'stop'].includes(action))
+  async function command(action, alias) {
+    if (!['receive', 'rename', 'status', 'accept', 'reject', 'stop'].includes(action))
       throw Error('Invalid action');
     if (action === 'stop') {
       stop();
@@ -43,7 +43,7 @@ export function createReceiver(downloads, instance = '') {
     child.once('exit', abort);
     try {
       const response = once(lines, 'line', { signal: controller.signal });
-      child.stdin.write(JSON.stringify({ action }) + '\n');
+      child.stdin.write(JSON.stringify({ action, alias }) + '\n');
       const [line] = await response;
       const state = JSON.parse(line);
       if (['failed', 'done', 'declined'].includes(state.phase)) stop();
@@ -56,8 +56,8 @@ export function createReceiver(downloads, instance = '') {
       child.off('exit', abort);
     }
   }
-  return action => {
-    const result = queue.then(() => command(action));
+  return (action, alias) => {
+    const result = queue.then(() => command(action, alias));
     queue = result.catch(() => {});
     return result;
   };

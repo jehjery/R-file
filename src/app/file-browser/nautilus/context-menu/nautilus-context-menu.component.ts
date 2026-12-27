@@ -175,7 +175,7 @@ export class NautilusContextMenuComponent {
       maxWidth: '94vw',
       maxHeight: '90vh',
       autoFocus: 'dialog',
-      ariaLabel: 'LocalSend',
+      ariaLabelledBy: 'rfile-local-title',
       data: { sender: localSender, files, shareActions },
     });
   }

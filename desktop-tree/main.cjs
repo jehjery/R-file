@@ -38,15 +38,16 @@ app.whenReady().then(async()=>{
  const instance=require('node:crypto').randomBytes(16).toString('hex');
  const receive=createReceiver(app.getPath('downloads'),instance);
  ipcMain.handle('tree:inbox-files',event=>trusted(event)?inboxFiles(app.getPath('downloads')):[]);
- let incoming=false, notice;
- ipcMain.handle('tree:receive',async(event,action)=>{
+ let incoming=false, notice, localAlias;
+ ipcMain.handle('tree:receive',async(event,action,alias)=>{
    if(!trusted(event))return false;
-   const state=await receive(action);
+   const state=await receive(action,typeof alias==='string'&&alias.length<=64?alias:undefined);
+   if(state.alias)localAlias=state.alias;
    if(!win.isDestroyed()){
      if(state.phase==='pending'&&!incoming&&!win.isFocused()){
        win.flashFrame(true);
        if(Notification.isSupported()){
-         notice=new Notification({title:'R-file · LocalSend',body:state.sender,timeoutType:'default'});
+         notice=new Notification({title:'R-file',body:state.sender,timeoutType:'default'});
          notice.once('click',()=>{
            if(!win.isDestroyed()&&incoming){win.show();win.focus()}
          });
@@ -75,7 +76,7 @@ app.whenReady().then(async()=>{
    try{
      return await localSend(id,paths,pin,progress=>{
        if(!wc.isDestroyed())wc.send('tree:localsend-progress',progress);
-     },transfer.signal,undefined,instance);
+     },transfer.signal,undefined,instance,localAlias);
    }finally{transfer=undefined}
  });
  const {createDeviceSync} = await import('./tree-sync.mjs');
@@ -102,7 +103,7 @@ app.whenReady().then(async()=>{
          if (picked.canceled) return '';
          code = picked.filePaths;
        }
-       return await sync.invite(code, true);
+       return await sync.invite(code, 'auto');
      }
      if (action === 'panel') return await sync.panel(code);
      if (action === 'disconnect') {

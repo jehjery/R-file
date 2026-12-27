@@ -12,8 +12,11 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const prefix = "/api/localsend/v2/"
@@ -44,6 +47,12 @@ func identity() device {
 		suffix = token()
 	}
 	return device{"R-file " + runtime.GOOS + " " + suffix[:6], "2.0", kind, 53317, "http", token(), false, instance}
+}
+
+func validAlias(name string) bool {
+	return strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= 32 && strings.IndexFunc(name, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+	}) < 0
 }
 
 type item struct {
@@ -94,8 +103,8 @@ func start() *session {
 }
 
 type command struct {
-	Action, ID, PIN, Address string
-	Paths                    []string
+	Action, ID, PIN, Address, Alias string
+	Paths                           []string
 }
 
 func main() {
@@ -115,6 +124,9 @@ func main() {
 		}
 		if s == nil && (c.Action == "receive" || c.Action == "scan") {
 			s = start()
+			if validAlias(c.Alias) {
+				s.state.Alias = strings.TrimSpace(c.Alias)
+			}
 			if c.Action == "receive" {
 				s.state.Phase = "starting"
 				go func(x *session) {
@@ -141,6 +153,9 @@ func main() {
 		if s == nil {
 			out.Encode(status{Phase: "idle"})
 			continue
+		}
+		if (c.Action == "rename" || c.Action == "send") && validAlias(c.Alias) {
+			s.update(func(st *status) { st.Alias = strings.TrimSpace(c.Alias) })
 		}
 		st := s.snapshot()
 		if st.Phase == "pending" && (c.Action == "accept" || c.Action == "reject") {
@@ -193,7 +208,7 @@ func (m meter) Read(p []byte) (int, error) {
 
 var enableLoopback func(*net.UDPConn)
 
-func multicast(ctx context.Context, announce device, address string, onDevice func(device, *net.UDPAddr)) error {
+func multicast(ctx context.Context, announce device, address string, receiver *session, onDevice func(device, *net.UDPAddr)) error {
 
 	var conn *net.UDPConn
 	var err error
@@ -254,6 +269,12 @@ func multicast(ctx context.Context, announce device, address string, onDevice fu
 			continue
 		}
 		if !announce.Announce && d.Announce {
+			if receiver != nil {
+				if name := receiver.snapshot().Alias; name != announce.Alias {
+					announce.Alias = name
+					packet, _ = json.Marshal(announce)
+				}
+			}
 			conn.WriteToUDP(packet, addr)
 			if addr.Port == group.Port {
 				conn.WriteToUDP(packet, group)

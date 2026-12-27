@@ -314,7 +314,16 @@ test(
     };
     await check(file(1, 0), 'one');
     await check(file(1, 1), 'two');
-    await pair[1].join(await send(), () => dirs[1]);
+    const nextCode = await send();
+    assert.notEqual(nextCode, code);
+    if (process.env.RFILE_TEST_WAN === '1') {
+      assert.equal(
+        decodeRemoteInvitation(code).endpoint,
+        decodeRemoteInvitation(nextCode).endpoint
+      );
+      await assert.rejects(pair[1].join(code, () => dirs[1]));
+    }
+    await pair[1].join(nextCode, () => dirs[1]);
     for (const i of [0, 1]) {
       assert.equal(await pair[i].openFolder(), dirs[i]);
       assert.equal((await pair[i].panel()).folders.length, 1);
@@ -327,5 +336,71 @@ test(
       await check(file(1 - i, i), 'new' + i);
       assert.ok(!(await readdir(dirs[i])).includes(i ? 'private.txt' : 'private2.txt'));
     }
+  }
+);
+
+test(
+  'three devices share one selected folder, resume offline edits and never include siblings',
+  { skip: !process.env.RFILE_TEST_SYNCTHING, timeout: 130000 },
+  async t => {
+    const fixture = await mkdtemp(join(tmpdir(), 'rfile-three-'));
+    const dirs = ['Máy A', 'Máy B', 'Máy C'].map(d => join(fixture, d));
+    const start = i =>
+      createDeviceSync({
+        state: join(fixture, 'state' + i),
+        root: join(fixture, 'root' + i),
+        binary: process.env.RFILE_TEST_SYNCTHING,
+        tunnel: async () => {
+          throw Error('offline');
+        },
+      });
+    const devices = dirs.map((_, i) => start(i));
+    t.after(async () => {
+      await Promise.allSettled(devices.map(d => d.stop()));
+      await delay(1200);
+      await rm(fixture, { recursive: true, maxRetries: 5 });
+    });
+    for (const dir of dirs) await mkdir(dir);
+    const folder = i => join(dirs[i], 'Dự án');
+    const file = i => join(folder(i), 'nested', 'tên #1.txt');
+    await mkdir(join(folder(0), 'nested'), { recursive: true });
+    await writeFile(file(0), 'initial');
+    await writeFile(join(dirs[0], 'private.txt'), 'no');
+    const check = async (i, value) => {
+      const now = Date.now();
+      while (Date.now() - now < 30000) {
+        const actual = await readFile(file(i), 'utf8').catch(e => {
+          if (e.code !== 'ENOENT') throw e;
+        });
+        if (actual === value) {
+          console.log('peer', i, value ?? 'delete', Date.now() - now);
+          return;
+        }
+        await delay(80);
+      }
+      assert.fail('peer ' + i + ' timed out on ' + value);
+    };
+    for (const i of [1, 2]) {
+      const code = await devices[0].invite([folder(0)], 'auto');
+      assert.match(code, /^RFILE1\./);
+      await devices[i].join(code, () => dirs[i]);
+      await check(i, 'initial');
+      await assert.rejects(readFile(join(dirs[i], 'private.txt')), { code: 'ENOENT' });
+    }
+    const [shared] = (await devices[0].panel()).folders;
+    assert.equal((await devices[0].panel(shared.id)).folders.length, 1);
+    await writeFile(file(2), 'from C');
+    await check(1, 'from C');
+    await devices[1].stop();
+    await delay(1500);
+    await writeFile(file(0), 'offline');
+    await check(2, 'offline');
+    assert.equal((await devices[0].panel(shared.id)).folders[0].progress?.outgoing, undefined);
+    devices[1] = start(1);
+    await devices[1].resume();
+    await check(1, 'offline');
+    await unlink(file(1));
+    await check(2, undefined);
+    await check(0, undefined);
   }
 );

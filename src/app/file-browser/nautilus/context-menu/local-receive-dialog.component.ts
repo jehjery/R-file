@@ -43,6 +43,18 @@ interface Receipt {
 })
 export class LocalReceiveDialogComponent {
   readonly inbox = inject<LocalInbox>(MAT_DIALOG_DATA);
+  readonly draft = signal<string | null>(null);
+  readonly name = computed(() => {
+    const value = this.draft()?.trim() ?? '';
+    return Array.from(value).length <= 32 && !/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(value)
+      ? value
+      : '';
+  });
+  async save(): Promise<void> {
+    if (!this.name() || this.inbox.state().phase !== 'listening') return;
+    await this.inbox.run('rename', this.name());
+    this.draft.set(null);
+  }
 }
 
 export const LAN_RECEIVER = new InjectionToken('LAN_RECEIVER', {
@@ -159,7 +171,7 @@ export class LocalInbox implements OnDestroy {
       }
     });
   }
-  async run(action: Action): Promise<void> {
+  async run(action: Action, alias?: string): Promise<void> {
     if (!this.enabled || !this.bridge?.receive) return;
     if (action === 'accept' || action === 'reject') {
       if (this.answered() || this.state().phase !== 'pending') return;
@@ -167,7 +179,14 @@ export class LocalInbox implements OnDestroy {
     }
     clearTimeout(this.timer);
     const request = ++this.sequence;
-    const next: LanState = await this.bridge.receive(action).catch(() => ({ phase: 'failed' }));
+    if (action === 'receive') alias = this.storage.get<string | undefined>('lan.alias', undefined);
+    const result =
+      typeof alias === 'string' && alias
+        ? this.bridge.receive(action, alias)
+        : this.bridge.receive(action);
+    const next: LanState = await result.catch(() => ({ phase: 'failed' }));
+    if (action === 'rename' && next.alias && next.alias === alias)
+      this.storage.set('lan.alias', next.alias);
     if (request !== this.sequence) return;
     const phase = next.phase;
     if (phase === 'done' && next.sender && next.destination && next.names?.length) {

@@ -586,7 +586,11 @@
           <div class="empty-state">{{ 'treeSync.noFolders' | translate }}</div>
         }
       </div>
-      <p>{{ 'treeSync.details' | translate }}</p>
+      <p>
+        {{
+          (syncCode().startsWith('RFILE1.') ? 'treeSync.lanOnly' : 'treeSync.details') | translate
+        }}
+      </p>
       @if (syncFiles().length) {
         <p>{{ 'treeSync.sendOnPairing' | translate }}</p>
         <div class="share-files">

@@ -347,7 +347,8 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       }
       const config = await local.api('config');
       const existing = config.folders.find(folder => folder.id === folderID);
-      if (existing && !existing.devices.some(device => device.deviceID === deviceID)) {
+      const knownPeer = existing?.devices.some(device => device.deviceID === deviceID);
+      if (existing && !knownPeer && (!direct || direct.receiving)) {
         throw Error('Folder identifier already in use');
       }
       if (direct) {
@@ -355,7 +356,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         if ((existing || match) && (!match || match.id !== folderID))
           throw Error('Folder mismatch');
       } else if (existing?.markerName === '.stignore') throw Error('Selection required');
-      if (existing) return;
+      if (knownPeer) return;
       if (!config.devices.some(device => device.deviceID === deviceID)) {
         const device = await local.api('config/defaults/device');
         config.devices.push({
@@ -364,23 +365,27 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           addresses: host === null ? ['dynamic'] : ['tcp://' + host + ':' + port, 'dynamic'],
         });
       }
-      const folder = await local.api('config/defaults/folder');
-      const path = direct ? direct.path : join(root, folderID);
-      if (direct) await writeRules(direct);
-      else await mkdir(path, { recursive: true });
-      config.folders.push({
-        ...folder,
-        ...fastSyncSettings,
-        id: folderID,
-        path,
-        label: direct ? 'R-file · ' + basename(path) : 'R-file ' + folderID.slice(-8),
-        type: 'sendreceive',
-        ignorePerms: true,
-        devices: [{ deviceID: local.id }, { deviceID }],
-        ...(direct
-          ? { markerName: '.stignore', versioning: { ...folder.versioning, type: '' } }
-          : { versioning: { ...folder.versioning, type: 'simple', params: { keep: '5' } } }),
-      });
+      if (existing) {
+        existing.devices.push({ deviceID });
+      } else {
+        const folder = await local.api('config/defaults/folder');
+        const path = direct ? direct.path : join(root, folderID);
+        if (direct) await writeRules(direct);
+        else await mkdir(path, { recursive: true });
+        config.folders.push({
+          ...folder,
+          ...fastSyncSettings,
+          id: folderID,
+          path,
+          label: direct ? 'R-file · ' + basename(path) : 'R-file ' + folderID.slice(-8),
+          type: 'sendreceive',
+          ignorePerms: true,
+          devices: [{ deviceID: local.id }, { deviceID }],
+          ...(direct
+            ? { markerName: '.stignore', versioning: { ...folder.versioning, type: '' } }
+            : { versioning: { ...folder.versioning, type: 'simple', params: { keep: '5' } } }),
+        });
+      }
       await local.api('config', 'PUT', config);
       await appendHistory('paired', folderID).catch(() => {});
     });
@@ -417,24 +422,24 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       ]);
       const owned = folders.filter(isManagedFolder);
       const activeFolder = owned.find(folder => folder.id === selectedFolder);
-      const activePeer = activeFolder?.devices.find(
-        device =>
-          device.deviceID !== local.id &&
-          connections.connections?.[device.deviceID]?.connected === true
-      );
+      const remotePeers =
+        activeFolder?.devices.filter(device => device.deviceID !== local.id) ?? [];
       const progress =
         activeFolder &&
         Promise.all([
           local.api('db/completion?folder=' + activeFolder.id).catch(() => null),
-          activePeer &&
-            local
-              .api(
-                'db/completion?folder=' +
-                  activeFolder.id +
-                  '&device=' +
-                  encodeURIComponent(activePeer.deviceID)
-              )
-              .catch(() => null),
+          ...remotePeers.map(({ deviceID }) =>
+            connections.connections?.[deviceID]?.connected
+              ? local
+                  .api(
+                    'db/completion?folder=' +
+                      activeFolder.id +
+                      '&device=' +
+                      encodeURIComponent(deviceID)
+                  )
+                  .catch(() => null)
+              : null
+          ),
         ]);
       const changes = eventStreams.flat().flatMap(({ type, data, time }) => {
         if (
@@ -486,7 +491,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       });
       saveTail = save.catch(() => {});
       const savedHistory = await save;
-      const [localCompletion, peerCompletion] = progress ? await progress : [];
+      const [localCompletion, ...peerCompletions] = progress ? await progress : [];
       for (const [index, events] of eventStreams.entries()) {
         const lastId = events.at(-1)?.id;
         if (Number.isSafeInteger(lastId)) {
@@ -504,8 +509,8 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
                   items: localCompletion.globalItems,
                   incoming: localCompletion.needItems + localCompletion.needDeletes,
                   outgoing:
-                    peerCompletion?.remoteState === 'valid'
-                      ? peerCompletion.needItems + peerCompletion.needDeletes
+                    peerCompletions.length && peerCompletions.every(p => p?.remoteState === 'valid')
+                      ? peerCompletions.reduce((sum, p) => sum + p.needItems + p.needDeletes, 0)
                       : undefined,
                 }
               : undefined,
@@ -651,7 +656,6 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         .slice(0, 8);
       if (!online && !hosts.length) throw Error('No private LAN address');
       const local = await ready();
-      await closeInvitation();
       const cert = online ? undefined : await readFile(join(state, 'https-cert.pem'));
       const key = online ? undefined : await readFile(join(state, 'https-key.pem'));
       const pin = cert ? new X509Certificate(cert).fingerprint256 : undefined;
@@ -669,79 +673,106 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       }
       let expires = 0;
       let peer;
-      const server = (online ? createHttpServer : createHttpsServer)(
-        { cert, key, requestTimeout: 8000, headersTimeout: 5000 },
-        async (request, reply) => {
-          try {
-            if (online && request.method === 'GET' && request.url === '/ready') {
-              reply.writeHead(204, { 'X-RFile-Pairing': '1', 'Cache-Control': 'no-store' }).end();
-              return;
-            }
-            if (request.method !== 'POST' || request.url !== '/pair' || Date.now() >= expires) {
-              reply.writeHead(404).end();
-              return;
-            }
-            const packet = await readJson(request);
-            const input = online ? openPairing(secret, 'rfile-request', packet.envelope) : packet;
-            if (
-              (online
-                ? typeof input.nonce !== 'string' || !/^[a-f\d]{32}$/.test(input.nonce)
-                : typeof input.token !== 'string' ||
-                  !/^[a-f\d]{64}$/.test(input.token) ||
-                  !timingSafeEqual(Buffer.from(input.token), Buffer.from(token))) ||
-              typeof input.deviceID !== 'string' ||
-              !deviceIdPattern.test(input.deviceID) ||
-              (!online &&
-                (!validPort(input.port) || !privateAddress(request.socket.remoteAddress))) ||
-              input.deviceID === local.id ||
-              (peer && peer !== input.deviceID)
-            ) {
-              reply.writeHead(403).end();
-              return;
-            }
-            if (direct && !['preview', 'commit'].includes(input.phase))
-              throw Error('Update required');
-            if (input.phase !== 'preview') {
-              peer = input.deviceID;
-              const transfer = addPeer(
-                local,
-                peer,
-                folderID,
-                online ? null : request.socket.remoteAddress,
-                input.port,
-                direct
-              );
-              if (invitation?.server === server) invitation.transfer = transfer;
-              await transfer;
-              if (invitation?.server === server) invitation.paired = true;
-            }
-            reply.writeHead(200, {
-              'Content-Type': 'application/json',
-              'Cache-Control': 'no-store',
-            });
-            const payload = {
-              deviceID: local.id,
+      // Reuse a live tunnel after pairing, but rotate the invitation secret and handler.
+      const reuse = online && invitation?.paired && invitation.relay?.active ? invitation : null;
+      if (reuse) {
+        clearTimeout(reuse.timer);
+        reuse.server.off('request', reuse.handler);
+        reuse.server.closeAllConnections();
+        invitation = undefined;
+      } else await closeInvitation();
+      const server =
+        reuse?.server ??
+        (online ? createHttpServer : createHttpsServer)({
+          cert,
+          key,
+          requestTimeout: 8000,
+          headersTimeout: 5000,
+        });
+      const handler = async (request, reply) => {
+        try {
+          if (online && request.method === 'GET' && request.url === '/ready') {
+            reply.writeHead(204, { 'X-RFile-Pairing': '1', 'Cache-Control': 'no-store' }).end();
+            return;
+          }
+          if (request.method !== 'POST' || request.url !== '/pair' || Date.now() >= expires) {
+            reply.writeHead(404).end();
+            return;
+          }
+          const packet = await readJson(request);
+          if (invitation?.handler !== handler || Date.now() >= expires)
+            throw Error('Expired invitation');
+          const input = online ? openPairing(secret, 'rfile-request', packet.envelope) : packet;
+          if (
+            (online
+              ? typeof input.nonce !== 'string' || !/^[a-f\d]{32}$/.test(input.nonce)
+              : typeof input.token !== 'string' ||
+                !/^[a-f\d]{64}$/.test(input.token) ||
+                !timingSafeEqual(Buffer.from(input.token), Buffer.from(token))) ||
+            typeof input.deviceID !== 'string' ||
+            !deviceIdPattern.test(input.deviceID) ||
+            (!online &&
+              (!validPort(input.port) || !privateAddress(request.socket.remoteAddress))) ||
+            input.deviceID === local.id ||
+            (peer && peer !== input.deviceID)
+          ) {
+            reply.writeHead(403).end();
+            return;
+          }
+          if (direct && !['preview', 'commit'].includes(input.phase))
+            throw Error('Update required');
+          if (input.phase !== 'preview') {
+            peer = input.deviceID;
+            const transfer = addPeer(
+              local,
+              peer,
               folderID,
-              port: local.port,
-              names: direct?.names,
-            };
-            reply.end(
-              JSON.stringify(
-                online
-                  ? { envelope: sealPairing(secret, 'rfile-reply:' + input.nonce, payload) }
-                  : payload
-              )
+              online ? null : request.socket.remoteAddress,
+              input.port,
+              direct
             );
-          } catch {
-            reply.writeHead(400).end();
+            if (invitation?.handler === handler) invitation.transfer = transfer;
+            await transfer;
+            if (invitation?.handler === handler) invitation.paired = true;
+          }
+          reply.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          });
+          const payload = {
+            deviceID: local.id,
+            folderID,
+            port: local.port,
+            names: direct?.names,
+          };
+          reply.end(
+            JSON.stringify(
+              online
+                ? { envelope: sealPairing(secret, 'rfile-reply:' + input.nonce, payload) }
+                : payload
+            )
+          );
+        } catch {
+          reply.writeHead(400).end();
+        }
+      };
+      server.on('request', handler);
+      let port;
+      let relay = reuse?.relay;
+      try {
+        port = reuse
+          ? server.address().port
+          : await listen(server, online ? '127.0.0.1' : '0.0.0.0');
+        if (online && !reuse) {
+          try {
+            relay = await tunnel(port);
+          } catch (error) {
+            if (online !== 'auto' || !hosts.length || stopping) throw error;
+            server.close();
+            server.closeAllConnections();
+            return this.invite(paths, false);
           }
         }
-      );
-      let port;
-      let relay;
-      try {
-        port = await listen(server, online ? '127.0.0.1' : '0.0.0.0');
-        if (online) relay = await tunnel(port);
         if (stopping) throw Error('Sync is closing');
       } catch (error) {
         server.close();
@@ -751,6 +782,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       }
       expires = Date.now() + invitationPeriod;
       invitation = {
+        handler,
         server,
         relay,
         paired: false,

@@ -138,7 +138,11 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
   ]);
   assert.equal(requests.filter(p => p === '/api/localsend/v2/upload').length, 3);
   mode = 'partial';
-  assert.equal(await sendFiles(peer, [file, folder], '1234'), false);
+  assert.equal(
+    await sendFiles(peer, [file, folder], '1234', undefined, undefined, 'abc123', 'Tân - PC'),
+    false
+  );
+  assert.equal(senderAlias, 'Tân - PC');
   assert.equal(received.length, 4);
   mode = 'changed';
   await assert.rejects(sendFiles(peer, [file], '1234'), /File changed/);

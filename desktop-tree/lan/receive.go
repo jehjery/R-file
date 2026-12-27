@@ -85,10 +85,14 @@ func (s *session) receive(inbox string) error {
 	s.update(func(st *status) {
 		st.Addresses = addresses
 		st.Phase = "listening"
-		st.Alias = me.Alias
+		if st.Alias == "" {
+			st.Alias = me.Alias
+		} else {
+			me.Alias = st.Alias
+		}
 		st.Destination = inbox
 	})
-	go func() { result <- multicast(ctx, me, "", nil) }()
+	go func() { result <- multicast(ctx, me, "", s, nil) }()
 	select {
 	case <-ctx.Done():
 		return nil
@@ -142,7 +146,9 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		return
 	}
 	if q.URL.Path == prefix+"register" {
-		json.NewEncoder(w).Encode(r.me)
+		me := r.me
+		me.Alias = r.s.snapshot().Alias
+		json.NewEncoder(w).Encode(me)
 		return
 	}
 	if !r.mu.TryLock() {

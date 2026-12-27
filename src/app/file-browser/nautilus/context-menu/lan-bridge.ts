@@ -21,11 +21,11 @@ export interface Sender {
     address?: string
   ) => Promise<Peer[] | boolean>;
   inboxFiles?: () => Promise<{ destination: string; names: string[] }[]>;
-  receive?: (action: Action) => Promise<LanState>;
+  receive?: (action: Action, alias?: string) => Promise<LanState>;
   closeScan?: () => void;
   cancelLocalSend: () => void;
 }
-export type Action = 'receive' | 'accept' | 'reject' | 'stop' | 'status';
+export type Action = 'rename' | 'receive' | 'accept' | 'reject' | 'stop' | 'status';
 export interface LanState {
   phase: string;
   alias?: string;
@@ -73,8 +73,11 @@ export class AndroidLan implements Sender {
     );
     return result;
   }
-  receive(action: Action): Promise<LanState> {
-    return this.command(action, {}, this.inbox);
+  private alias?: string;
+  async receive(action: Action, alias?: string): Promise<LanState> {
+    const state = await this.command(action, { alias }, this.inbox);
+    if (state.alias) this.alias = state.alias;
+    return state;
   }
   closeScan(): void {
     this.cancelLocalSend();
@@ -93,6 +96,7 @@ export class AndroidLan implements Sender {
     const current = ++this.generation;
     let state = await this.command(id ? 'send' : 'scan', {
       address,
+      alias: this.alias,
       id,
       paths: paths?.map(path => path.replace(/\/+$/, '')),
       pin,

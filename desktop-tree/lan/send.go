@@ -28,7 +28,7 @@ func scan(parent context.Context, address string) ([]peer, error) {
 	me := identity()
 	me.Announce = true
 	seen := make(map[string]bool)
-	err := multicast(ctx, me, address, func(d device, addr *net.UDPAddr) {
+	err := multicast(ctx, me, address, nil, func(d device, addr *net.UDPAddr) {
 		if d.Announce || len(peers) >= 64 || len(d.Alias) > 128 || d.Port < 1024 || d.Port > 65535 || !strings.HasPrefix(d.Version, "2.") || d.Protocol != "https" {
 			return
 		}
@@ -98,7 +98,11 @@ func (s *session) send(p peer, paths []string, pin string) error {
 			return err
 		}
 	}
-	o := offer{identity(), files}
+	me := identity()
+	if alias := s.snapshot().Alias; alias != "" {
+		me.Alias = alias
+	}
+	o := offer{me, files}
 	_, total, err := validOffer(o)
 	if err != nil {
 		return err

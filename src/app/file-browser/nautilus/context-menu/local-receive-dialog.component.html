@@ -15,7 +15,51 @@
 <main>
   <section class="form-section transfer" role="status" aria-live="polite">
     @if (s.alias) {
-      <div class="section-label"><mat-icon svgIcon="satellite-dish"></mat-icon>{{ s.alias }}</div>
+      @if (draft() !== null && s.phase === 'listening') {
+        <div class="selection-row">
+          <input
+            #deviceName
+            type="text"
+            autocomplete="off"
+            maxlength="64"
+            [value]="draft()"
+            (input)="draft.set(deviceName.value)"
+            (keydown.enter)="save()"
+            [attr.aria-label]="'treeShare.deviceName' | translate"
+          />
+          <button
+            matButton="filled"
+            type="button"
+            data-tone="accent"
+            [disabled]="!name()"
+            (click)="save()"
+          >
+            {{ 'common.save' | translate }}
+          </button>
+          <button matButton="text" type="button" (click)="draft.set(null)">
+            {{ 'common.cancel' | translate }}
+          </button>
+        </div>
+        <small>{{ 'treeShare.nameHint' | translate }}</small>
+      } @else {
+        <div class="selection-row">
+          <mat-icon svgIcon="satellite-dish"></mat-icon>
+          <strong class="truncate" [title]="s.alias"
+            ><bdi>{{ s.alias }}</bdi></strong
+          >
+          @if (s.phase === 'listening') {
+            <button
+              matButton="text"
+              type="button"
+              data-tone="accent"
+              class="ml-auto"
+              (click)="draft.set(s.alias)"
+            >
+              {{ 'nautilus.contextMenu.rename' | translate }}
+            </button>
+          }
+        </div>
+      }
     }
     @switch (s.phase) {
       @case ('starting') {

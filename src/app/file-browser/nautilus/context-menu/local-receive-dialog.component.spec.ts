@@ -9,6 +9,7 @@ let closed: Subject<void>;
 const open = vi.fn();
 beforeEach(() => {
   localStorage.removeItem('rcman.lan.receipts');
+  localStorage.removeItem('rcman.lan.alias');
   vi.useFakeTimers();
   vi.resetAllMocks();
   closed = new Subject();
@@ -25,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   inbox.ngOnDestroy();
   localStorage.removeItem('rcman.lan.receipts');
+  localStorage.removeItem('rcman.lan.alias');
   vi.useRealTimers();
 });
 it.each(['accept', 'reject'] as const)(
@@ -114,4 +116,16 @@ it('ignores malformed local history and empty transfers', async () => {
   inbox.setEnabled(true);
   await vi.advanceTimersByTimeAsync(10);
   expect(inbox.groups()).toEqual([]);
+});
+
+it('keeps the confirmed Unicode alias across restarts and ignores refused changes', async () => {
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(10);
+  receive.mockResolvedValue({ phase: 'listening', alias: 'Máy của Tân' });
+  await inbox.run('rename', 'Máy của Tân');
+  expect(receive).toHaveBeenLastCalledWith('rename', 'Máy của Tân');
+  await inbox.run('rename', 'other');
+  inbox.setEnabled(false);
+  inbox.setEnabled(true);
+  expect(receive).toHaveBeenLastCalledWith('receive', 'Máy của Tân');
 });

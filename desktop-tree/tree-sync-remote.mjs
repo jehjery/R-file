@@ -114,7 +114,13 @@ export function openPairingTunnel(port) {
         }).catch(() => undefined);
         if (check?.status === 204 && check.headers.get('X-RFile-Pairing') === '1') {
           clearTimeout(timer);
-          resolve({ endpoint, stop });
+          resolve({
+            endpoint,
+            stop,
+            get active() {
+              return !closed;
+            },
+          });
           return;
         }
         await check?.body?.cancel().catch(() => {});

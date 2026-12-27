@@ -1,6 +1,6 @@
 <header data-tone="accent">
   <mat-icon svgIcon="satellite-dish"></mat-icon>
-  <strong>{{
+  <strong id="rfile-local-title">{{
     (data.shareActions ? 'nautilus.contextMenu.share' : 'treeShare.localSend') | translate
   }}</strong>
   <button
@@ -67,6 +67,9 @@
   @if (!sending() && status() !== 'treeShare.sent') {
     <section class="form-section">
       <div class="section-label">
+        @if (data.shareActions) {
+          {{ 'treeShare.localSend' | translate }} ·
+        }
         {{ 'treeShare.nearby' | translate }}
         <button
           type="button"
@@ -128,13 +131,14 @@
           @for (peer of peers(); track peer.id) {
             <button
               class="receiver"
+              [title]="peer.alias + ' · ' + peer.address"
               type="button"
               data-tone="accent"
               (click)="send(peer, pin.value)"
             >
               <mat-icon [svgIcon]="peer.mobile ? 'smartphone' : 'desktop'"></mat-icon>
               <strong class="truncate">{{ peer.alias }}</strong>
-              <small>{{ peer.address }}</small>
+              <small class="truncate">{{ peer.address }}</small>
               @if (peer.recent) {
                 <span appPill tone="accent" size="xs">{{ 'treeShare.recent' | translate }}</span>
               }

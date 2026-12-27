@@ -208,7 +208,7 @@ async function post(peer, endpoint, body, size, signal) {
   return readJson(res);
 }
 
-export async function sendFiles(peer, paths, pin = '', progress, signal, instance) {
+export async function sendFiles(peer, paths, pin = '', progress, signal, instance, alias) {
   if (!peer || !/^\d{0,12}$/.test(pin)) throw Error('Invalid device or PIN');
   const files = {},
     sources = new Map(),
@@ -243,10 +243,11 @@ export async function sendFiles(peer, paths, pin = '', progress, signal, instanc
           ? {
               ...info,
               alias:
+                alias ||
                 'R-file ' +
-                (process.platform === 'win32' ? 'windows' : process.platform) +
-                ' ' +
-                instance.slice(0, 6),
+                  (process.platform === 'win32' ? 'windows' : process.platform) +
+                  ' ' +
+                  instance.slice(0, 6),
             }
           : info,
         files,
@@ -304,14 +305,14 @@ export async function sendFiles(peer, paths, pin = '', progress, signal, instanc
   return sent === sources.size;
 }
 
-export async function localSend(id, paths, pin, progress, signal, addressHint, instance) {
+export async function localSend(id, paths, pin, progress, signal, addressHint, instance, alias) {
   if (!id)
     return (scan ??= discover(addressHint, instance).finally(() => {
       scan = undefined;
     }));
   const peer = peers.get(id);
   if (!peer || Date.now() > peer.expires) return false;
-  const ok = await sendFiles(peer, paths, pin, progress, signal, instance);
+  const ok = await sendFiles(peer, paths, pin, progress, signal, instance, alias);
   if (ok) lastReceiver = peer.fingerprint;
   return ok;
 }
