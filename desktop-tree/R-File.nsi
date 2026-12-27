@@ -6,10 +6,10 @@ InstallDir "$LOCALAPPDATA\Programs\RCloneTree"
 OutFile "${OutputFile}"
 Icon "..\backend\desktop\icons\icon.ico"
 UninstallIcon "..\backend\desktop\icons\icon.ico"
-VIProductVersion "0.3.11.0"
+VIProductVersion "0.3.12.0"
 VIAddVersionKey /LANG=1033 "ProductName" "R-file"
 VIAddVersionKey /LANG=1033 "FileDescription" "R-file Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.11"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.12"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "R-file contributors"
 
 !include "MUI2.nsh"
@@ -34,7 +34,27 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+LangString Closing ${LANG_VIETNAMESE} "Đang đóng R-file và chờ các tiến trình đồng bộ dừng…"
+LangString Closing ${LANG_ENGLISH} "Closing R-file and waiting for sync to stop…"
+LangString Busy ${LANG_VIETNAMESE} "Chưa thể cập nhật R-file. Hãy kiểm tra các tác vụ đang chạy, đóng R-file rồi thử lại. Bộ cài chưa thay đổi bản đang dùng."
+LangString Busy ${LANG_ENGLISH} "Cannot update R-file yet. Check running tasks, close R-file and retry. The installed version has not been changed."
+
 Section "R-file"
+  IfFileExists "$INSTDIR\RCloneTree.exe" 0 ready
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\close-for-update.ps1 "close-for-update.ps1"
+  retryClose:
+    DetailPrint "$(Closing)"
+    ; A 32-bit PowerShell cannot read the executable paths of 64-bit processes.
+    ${DisableX64FSRedirection}
+    nsExec::Exec /TIMEOUT=45000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\close-for-update.ps1" -InstallDir "$INSTDIR"'
+    Pop $0
+    ${EnableX64FSRedirection}
+    StrCmp $0 "0" ready
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(Busy)" /SD IDCANCEL IDRETRY retryClose
+    SetErrorLevel 2
+    Abort
+  ready:
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /r /x localsend "${Payload}\*"
@@ -43,7 +63,7 @@ Section "R-file"
   CreateShortCut "$SMPROGRAMS\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   CreateShortCut "$DESKTOP\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   WriteRegStr HKCU "${InstallKey}" "DisplayName" "R-file"
-  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.11"
+  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.12"
   WriteRegStr HKCU "${InstallKey}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "DisplayIcon" "$INSTDIR\RCloneTree.exe,0"
   WriteRegStr HKCU "${InstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'

@@ -2,6 +2,10 @@
 
 R-file là ứng dụng quản lý tệp cục bộ và lưu trữ đám mây, phát triển từ [RClone Manager](https://github.com/Zarestia-Dev/rclone-manager) tại commit `4284f5a`.
 
+## Cập nhật trên Windows
+
+Chạy bộ cài EXE của phiên bản mới. Hãy để các lượt gửi, nhận hoặc sao chép tệp hoàn tất trước khi cập nhật. Bộ cài yêu cầu R-file đóng, chờ tối đa 30 giây để các tiến trình dừng rồi cài đè vào thư mục ứng dụng. Cấu hình và các thư mục đồng bộ được giữ nguyên. Nếu vẫn có tệp bị khóa, chọn **Thử lại** sau khi ứng dụng đã thoát. Mở lại R-file để tiếp tục đồng bộ.
+
 ## Tính năng
 
 - Duyệt thư mục bằng cây điều hướng và nhiều tab, tìm tệp trên máy hoặc trên đám mây.
