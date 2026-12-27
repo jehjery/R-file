@@ -16,7 +16,7 @@ Chạy bộ cài EXE của phiên bản mới. Hãy để các lượt gửi, nh
 - Sao chép, di chuyển, đổi tên, nén, giải nén và đánh dấu sao.
 - Gửi và nhận qua LocalSend v2 ngay trong R-file trên Windows, Ubuntu và Android ARM64. Hai thiết bị cần ở cùng mạng nội bộ và cho phép tìm nhau qua multicast.
   1. Mở R-file trên cả hai thiết bị. Từ 0.3.14, khi ứng dụng mở và đã mở khóa, máy tự chờ nhận. Biểu tượng **Nhận tệp qua LocalSend** cho biết tên máy và IP. Trên Android, cấp quyền quản lý tệp khi được hỏi.
-  2. Trên máy gửi, chọn tệp hoặc thư mục cục bộ, bấm **Chia sẻ**, rồi chọn **Gửi bằng LocalSend** nếu có. Chọn đúng tên máy đang chờ nhận.
+  2. Trên máy gửi, chọn tệp hoặc thư mục cục bộ, bấm **Chia sẻ** và chọn máy trong **Thiết bị lân cận**. Trên máy nhận, chọn **Chấp nhận** hoặc **Từ chối** khi có yêu cầu.
   3. Nếu không thấy thiết bị, nhập địa chỉ IPv4 hiện trên màn hình nhận vào ô **IP máy nhận** rồi chọn **Tìm theo IP**. Hai máy phải liên lạc được với nhau qua UDP 53317 và cổng HTTPS của phiên nhận.
   4. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng hộp thoại khi chưa xác nhận sẽ từ chối yêu cầu. Sau mỗi lượt, R-file tự chờ lượt tiếp theo. Thoát ứng dụng để dừng chờ nhận.
 - Để chia sẻ qua Internet, chọn **Tạo link**. Máy gửi cần duy trì ứng dụng và kết nối mạng khi phục vụ liên kết.

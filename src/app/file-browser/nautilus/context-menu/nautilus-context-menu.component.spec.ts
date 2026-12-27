@@ -229,6 +229,30 @@ describe('Nautilus context menu paths', () => {
     ]);
     expect(ctx.syncCode()).toBe('RFILE1.example');
   });
+  it('starts discovery directly from Share and keeps link actions available', () => {
+    const file = { entry: { Name: 'a.txt' }, meta: { isLocal: true } };
+    const ctx = {
+      isServer: true,
+      hasLocalSend: true,
+      canSendLocal: (): boolean => true,
+      openLocalSend: vi.fn(),
+      shareTemplate: (): string => 'actions',
+      busy: signal(false),
+      sharedFiles: signal([]),
+      sharing: signal(null),
+      emailOptions: signal(false),
+      link: signal(''),
+      status: signal(''),
+      expiresAt: 0,
+    };
+    NautilusContextMenuComponent.prototype.openShare.call(
+      ctx as unknown as NautilusContextMenuComponent,
+      file as FileBrowserItem
+    );
+    expect(ctx.openLocalSend).toHaveBeenCalledWith('actions');
+    expect(ctx.sharedFiles()).toEqual([file]);
+    expect(ctx.link()).toBe('');
+  });
   it('opens a dedicated LocalSend dialog with the exact selection and no public link', () => {
     const ctx = {
       sharedFiles: signal([

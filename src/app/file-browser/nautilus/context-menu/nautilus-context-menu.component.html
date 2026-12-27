@@ -401,29 +401,24 @@
   </div>
 </ng-template>
 
-<ng-template #shareTemplate>
+<ng-template #shareTemplate let-embedded>
   @if (sharing(); as item) {
     <section class="share-panel">
-      <h2>{{ 'nautilus.contextMenu.share' | translate }}</h2>
-      <div class="share-files">
-        @for (file of sharedFiles(); track $index) {
-          <div class="truncate" [title]="file.entry.Name">
-            {{ file.entry.Name }}{{ file.entry.IsDir ? '/' : '' }}
-          </div>
-        }
-      </div>
-      @if (sync || canSendLocal()) {
+      @if (!embedded) {
+        <h2>{{ 'nautilus.contextMenu.share' | translate }}</h2>
+        <div class="share-files">
+          @for (file of sharedFiles(); track $index) {
+            <div class="truncate" [title]="file.entry.Name">
+              {{ file.entry.Name }}{{ file.entry.IsDir ? '/' : '' }}
+            </div>
+          }
+        </div>
+      }
+      @if (sync) {
         <div class="share-options">
-          @if (canSendLocal()) {
-            <button type="button" (click)="openLocalSend()">
-              {{ 'treeShare.localSend' | translate }}
-            </button>
-          }
-          @if (sync) {
-            <button type="button" (click)="openSync(sharedFiles())">
-              {{ 'treeSync.title' | translate }}
-            </button>
-          }
+          <button type="button" (click)="openSync(sharedFiles())">
+            {{ 'treeSync.title' | translate }}
+          </button>
         </div>
       }
       <input
@@ -492,7 +487,9 @@
         <p>{{ (item.meta.isLocal ? 'treeShare.upload' : 'treeShare.access') | translate }}</p>
       }
       <span role="status">{{ status() ? (status() | translate) : '' }}</span>
-      <button mat-dialog-close>{{ 'common.close' | translate }}</button>
+      @if (!embedded) {
+        <button mat-dialog-close>{{ 'common.close' | translate }}</button>
+      }
     </section>
   }
 </ng-template>

@@ -161,7 +161,7 @@ export class NautilusContextMenuComponent {
   readonly hasLocalSend = !!localSender?.localSend;
   readonly canReceive = !!localSender?.receive;
   readonly inbox = inject(LocalInbox);
-  openLocalSend(): void {
+  openLocalSend(shareActions?: TemplateRef<unknown>): void {
     if (!this.canSendLocal() || this.dialog.getDialogById('rfile-local-send')) return;
     const files = this.sharedFiles().map(file => ({
       name: file.entry.Name,
@@ -176,7 +176,7 @@ export class NautilusContextMenuComponent {
       maxHeight: '90vh',
       autoFocus: 'dialog',
       ariaLabel: 'LocalSend',
-      data: { sender: localSender, files },
+      data: { sender: localSender, files, shareActions },
     });
   }
   openSync(items: (FileBrowserItem | null)[] = []): void {
@@ -332,6 +332,10 @@ export class NautilusContextMenuComponent {
     this.sharing.set(item);
     this.sharedFiles.set([item, ...extra]);
     this.status.set('');
+    if (this.hasLocalSend && this.canSendLocal()) {
+      this.openLocalSend(this.shareTemplate());
+      return;
+    }
     this.dialog.open(this.shareTemplate(), {
       width: '470px',
       maxWidth: '94vw',

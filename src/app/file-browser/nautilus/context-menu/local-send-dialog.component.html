@@ -1,6 +1,8 @@
 <header data-tone="accent">
   <mat-icon svgIcon="satellite-dish"></mat-icon>
-  <strong>{{ 'treeShare.localSend' | translate }}</strong>
+  <strong>{{
+    (data.shareActions ? 'nautilus.contextMenu.share' : 'treeShare.localSend') | translate
+  }}</strong>
   <button
     type="button"
     matIconButton
@@ -141,6 +143,12 @@
         </div>
       }
     </section>
+  }
+  @if (data.shareActions && !sending()) {
+    <ng-container
+      [ngTemplateOutlet]="data.shareActions"
+      [ngTemplateOutletContext]="{ $implicit: true }"
+    />
   }
 </main>
 <footer>

@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,nativeImage,shell,dialog,session}=require('electron');
+const {app,BrowserWindow,Notification,ipcMain,nativeImage,shell,dialog,session}=require('electron');
 const path=require('node:path'),fs=require('node:fs');
 const origin='http://127.0.0.1:19763';
 let win;
@@ -37,18 +37,33 @@ app.whenReady().then(async()=>{
  const {createReceiver} = await import('./tree-receive.mjs');
  const instance=require('node:crypto').randomBytes(16).toString('hex');
  const receive=createReceiver(app.getPath('downloads'),instance);
- let incoming=false;
+ let incoming=false, notice;
  ipcMain.handle('tree:receive',async(event,action)=>{
    if(!trusted(event))return false;
    const state=await receive(action);
    if(!win.isDestroyed()){
-     if(state.phase==='pending'&&!incoming&&!win.isFocused())win.flashFrame(true);
-     if(state.phase!=='pending'&&incoming)win.flashFrame(false);
+     if(state.phase==='pending'&&!incoming&&!win.isFocused()){
+       win.flashFrame(true);
+       if(Notification.isSupported()){
+         notice=new Notification({title:'R-file · LocalSend',body:state.sender,timeoutType:'default'});
+         notice.once('click',()=>{
+           if(!win.isDestroyed()&&incoming){win.show();win.focus()}
+         });
+         notice.show();
+       }
+     }
+     if(state.phase!=='pending'&&incoming){
+       win.flashFrame(false);
+       notice?.close();
+       notice=undefined;
+     }
    }
    incoming=state.phase==='pending';
    return state;
  });
- wc.on('did-start-loading',()=>void receive('stop'));
+ wc.on('did-start-navigation',(_event,_url,inPlace,mainFrame)=>{
+   if(mainFrame&&!inPlace)void receive('stop');
+ });
  win.on('closed',()=>void receive('stop'));
  let transfer;
  ipcMain.on('tree:localsend-cancel', event => { if(trusted(event))transfer?.abort() });
@@ -59,7 +74,7 @@ app.whenReady().then(async()=>{
    try{
      return await localSend(id,paths,pin,progress=>{
        if(!wc.isDestroyed())wc.send('tree:localsend-progress',progress);
-     },transfer.signal);
+     },transfer.signal,undefined,instance);
    }finally{transfer=undefined}
  });
  const {createDeviceSync} = await import('./tree-sync.mjs');

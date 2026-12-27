@@ -64,7 +64,8 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
   );
   const received = [],
     requests = [];
-  let mode = 'all';
+  let mode = 'all',
+    senderAlias;
   const server = createServer({ pfx: await readFile(pfx), passphrase }, async (req, res) => {
     const url = new URL(req.url, 'https://localhost');
     const body = [];
@@ -73,7 +74,8 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
     requests.push(url.pathname);
     if (url.pathname === '/api/localsend/v2/prepare-upload') {
       if (url.searchParams.get('pin') !== '1234') return res.writeHead(401).end();
-      const { files } = JSON.parse(data);
+      const { files, info } = JSON.parse(data);
+      senderAlias = info.alias;
       const tokens = {};
       for (const [id, item] of Object.entries(files))
         if (mode === 'all' || id === '0') tokens[id] = item.fileName;
@@ -107,7 +109,18 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
   });
   await assert.rejects(sendFiles(peer, [file]), /refused/);
   const updates = [];
-  assert.equal(await sendFiles(peer, [file, folder], '1234', value => updates.push(value)), true);
+  assert.equal(
+    await sendFiles(
+      peer,
+      [file, folder],
+      '1234',
+      value => updates.push(value),
+      undefined,
+      'abc123456789'
+    ),
+    true
+  );
+  assert.match(senderAlias, /^R-file \w+ abc123$/);
   assert.equal(updates[0].bytes, 0);
   assert.equal(updates.at(-1).bytes, 11);
   assert.equal(updates.at(-1).total, 11);

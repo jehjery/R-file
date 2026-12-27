@@ -1,9 +1,11 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   inject,
   signal,
+  TemplateRef,
   OnInit,
   OnDestroy,
 } from '@angular/core';
@@ -20,6 +22,7 @@ import type { Sender, Peer, Progress } from './lan-bridge';
   selector: 'app-local-send-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     MatDialogModule,
     MatButtonModule,
     MatIconModule,
@@ -42,6 +45,7 @@ export class LocalSendDialogComponent implements OnInit, OnDestroy {
   }
   readonly data = inject<{
     sender: Sender;
+    shareActions?: TemplateRef<unknown>;
     files: { name: string; path: string; folder: boolean; size: number }[];
   }>(MAT_DIALOG_DATA);
   readonly dialog = inject(MatDialogRef<LocalSendDialogComponent>);
