@@ -73,7 +73,9 @@ func (s *session) receive(inbox string) error {
 	}()
 
 	var addresses []string
-	if list, e := net.InterfaceAddrs(); e == nil {
+	if wifi, _ := wifiRoute(); wifi != nil {
+		addresses = append(addresses, wifi.String())
+	} else if list, e := net.InterfaceAddrs(); e == nil {
 		for _, a := range list {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
 				addresses = append(addresses, n.IP.String())

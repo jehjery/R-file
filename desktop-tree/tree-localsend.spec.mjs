@@ -9,7 +9,15 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { sendFiles, localSend, localSendPaths } from './tree-localsend.mjs';
+import { sendFiles, localSend, localSendPaths, lanBroadcast } from './tree-localsend.mjs';
+
+test('discovers phones on private Wi-Fi subnets without probing public or host-only addresses', () => {
+  assert.equal(lanBroadcast('192.168.10.101', '255.255.255.0'), '192.168.10.255');
+  assert.equal(lanBroadcast('10.1.2.5', '255.255.254.0'), '10.1.3.255');
+  assert.equal(lanBroadcast('10.1.2.5', '255.255.255.255'), undefined);
+  assert.equal(lanBroadcast('8.8.8.8', '255.255.255.0'), undefined);
+  assert.equal(lanBroadcast('192.168.10.101', null), undefined);
+});
 
 test('passes a folder and a Unicode file as separate arguments', async t => {
   const fixture = await mkdtemp(join(tmpdir(), 'rfile-localsend-'));

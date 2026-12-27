@@ -134,9 +134,22 @@
       }
 
       <!-- Cloud Remotes -->
-      @if (displayCloudRemotes().length > 0) {
+      @if (!isPickerMode() || displayCloudRemotes().length > 0) {
         <hr class="sidebar-rule" />
-        <div class="sidebar-section-header">{{ 'nautilus.titles.cloud' | translate }}</div>
+        <div class="sidebar-section-header">
+          {{ 'nautilus.titles.cloud' | translate }}
+          @if (!isPickerMode()) {
+            <button
+              type="button"
+              class="action-button ml-auto"
+              [title]="'titlebar.menu.quickRemote' | translate"
+              [attr.aria-label]="'titlebar.menu.quickRemote' | translate"
+              (click)="modals.openQuickAddRemote()"
+            >
+              <mat-icon svgIcon="plus"></mat-icon>
+            </button>
+          }
+        </div>
         @for (remote of displayCloudRemotes(); track remote.name) {
           <ng-container
             [ngTemplateOutlet]="remoteItem"

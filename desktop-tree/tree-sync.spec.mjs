@@ -140,6 +140,8 @@ test(
     await writeFile(join(pair[1].root, folder, 'reply.txt'), 'synced in reverse');
     const sender = await pair[0].panel(folder);
     assert.equal(sender.folders[0].id, folder);
+    assert.equal(sender.folders[0].machines.length, 2);
+    assert.ok(sender.folders[0].machines.every(Boolean));
     assert.ok(Array.isArray(sender.folders[0].progress.receiving));
     assert.ok(Array.isArray(sender.folders[0].progress.sending));
     assert.equal(sender.folders[0].path, join(pair[0].root, folder));
@@ -169,6 +171,7 @@ test(
       local.history.some(
         entry =>
           entry.kind === 'local' &&
+          !!entry.actor &&
           ['create', 'update'].includes(entry.operation) &&
           entry.item === 'reply.txt'
       )
@@ -179,7 +182,11 @@ test(
       const panel = await pair[1].panel();
       deleted = panel.history.some(
         entry =>
-          entry.kind === 'finished' && entry.operation === 'delete' && entry.item === 'reply.txt'
+          entry.kind === 'finished' &&
+          !!entry.actor &&
+          !!entry.target &&
+          entry.operation === 'delete' &&
+          entry.item === 'reply.txt'
       );
       if (!deleted) await delay(1000);
     }
@@ -501,11 +508,33 @@ test(
     await check(2, undefined);
     await check(0, undefined);
     await devices[1].disconnect(shared.id);
-    await delay(1000);
+    await devices[0].panel();
+    await delay(2300);
+    const remaining = await devices[0].panel();
+    assert.equal(remaining.folders[0].machines.length, 2);
+    assert.ok(
+      remaining.history.some(e => e.kind === 'disconnected' && e.actor && e.item === folder(0))
+    );
     const again = await devices[0].invite([folder(0)]);
     await devices[1].join(again, () => assert.fail('already selected'), [folder(1)]);
     await writeFile(file(1), 'reconnected');
     await check(0, 'reconnected');
+    const independent = dirs.slice(0, 2).map(d => join(d, 'different'));
+    for (const path of independent) await mkdir(path);
+    await devices[1].join(await devices[0].invite([independent[0]]), () => independent[1]);
+    await devices[0].disconnect(shared.id);
+    await delay(9000);
+    await devices[1].panel();
+    await delay(2300);
+    const other = await devices[1].panel();
+    assert.deepEqual(
+      other.folders.map(f => f.path),
+      [independent[1]]
+    );
+    assert.ok(
+      other.history.some(e => e.kind === 'disconnected' && e.actor && e.item === folder(1))
+    );
+    assert.equal(await readFile(file(1), 'utf8'), 'reconnected');
   }
 );
 

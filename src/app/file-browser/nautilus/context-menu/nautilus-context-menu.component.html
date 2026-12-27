@@ -505,6 +505,9 @@
       </div>
       <div class="detail-section">
         <h3>{{ folder.label }}</h3>
+        @if (folder.machines?.length) {
+          <p>{{ folder.machines.join(' ⇄ ') }}</p>
+        }
         <p>{{ (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate }}</p>
         @if (folder.path) {
           <code class="sync-path">{{ folder.path }}</code>
@@ -545,6 +548,14 @@
           @for (entry of selectedSyncHistory(); track $index) {
             <div class="detail-section">
               <time [attr.datetime]="entry.time">{{ entry.time | date: 'medium' }}</time>
+              @if (entry.actor) {
+                <strong
+                  >{{ entry.actor }}
+                  @if (entry.target) {
+                    → {{ entry.target }}
+                  }
+                </strong>
+              }
               <span>
                 {{ 'treeSync.event.' + entry.kind | translate }}
                 @if (entry.operation) {
@@ -596,9 +607,12 @@
             type="button"
             (click)="selectedSyncFolderId.set(folder.id); refreshSyncPanel()"
           >
-            <span class="truncate" [title]="folder.path || folder.label">{{
-              folder.path || folder.label
-            }}</span>
+            <span class="truncate" [title]="folder.path || folder.label">
+              @if (folder.machines?.length) {
+                {{ folder.machines.join(' ⇄ ') }} <br />
+              }
+              {{ folder.path || folder.label }}</span
+            >
             <span>{{
               (folder.connected ? 'treeSync.connected' : 'treeSync.waiting') | translate
             }}</span>
@@ -607,6 +621,15 @@
           <div class="empty-state">{{ 'treeSync.noFolders' | translate }}</div>
         }
       </div>
+      @if (lastDisconnect(); as entry) {
+        <div class="detail-section">
+          <span
+            >{{ entry.time | date: 'medium' }} · {{ entry.actor }} ·
+            {{ 'treeSync.event.disconnected' | translate }}</span
+          >
+          <code class="sync-path">{{ entry.item }}</code>
+        </div>
+      }
       <p>
         {{
           (syncCode().startsWith('RFILE1.') ? 'treeSync.lanOnly' : 'treeSync.details') | translate

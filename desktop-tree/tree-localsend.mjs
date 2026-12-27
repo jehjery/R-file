@@ -53,6 +53,17 @@ async function readJson(stream, limit = 1048576) {
   return length ? JSON.parse(Buffer.concat(data).toString()) : {};
 }
 
+export function lanBroadcast(address, netmask) {
+  if (!isIPv4(address) || !local(address) || !isIPv4(netmask)) return;
+  const mask = netmask.split('.').map(Number);
+  if (mask[3] >= 254) return;
+  const target = address
+    .split('.')
+    .map((n, i) => Number(n) | (255 - mask[i]))
+    .join('.');
+  if (local(target) && target !== address) return target;
+}
+
 async function discover(addressHint, instance) {
   if (addressHint && (!isIPv4(addressHint) || !local(addressHint)))
     throw Error('Invalid LAN address');
@@ -127,7 +138,7 @@ async function discover(addressHint, instance) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (addressHint) await probe(addressHint);
       else {
-        for (const { address } of addresses) {
+        for (const { address, netmask } of addresses) {
           try {
             if (!attempt && !instance) udp.addMembership(group, address);
             udp.setMulticastInterface(address);
@@ -135,6 +146,8 @@ async function discover(addressHint, instance) {
           } catch {
             /* Broadcast is still possible without multicast. */
           }
+          const broadcast = lanBroadcast(address, netmask);
+          if (broadcast) await probe(broadcast);
         }
         await probe('255.255.255.255');
       }

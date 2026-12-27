@@ -329,11 +329,18 @@ async function redeemInvitation(host, invitation, local, phase) {
   }
 }
 
+function deviceName(devices, id) {
+  if (!id) return undefined;
+  return devices.find(d => d.deviceID.startsWith(id))?.name?.trim() || id.slice(0, 7);
+}
+
 export function createDeviceSync({ state, root, binary, tunnel = openPairingTunnel }) {
   let engine;
   let startup;
   let invitation;
   let stopping = false;
+  const unshared = new Map();
+  const pairedAt = new Map();
   // Serialize config writes so adding a computer cannot replace concurrent changes.
   let saveTail = Promise.resolve();
   const isManagedFolder = folder =>
@@ -355,8 +362,11 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
     await writeFile(next, JSON.stringify(entries), { mode: 0o600 });
     await rename(next, logPath);
   };
-  const appendHistory = async (kind, folder) => {
-    const entries = [{ kind, folder, time: new Date().toISOString() }, ...(await readHistory())];
+  const appendHistory = async (kind, folder, actor, item) => {
+    const entries = [
+      { kind, folder, actor, item, time: new Date().toISOString() },
+      ...(await readHistory()),
+    ];
     await writeHistory(entries.slice(0, historyLimit));
   };
 
@@ -524,10 +534,70 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           await writeFile(join(direct.path, '.stignore'), previous, { flag: 'wx', mode: 0o600 });
         throw error;
       }
-      await appendHistory('paired', folderID).catch(() => {});
+      pairedAt.set(folderID + deviceID, Date.now());
+      unshared.delete(folderID + deviceID);
+      await appendHistory(
+        'paired',
+        folderID,
+        deviceName(config.devices, local.id),
+        deviceName(config.devices, deviceID)
+      ).catch(() => {});
     });
     saveTail = save.catch(() => {});
     return save;
+  }
+
+  async function disconnect(folderID, peerID) {
+    if (typeof folderID !== 'string' || !folderIdPattern.test(folderID))
+      throw Error('Invalid sync folder');
+    const local = await ready();
+    const save = saveTail.then(async () => {
+      const folder = await local.api('config/folders/' + folderID);
+      if (!isManagedFolder(folder)) throw Error('Unknown sync folder');
+      const peers = folder.devices.filter(d => d.deviceID !== local.id);
+      const devices = await local.api('config/devices');
+      const actor = deviceName(devices, peerID ?? local.id);
+      if (peerID) {
+        if (!peers.some(d => d.deviceID === peerID)) return;
+        const links = await local.api('system/connections');
+        if (
+          !links.connections?.[peerID]?.connected ||
+          (await local.api('db/completion?folder=' + folderID + '&device=' + peerID))
+            .remoteState !== 'notSharing'
+        )
+          return;
+        if (peers.length > 1) {
+          folder.devices = folder.devices.filter(d => d.deviceID !== peerID);
+          await local.api('config/folders/' + folderID, 'PUT', folder);
+          await appendHistory('disconnected', folderID, actor, folder.path);
+          return;
+        }
+      }
+      await local.api('config/folders/' + folderID, 'DELETE');
+      // Only retire an unchanged filter created for this exact pairing.
+      const receipt = join(state, folderID + '.rules');
+      if (folder.markerName === '.stignore' && existsSync(receipt)) {
+        const marker = join(folder.path, '.stignore');
+        const info = await lstat(marker).catch(() => null);
+        if (info?.isFile() && info.nlink === 1) {
+          const rules = await readFile(marker);
+          if (
+            createHash('sha256')
+              .update(folder.path + '\0')
+              .update(rules)
+              .digest('hex') === (await readFile(receipt, 'utf8'))
+          ) {
+            await writeFile(join(state, folderID + '-' + Date.now() + '.stignore.bak'), rules, {
+              flag: 'wx',
+            });
+            if ((await readFile(marker)).equals(rules)) await unlink(marker);
+          }
+        }
+      }
+      await appendHistory('disconnected', folderID, actor, folder.path).catch(() => {});
+    });
+    saveTail = save.catch(() => {});
+    await save;
   }
 
   async function closeInvitation() {
@@ -548,8 +618,9 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       const history = await readHistory();
       if (!engine && !startup) return { folders: [], history };
       const local = await ready();
-      const [folders, connections, ...eventStreams] = await Promise.all([
+      const [folders, devices, connections, ...eventStreams] = await Promise.all([
         local.api('config/folders'),
+        local.api('config/devices'),
         local.api('system/connections').catch(() => ({})),
         ...['events', 'events/disk'].map((endpoint, index) =>
           local
@@ -557,7 +628,45 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             .catch(() => [])
         ),
       ]);
-      const owned = folders.filter(isManagedFolder);
+      let owned = folders.filter(isManagedFolder);
+      const here = deviceName(devices, local.id);
+      // Confirm the remote unshare twice on a live link. Offline and
+      // paused peers keep their configuration, even after an app restart.
+      const departed = [];
+      const completions = new Map();
+      for (const folder of owned) {
+        for (const { deviceID } of folder.devices) {
+          if (deviceID === local.id) continue;
+          const key = folder.id + deviceID;
+          if (
+            !connections.connections?.[deviceID]?.connected ||
+            Date.now() - (pairedAt.get(key) ?? 0) < 10000
+          ) {
+            unshared.delete(key);
+            continue;
+          }
+          const status = await local
+            .api('db/completion?folder=' + folder.id + '&device=' + deviceID)
+            .catch(() => null);
+          completions.set(key, status);
+          pairedAt.delete(key);
+          if (status?.remoteState !== 'notSharing') unshared.delete(key);
+          else if (!unshared.has(key)) unshared.set(key, Date.now());
+          else if (Date.now() - unshared.get(key) >= 2000) {
+            departed.push([folder.id, deviceID]);
+            unshared.delete(key);
+          }
+        }
+      }
+      for (const [id, peer] of departed) await disconnect(id, peer);
+      if (departed.length) owned = (await local.api('config/folders')).filter(isManagedFolder);
+      const remoteChanges = new Map(
+        eventStreams
+          .flat()
+          .filter(e => e.type === 'RemoteChangeDetected' && e.data?.path)
+          .map(e => [e.data.folder + '\0' + e.data.path, e.data])
+      );
+
       const activeFolder = owned.find(folder => folder.id === selectedFolder);
       const remotePeers =
         activeFolder?.devices.filter(device => device.deviceID !== local.id) ?? [];
@@ -584,14 +693,15 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           local.api('db/completion?folder=' + activeFolder.id).catch(() => null),
           ...remotePeers.map(({ deviceID }) =>
             connections.connections?.[deviceID]?.connected
-              ? local
+              ? (completions.get(activeFolder.id + deviceID) ??
+                local
                   .api(
                     'db/completion?folder=' +
                       activeFolder.id +
                       '&device=' +
                       encodeURIComponent(deviceID)
                   )
-                  .catch(() => null)
+                  .catch(() => null))
               : null
           ),
         ]);
@@ -608,6 +718,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             ? [
                 {
                   kind: 'local',
+                  actor: here,
                   operation,
                   folder: data.folder,
                   item: data.path.slice(0, 512),
@@ -617,13 +728,28 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             : [];
         }
         if (type !== 'ItemFinished') return [];
+        const remote = remoteChanges.get(data.folder + '\0' + data.item);
+        const peers = owned
+          .find(f => f.id === data.folder)
+          .devices.filter(d => d.deviceID !== local.id);
+        const actor = deviceName(
+          devices,
+          remote?.modifiedBy ?? (peers.length === 1 ? peers[0].deviceID : undefined)
+        );
         return [
           {
             kind: data.error ? 'error' : 'finished',
+            actor,
+            target: here,
             folder: data.folder,
             item: typeof data.item === 'string' ? data.item.slice(0, 512) : '',
             time,
-            operation: syncOperations.has(data.action) ? data.action : undefined,
+            operation:
+              data.action === 'update' && remote?.action === 'added'
+                ? 'create'
+                : syncOperations.has(data.action)
+                  ? data.action
+                  : undefined,
           },
         ];
       });
@@ -667,6 +793,12 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
           id: folder.id,
           label: folder.label,
           path: folder.path,
+          machines: [
+            here,
+            ...folder.devices
+              .filter(d => d.deviceID !== local.id)
+              .map(d => deviceName(devices, d.deviceID)),
+          ],
           selected: folder === activeFolder ? selected : undefined,
           progress:
             folder === activeFolder && localCompletion
@@ -706,39 +838,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         ? target.path
         : null;
     },
-    async disconnect(folderID) {
-      if (typeof folderID !== 'string' || !folderIdPattern.test(folderID))
-        throw Error('Invalid sync folder');
-      const local = await ready();
-      const save = saveTail.then(async () => {
-        const folder = await local.api('config/folders/' + folderID);
-        if (!isManagedFolder(folder)) throw Error('Unknown sync folder');
-        await local.api('config/folders/' + folderID, 'DELETE');
-        // Only retire an unchanged filter created for this exact pairing.
-        const receipt = join(state, folderID + '.rules');
-        if (folder.markerName === '.stignore' && existsSync(receipt)) {
-          const marker = join(folder.path, '.stignore');
-          const info = await lstat(marker).catch(() => null);
-          if (info?.isFile() && info.nlink === 1) {
-            const rules = await readFile(marker);
-            if (
-              createHash('sha256')
-                .update(folder.path + '\0')
-                .update(rules)
-                .digest('hex') === (await readFile(receipt, 'utf8'))
-            ) {
-              await writeFile(join(state, folderID + '-' + Date.now() + '.stignore.bak'), rules, {
-                flag: 'wx',
-              });
-              if ((await readFile(marker)).equals(rules)) await unlink(marker);
-            }
-          }
-        }
-        await appendHistory('disconnected', folderID).catch(() => {});
-      });
-      saveTail = save.catch(() => {});
-      await save;
-    },
+    disconnect: folderID => disconnect(folderID),
     async bindFiles(previousID, directory, names) {
       if (
         !folderIdPattern.test(previousID) ||

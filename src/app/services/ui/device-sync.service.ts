@@ -7,6 +7,7 @@ export interface SyncPanel {
     label: string;
     connected: boolean;
     path?: string;
+    machines?: string[];
     selected?: string[];
     progress?: {
       receiving?: string[];
@@ -20,6 +21,8 @@ export interface SyncPanel {
     kind: 'paired' | 'disconnected' | 'finished' | 'error' | 'local';
     folder: string;
     item?: string;
+    actor?: string;
+    target?: string;
     operation?: 'create' | 'update' | 'metadata' | 'delete';
     time: string;
   }[];

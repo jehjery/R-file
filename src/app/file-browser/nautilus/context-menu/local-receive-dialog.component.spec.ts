@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
 import { LocalInbox, LAN_RECEIVER } from './local-receive-dialog.component';
 const receive = vi.fn();
+const localSend = vi.fn();
 let inbox: LocalInbox;
 let closed: Subject<void>;
 const open = vi.fn();
@@ -16,12 +17,13 @@ beforeEach(() => {
   open.mockReturnValue({ afterClosed: () => closed });
   TestBed.configureTestingModule({
     providers: [
-      { provide: LAN_RECEIVER, useValue: { receive } },
+      { provide: LAN_RECEIVER, useValue: { receive, localSend } },
       { provide: MatDialog, useValue: { open, getDialogById: vi.fn() } },
     ],
   });
   inbox = TestBed.inject(LocalInbox);
   receive.mockResolvedValue({ phase: 'listening' });
+  localSend.mockResolvedValue([]);
 });
 afterEach(() => {
   inbox.ngOnDestroy();
@@ -56,6 +58,19 @@ it.each(['accept', 'reject'] as const)(
     expect(receive).toHaveBeenLastCalledWith('reject');
   }
 );
+it('discovers nearby devices without the desktop inbox API and shows the IP after retry', async () => {
+  localSend.mockResolvedValue([{ id: 'pc', alias: 'TT' }]);
+  receive
+    .mockResolvedValueOnce({ phase: 'failed' })
+    .mockResolvedValue({ phase: 'listening', addresses: ['192.168.10.10'] });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(10);
+  inbox.open();
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(inbox.nearby()[0]?.alias).toBe('TT');
+  expect(inbox.state().addresses).toEqual(['192.168.10.10']);
+});
+
 it('keeps listening when status closes and stops on vault lock', async () => {
   inbox.setEnabled(true);
   await vi.advanceTimersByTimeAsync(10);

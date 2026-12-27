@@ -91,7 +91,7 @@ app.whenReady().then(async()=>{
      : '/usr/bin/syncthing',
  });
  void sync.resume().catch(() => {});
- const syncHistory = setInterval(() => void sync.panel().catch(() => {}), 15000);
+ const syncHistory = setInterval(() => void sync.panel().catch(() => {}), 5000);
  syncHistory.unref();
  ipcMain.handle('tree:sync', async (event, action, code) => {
    if (!trusted(event) || !['win32', 'linux'].includes(process.platform)) return null;

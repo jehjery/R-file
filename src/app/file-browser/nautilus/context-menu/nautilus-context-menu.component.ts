@@ -139,6 +139,9 @@ export class NautilusContextMenuComponent {
   readonly canInviteSync = this.deviceSync.canInvite;
   readonly openSyncLocation = output<string>();
   readonly syncPanel = signal<SyncPanel>({ folders: [], history: [] });
+  readonly lastDisconnect = computed(() =>
+    this.syncPanel().history.find(e => e.kind === 'disconnected' && e.actor && e.item)
+  );
   readonly selectedSyncFolderId = signal('');
   readonly selectedSyncFolder = computed(() =>
     this.syncPanel().folders.find(folder => folder.id === this.selectedSyncFolderId())

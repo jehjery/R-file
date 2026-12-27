@@ -208,21 +208,47 @@ func (m meter) Read(p []byte) (int, error) {
 }
 
 var enableLoopback func(*net.UDPConn)
+var bindWifi func(*net.UDPConn, net.IP, bool)
+
+func wifiRoute() (net.IP, net.IP) {
+	ip, subnet, err := net.ParseCIDR(os.Getenv("RFILE_WIFI"))
+	if err != nil || ip.To4() == nil || !ip.IsPrivate() {
+		return nil, nil
+	}
+	ip = ip.To4()
+	bits, _ := subnet.Mask.Size()
+	if bits < 8 || bits > 30 {
+		return ip, nil
+	}
+	broadcast := make(net.IP, 4)
+	for i := range broadcast {
+		broadcast[i] = ip[i] | ^subnet.Mask[i]
+	}
+	if !broadcast.IsPrivate() || broadcast.Equal(ip) {
+		return ip, nil
+	}
+	return ip, broadcast
+}
 
 func multicast(ctx context.Context, announce device, address string, receiver *session, onDevice func(device, *net.UDPAddr)) error {
 
 	var conn *net.UDPConn
 	var err error
 	var target *net.UDPAddr
+	wifi, broadcast := wifiRoute()
+	var source *net.UDPAddr
+	if wifi != nil {
+		source = &net.UDPAddr{IP: wifi}
+	}
 	if announce.Announce && address == "" && announce.Instance != "" {
-		conn, err = net.ListenUDP("udp4", nil)
+		conn, err = net.ListenUDP("udp4", source)
 	} else if address != "" {
 		ip := net.ParseIP(address)
 		if ip.To4() == nil || !ip.IsPrivate() {
 			return invalid
 		}
 		target = &net.UDPAddr{IP: ip, Port: group.Port}
-		conn, err = net.ListenUDP("udp4", nil)
+		conn, err = net.ListenUDP("udp4", source)
 	} else {
 		conn, err = net.ListenMulticastUDP("udp4", nil, group)
 		if err != nil {
@@ -235,6 +261,9 @@ func multicast(ctx context.Context, announce device, address string, receiver *s
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
+	if wifi != nil && bindWifi != nil {
+		bindWifi(conn, wifi, !announce.Announce)
+	}
 	if enableLoopback != nil {
 		enableLoopback(conn)
 	}
@@ -246,6 +275,9 @@ func multicast(ctx context.Context, announce device, address string, receiver *s
 			return
 		}
 		conn.WriteToUDP(packet, group)
+		if broadcast != nil {
+			conn.WriteToUDP(packet, &net.UDPAddr{IP: broadcast, Port: group.Port})
+		}
 		conn.WriteToUDP(packet, &net.UDPAddr{IP: net.IPv4bcast, Port: group.Port})
 	}
 	send()

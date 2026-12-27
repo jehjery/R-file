@@ -1,3 +1,4 @@
+import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import {
   ChangeDetectionStrategy,
@@ -273,6 +274,7 @@ export class NautilusSidebarComponent implements OnDestroy {
   readonly bookmarkOpenedInNewWindow = output<FileBrowserItem>();
   readonly starredSelected = output<void>();
   readonly toggleSearch = output<void>();
+  protected readonly modals = inject(ModalService);
   readonly showSyncFolders = output<void>();
   readonly requestShortcuts = output<void>();
   readonly requestPreferences = output<void>();

@@ -1,3 +1,4 @@
+import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -47,6 +48,7 @@ describe('NautilusSidebarComponent', () => {
       imports: [NautilusSidebarComponent],
       providers: [
         provideTranslateService(),
+        { provide: ModalService, useValue: { openQuickAddRemote: vi.fn() } },
         { provide: JobManagementService, useValue: { activeJobs: signal([]) } },
         { provide: RemoteFileOperationsService, useValue: { getRemotePaths: list } },
         { provide: MatDialog, useValue: { open: vi.fn() } },
@@ -97,6 +99,17 @@ describe('NautilusSidebarComponent', () => {
   };
   const remoteItem = (name: string): HTMLElement => one(`[data-sidebar-remote-name="${name}"]`);
   const current = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('[aria-current]')];
+
+  it('offers quick add even before the first cloud drive, outside picker mode', () => {
+    fixture.componentRef.setInput('cloudRemotes', []);
+    fixture.detectChanges();
+    const button = 'button[aria-label="titlebar.menu.quickRemote"]';
+    one(button).click();
+    expect(TestBed.inject(ModalService).openQuickAddRemote).toHaveBeenCalledOnce();
+    fixture.componentRef.setInput('isPickerMode', true);
+    fixture.detectChanges();
+    expect(el().querySelector(button)).toBeNull();
+  });
 
   it('places device sync next to search in the upper-left sidebar header', () => {
     const open = vi.fn();

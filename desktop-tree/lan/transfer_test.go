@@ -135,3 +135,18 @@ func TestLocalAlias(t *testing.T) {
 		t.Fatal("valid alias rejected")
 	}
 }
+
+func TestWiFiDiscoveryRoute(t *testing.T) {
+	for _, tc := range []struct{ network, ip, broadcast string }{
+		{"192.168.10.103/24", "192.168.10.103", "192.168.10.255"},
+		{"10.2.5.22/23", "10.2.5.22", "10.2.5.255"},
+		{"172.16.0.1/32", "172.16.0.1", "<nil>"},
+		{"8.8.8.8/24", "<nil>", "<nil>"}, {"::1/64", "<nil>", "<nil>"}, {"", "<nil>", "<nil>"},
+	} {
+		t.Setenv("RFILE_WIFI", tc.network)
+		ip, b := wifiRoute()
+		if ip.String() != tc.ip || b.String() != tc.broadcast {
+			t.Fatalf("route %s: %v %v", tc.network, ip, b)
+		}
+	}
+}

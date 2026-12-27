@@ -148,10 +148,10 @@ export class LocalInbox implements OnDestroy {
   open(): void {
     if (!this.enabled || this.showing) return;
     this.showing = true;
-    if (this.bridge?.inboxFiles && !this.incoming) {
+    if (this.bridge?.localSend && !this.incoming) {
       this.nearby.set([]);
       void this.bridge
-        .inboxFiles()
+        .inboxFiles?.()
         .then(files => {
           if (this.enabled && this.showing) this.previous.set(files);
         })
@@ -224,7 +224,7 @@ export class LocalInbox implements OnDestroy {
     const terminal = ['done', 'wrongPin', 'declined', 'failed', 'idle'].includes(phase);
     const keepResult =
       this.showing &&
-      ['done', 'wrongPin', 'declined', 'failed'].includes(this.state().phase) &&
+      ['done', 'wrongPin', 'declined'].includes(this.state().phase) &&
       ['starting', 'listening'].includes(phase);
     if (!keepResult) this.state.set(next);
     if (phase === 'pending' && !this.incoming) {
