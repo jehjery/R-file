@@ -39,6 +39,7 @@ const info = {
 const group = '224.0.0.167';
 const base = '/api/localsend/v2/';
 const peers = new Map();
+let lastReceiver, scan;
 const local = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 async function readJson(stream, limit = 1048576) {
   let length = 0;
@@ -72,6 +73,7 @@ async function discover() {
         ip,
         port,
         alias: device.alias.slice(0, 64),
+        mobile: device.deviceType === 'mobile',
         protocol: device.protocol,
         fingerprint,
       });
@@ -123,7 +125,13 @@ async function discover() {
     return [...found.values()].map(peer => {
       const id = randomBytes(16).toString('hex');
       peers.set(id, { ...peer, expires: Date.now() + 120000 });
-      return { id, label: peer.alias + ' · ' + peer.ip + ' · ' + peer.protocol.toUpperCase() };
+      return {
+        id,
+        alias: peer.alias,
+        address: peer.ip + ' · ' + peer.protocol.toUpperCase(),
+        mobile: peer.mobile,
+        recent: peer.fingerprint === lastReceiver,
+      };
     });
   } finally {
     server.close();
@@ -132,8 +140,9 @@ async function discover() {
   }
 }
 
-async function post(peer, endpoint, body, size) {
+async function post(peer, endpoint, body, size, signal) {
   const options = {
+    signal,
     host: peer.ip,
     port: peer.port,
     path: base + endpoint,
@@ -165,7 +174,7 @@ async function post(peer, endpoint, body, size) {
   const req = (secure ? secureRequest : request)(options);
   req.setTimeout(90000, () => req.destroy(Error('Timeout')));
   const reply = once(req, 'response');
-  const send = size === undefined ? req.end(body) : pipeline(body, req);
+  const send = size === undefined ? req.end(body) : pipeline(body, req, { signal });
   const [[res]] = await Promise.all([reply, send]);
   if (res.statusCode !== 200) {
     res.destroy();
@@ -174,12 +183,13 @@ async function post(peer, endpoint, body, size) {
   return readJson(res);
 }
 
-export async function sendFiles(peer, paths, pin = '') {
+export async function sendFiles(peer, paths, pin = '', progress, signal) {
   if (!peer || !/^\d{0,12}$/.test(pin)) throw Error('Invalid device or PIN');
   const files = {},
     sources = new Map(),
     names = new Set();
   async function add(path, name) {
+    signal?.throwIfAborted();
     if (relative(path, await realpath(path)) || name.includes('\\') || /[\r\n]/.test(name))
       throw Error('Unsafe path');
     const stat = await lstat(path);
@@ -202,11 +212,20 @@ export async function sendFiles(peer, paths, pin = '') {
   const { sessionId, files: tokens } = await post(
     peer,
     'prepare-upload' + (pin ? '?pin=' + pin : ''),
-    Buffer.from(JSON.stringify({ info, files }))
+    Buffer.from(JSON.stringify({ info, files })),
+    undefined,
+    signal
   );
   if (!sessionId || !tokens) throw Error('No session');
-  let sent = 0;
+  const accepted = Object.values(files).filter(
+    f => typeof tokens[f.id] === 'string' && tokens[f.id]
+  );
+  const total = accepted.reduce((sum, f) => sum + f.size, 0);
+  let sent = 0,
+    bytes = 0,
+    lastUpdate = 0;
   for (const [fileId, { path, stat }] of sources) {
+    signal?.throwIfAborted();
     const token = tokens[fileId];
     if (typeof token !== 'string' || !token) continue;
     if (relative(path, await realpath(path))) throw Error('Path changed');
@@ -215,12 +234,29 @@ export async function sendFiles(peer, paths, pin = '') {
       const current = await file.stat();
       if (!current.isFile() || ['dev', 'ino', 'size', 'mtimeMs'].some(k => current[k] !== stat[k]))
         throw Error('File changed');
+      const name = files[fileId].fileName;
+      const report = () =>
+        progress?.({ bytes, total, name, index: sent + 1, count: accepted.length });
+      report();
+      const stream = file.createReadStream({ autoClose: false, end: Math.max(0, stat.size - 1) });
+      async function* chunks() {
+        for await (const chunk of stream) {
+          yield chunk;
+          bytes += chunk.length;
+          if (Date.now() - lastUpdate >= 100) {
+            lastUpdate = Date.now();
+            report();
+          }
+        }
+      }
       await post(
         peer,
         'upload?' + new URLSearchParams({ sessionId, fileId, token }),
-        file.createReadStream({ autoClose: false, end: Math.max(0, stat.size - 1) }),
-        stat.size
+        chunks(),
+        stat.size,
+        signal
       );
+      report();
       sent++;
     } finally {
       await file.close();
@@ -229,9 +265,14 @@ export async function sendFiles(peer, paths, pin = '') {
   return sent === sources.size;
 }
 
-export async function localSend(id, paths, pin) {
-  if (!id) return discover();
+export async function localSend(id, paths, pin, progress, signal) {
+  if (!id)
+    return (scan ??= discover().finally(() => {
+      scan = undefined;
+    }));
   const peer = peers.get(id);
   if (!peer || Date.now() > peer.expires) return false;
-  return sendFiles(peer, paths, pin);
+  const ok = await sendFiles(peer, paths, pin, progress, signal);
+  if (ok) lastReceiver = peer.fingerprint;
+  return ok;
 }

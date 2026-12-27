@@ -106,7 +106,18 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
     socket.on('error', reject);
   });
   await assert.rejects(sendFiles(peer, [file]), /refused/);
-  assert.equal(await sendFiles(peer, [file, folder], '1234'), true);
+  const updates = [];
+  assert.equal(await sendFiles(peer, [file, folder], '1234', value => updates.push(value)), true);
+  assert.equal(updates[0].bytes, 0);
+  assert.equal(updates.at(-1).bytes, 11);
+  assert.equal(updates.at(-1).total, 11);
+  assert.equal(updates.at(-1).index, 3);
+  assert.ok(updates.every((v, i) => !i || v.bytes >= updates[i - 1].bytes));
+  const cancel = new AbortController();
+  await assert.rejects(
+    sendFiles(peer, [file], '1234', () => cancel.abort(), cancel.signal),
+    { name: 'AbortError' }
+  );
   assert.deepEqual(received.sort(), [
     ['Tài liệu/empty.txt', '', 'test & id'],
     ['Tài liệu/two.txt', 'second', 'test & id'],

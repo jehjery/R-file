@@ -1,3 +1,4 @@
+import { LocalSendDialogComponent, localSender } from './local-send-dialog.component';
 import {
   Component,
   signal,
@@ -150,50 +151,29 @@ export class NautilusContextMenuComponent {
   readonly syncStatus = signal('');
   readonly syncFiles = signal<FileBrowserItem[]>([]);
   readonly sharedFiles = signal<FileBrowserItem[]>([]);
-  readonly localSend = (
-    globalThis as unknown as {
-      treeFiles?: {
-        localSend?: (
-          id?: string,
-          paths?: string[],
-          pin?: string
-        ) => Promise<boolean | { id: string; label: string }[]>;
-      };
-    }
-  ).treeFiles?.localSend;
-  readonly peers = signal<{ id: string; label: string }[]>([]);
-  readonly sendingLocal = signal(false);
   readonly canSendLocal = computed(() => {
     const files = this.sharedFiles();
-    return !!this.localSend && files.length > 0 && files.every(file => file.meta.isLocal);
+    return !!localSender?.localSend && files.length > 0 && files.every(file => file.meta.isLocal);
   });
 
-  async sendWithLocalSend(id?: string, pin = ''): Promise<void> {
-    if (!this.localSend || !this.canSendLocal() || this.sendingLocal()) return;
-    this.sendingLocal.set(true);
-    this.status.set('');
-    try {
-      const paths = this.sharedFiles().map(item => this.getFormattedPath(item));
-      if (!id) {
-        this.peers.set([]);
-        this.status.set('treeShare.searching');
-        const devices = await this.localSend();
-        if (!Array.isArray(devices)) throw Error();
-        this.peers.set(devices);
-        this.status.set(devices.length ? '' : 'treeShare.noDevice');
-        return;
-      }
-      this.status.set('treeShare.sending');
-      const sent = await this.localSend(id, paths, pin);
-      this.status.set(sent === true ? 'treeShare.sent' : 'treeShare.localFailed');
-      if (sent === true) this.peers.set([]);
-    } catch {
-      this.status.set('treeShare.localFailed');
-    } finally {
-      this.sendingLocal.set(false);
-    }
+  openLocalSend(): void {
+    if (!this.canSendLocal() || this.dialog.getDialogById('rfile-local-send')) return;
+    const files = this.sharedFiles().map(file => ({
+      name: file.entry.Name,
+      path: this.getFormattedPath(file),
+      folder: file.entry.IsDir,
+      size: file.entry.Size,
+    }));
+    this.dialog.open(LocalSendDialogComponent, {
+      id: 'rfile-local-send',
+      width: '36rem',
+      maxWidth: '94vw',
+      maxHeight: '90vh',
+      autoFocus: 'dialog',
+      ariaLabel: 'LocalSend',
+      data: { sender: localSender, files },
+    });
   }
-
   openSync(items: (FileBrowserItem | null)[] = []): void {
     if (!this.sync || this.syncBusy() || this.dialog.getDialogById('rfile-device-sync')) return;
     this.syncFiles.set(items.filter((item): item is FileBrowserItem => !!item?.meta.isLocal));
@@ -340,7 +320,6 @@ export class NautilusContextMenuComponent {
     this.link.set('');
     this.emailOptions.set(false);
     this.sharing.set(item);
-    this.peers.set([]);
     this.sharedFiles.set([item, ...extra]);
     this.status.set('');
     this.dialog.open(this.shareTemplate(), {

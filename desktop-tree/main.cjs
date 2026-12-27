@@ -28,8 +28,18 @@ app.whenReady().then(async()=>{
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }
  const {localSend} = await import('./tree-localsend.mjs');
- ipcMain.handle('tree:localsend', (event, id, paths, pin) =>
-   trusted(event) ? localSend(id, paths, pin) : false);
+ let transfer;
+ ipcMain.on('tree:localsend-cancel', event => { if(trusted(event))transfer?.abort() });
+ ipcMain.handle('tree:localsend', async(event, id, paths, pin) => {
+   if(!trusted(event)||transfer)return false;
+   if(!id)return localSend();
+   transfer=new AbortController();
+   try{
+     return await localSend(id,paths,pin,progress=>{
+       if(!wc.isDestroyed())wc.send('tree:localsend-progress',progress);
+     },transfer.signal);
+   }finally{transfer=undefined}
+ });
  const {createDeviceSync} = await import('./tree-sync.mjs');
  const home = app.getPath('home');
  const bundledSyncthing = path.join(__dirname, 'vendor', 'syncthing',

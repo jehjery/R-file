@@ -116,7 +116,6 @@ describe('Nautilus context menu paths', () => {
       busy: signal(false),
       emailOptions: signal(false),
       sharing: signal<unknown>(null),
-      peers: signal<{ id: string; label: string }[]>([]),
       sharedFiles: signal<FileBrowserItem[]>([]),
       link: signal(''),
       status: signal(''),
@@ -230,43 +229,29 @@ describe('Nautilus context menu paths', () => {
     ]);
     expect(ctx.syncCode()).toBe('RFILE1.example');
   });
-  it('discovers devices and sends all selected local items with LocalSend without creating a link', async () => {
-    const file = (path: string): FileBrowserItem =>
-      ({ entry: { Path: path }, meta: { isLocal: true } }) as FileBrowserItem;
+  it('opens a dedicated LocalSend dialog with the exact selection and no public link', () => {
     const ctx = {
-      peers: signal<{ id: string; label: string }[]>([]),
-      sharedFiles: signal([file('/home/á/file.txt'), file('/home/á/folder')]),
+      sharedFiles: signal([
+        { entry: { Name: 'á.txt', Path: '/home/á.txt' } },
+        { entry: { Name: 'folder', Path: '/home/folder', IsDir: true } },
+      ]),
       canSendLocal: (): boolean => true,
-      sendingLocal: signal(false),
-      status: signal(''),
-      localSend: vi.fn().mockResolvedValue(true),
-      getFormattedPath: (item: FileBrowserItem): string => item.entry.Path,
+      dialog: { getDialogById: vi.fn(), open: vi.fn() },
+      getFormattedPath: (file: FileBrowserItem): string => file.entry.Path,
       actions: { createShareLink: vi.fn() },
     };
-    const send = (id?: string): Promise<void> =>
-      NautilusContextMenuComponent.prototype.sendWithLocalSend.call(
-        ctx as unknown as NautilusContextMenuComponent,
-        id
+    const open = (): void =>
+      NautilusContextMenuComponent.prototype.openLocalSend.call(
+        ctx as unknown as NautilusContextMenuComponent
       );
-    ctx.localSend.mockResolvedValueOnce([]);
-    await send();
-    expect(ctx.status()).toBe('treeShare.noDevice');
-    ctx.localSend.mockResolvedValueOnce([{ id: 'abc', label: 'phone' }]);
-    await send();
-    expect(ctx.peers()).toHaveLength(1);
-    ctx.localSend.mockClear();
-    await Promise.all([send('abc'), send('abc')]);
-    expect(ctx.localSend).toHaveBeenCalledExactlyOnceWith(
-      'abc',
-      ['/home/á/file.txt', '/home/á/folder'],
-      ''
-    );
-    expect(ctx.status()).toBe('treeShare.sent');
-    expect(ctx.peers()).toEqual([]);
+    open();
+    expect(
+      ctx.dialog.open.mock.calls[0][1].data.files.map((f: { path: string }) => f.path)
+    ).toEqual(['/home/á.txt', '/home/folder']);
+    ctx.dialog.getDialogById.mockReturnValue({});
+    open();
+    expect(ctx.dialog.open).toHaveBeenCalledTimes(1);
     expect(ctx.actions.createShareLink).not.toHaveBeenCalled();
-    ctx.localSend.mockResolvedValue(false);
-    await send();
-    expect(ctx.status()).toBe('treeShare.localFailed');
   });
   it('copies the current location when no item is selected', () => {
     const context = { fullPathInput: (): string => '/home/test' };

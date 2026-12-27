@@ -1,0 +1,135 @@
+<header data-tone="accent">
+  <mat-icon svgIcon="satellite-dish"></mat-icon>
+  <strong>{{ 'treeShare.localSend' | translate }}</strong>
+  <button
+    type="button"
+    matIconButton
+    class="action-button ml-auto"
+    [disabled]="sending()"
+    mat-dialog-close
+    [title]="'common.close' | translate"
+    [attr.aria-label]="'common.close' | translate"
+  >
+    <mat-icon svgIcon="close"></mat-icon>
+  </button>
+</header>
+<main>
+  <section class="form-section">
+    <div class="section-label">
+      {{ 'treeShare.selection' | translate }}
+      <span appPill size="xs" tone="primary">{{ data.files.length }}</span>
+    </div>
+    <div class="selection-list">
+      @for (file of data.files; track $index) {
+        <div class="selection-row">
+          <mat-icon data-tone="accent" [svgIcon]="file.folder ? 'folder' : 'file'"></mat-icon
+          ><span class="truncate" [title]="file.path">{{ file.name }}</span>
+          @if (!file.folder) {
+            <small class="ml-auto">{{ file.size | formatFileSize }}</small>
+          }
+        </div>
+      }
+    </div>
+  </section>
+  @if (receiver(); as target) {
+    <section class="form-section transfer" role="status" aria-live="polite">
+      <div class="section-label">
+        <mat-icon [svgIcon]="target.mobile ? 'smartphone' : 'desktop'"></mat-icon
+        >{{ target.alias }} · {{ target.address }}
+      </div>
+      <strong>{{ status() | translate }}</strong>
+      @if (progress(); as p) {
+        <div class="selection-row">
+          <span class="truncate" [title]="p.name">{{ p.name }}</span
+          ><b class="ml-auto">{{ percent() }}%</b>
+        </div>
+        <mat-progress-bar
+          mode="determinate"
+          [value]="percent()"
+          [attr.aria-label]="p.name"
+        ></mat-progress-bar>
+        <div class="selection-row">
+          <small>{{ p.index }} / {{ p.count }}</small
+          ><small class="ml-auto"
+            >{{ p.bytes | formatFileSize }} / {{ p.total | formatFileSize }}</small
+          >
+        </div>
+      } @else if (sending()) {
+        <mat-progress-bar
+          mode="indeterminate"
+          [attr.aria-label]="status() | translate"
+        ></mat-progress-bar>
+      }
+    </section>
+  }
+  @if (!sending() && status() !== 'treeShare.sent') {
+    <section class="form-section">
+      <div class="section-label">
+        {{ 'treeShare.nearby' | translate }}
+        <button
+          type="button"
+          class="ml-auto"
+          matButton="text"
+          data-tone="accent"
+          [disabled]="scanning()"
+          (click)="refresh()"
+        >
+          <mat-icon svgIcon="refresh"></mat-icon>{{ 'common.refresh' | translate }}
+        </button>
+      </div>
+      @if (scanning()) {
+        <div class="loading-container" role="status">
+          <mat-icon data-tone="accent" svgIcon="satellite-dish"></mat-icon
+          ><span>{{ 'treeShare.searching' | translate }}</span>
+          <mat-progress-bar
+            mode="indeterminate"
+            [attr.aria-label]="'treeShare.searching' | translate"
+          ></mat-progress-bar>
+        </div>
+      } @else if (!peers().length) {
+        <div class="empty-state" role="status">
+          <mat-icon svgIcon="desktop"></mat-icon
+          ><span>{{ status() || 'treeShare.noDevice' | translate }}</span>
+        </div>
+      } @else {
+        <input
+          #pin
+          type="password"
+          inputmode="numeric"
+          maxlength="12"
+          autocomplete="off"
+          [attr.aria-label]="'treeShare.pin' | translate"
+          [placeholder]="'treeShare.pin' | translate"
+        />
+        <div class="device-grid">
+          @for (peer of peers(); track peer.id) {
+            <button
+              class="receiver"
+              type="button"
+              data-tone="accent"
+              (click)="send(peer, pin.value)"
+            >
+              <mat-icon [svgIcon]="peer.mobile ? 'smartphone' : 'desktop'"></mat-icon>
+              <strong class="truncate">{{ peer.alias }}</strong>
+              <small>{{ peer.address }}</small>
+              @if (peer.recent) {
+                <span appPill tone="accent" size="xs">{{ 'treeShare.recent' | translate }}</span>
+              }
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+</main>
+<footer>
+  @if (sending()) {
+    <button matButton="outlined" type="button" (click)="cancel()">
+      {{ 'common.cancel' | translate }}
+    </button>
+  } @else {
+    <button matButton="filled" type="button" mat-dialog-close data-tone="accent">
+      {{ 'common.close' | translate }}
+    </button>
+  }
+</footer>
