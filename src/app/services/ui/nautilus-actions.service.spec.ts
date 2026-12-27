@@ -315,3 +315,29 @@ describe('Nautilus action refresh destination', () => {
     expect(viewer.open).not.toHaveBeenCalled();
   });
 });
+
+it('routes an unknown-size Drive spreadsheet and installer through the desktop bridge', async () => {
+  const drive = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(false);
+  const showError = vi.fn();
+  const ctx = Object.assign(Object.create(NautilusActionsService.prototype) as object, {
+    drive,
+    openWithWindows: vi.fn(),
+    notificationService: { showError },
+    translate: { instant: (key: string) => key },
+  }) as unknown as NautilusActionsService;
+  for (const name of ['Thử.xlsx', 'setup.exe', 'second.exe']) {
+    const item = {
+      entry: { Name: name, Path: '/' + name, Size: -1 },
+      meta: { isLocal: false, remote: 'Drive A', remoteType: 'drive' },
+    } as FileBrowserItem;
+    await ctx.openFile(item, []);
+    expect(drive).toHaveBeenLastCalledWith(
+      expect.objectContaining({ remote: 'Drive A', path: name, runFile: name.endsWith('.exe') })
+    );
+  }
+  expect(showError).toHaveBeenCalledTimes(1);
+});

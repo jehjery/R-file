@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Lixeira",
+    "restore": "Restaurar",
+    "empty": "A lixeira do R-file está vazia",
+    "confirm": "Excluir permanentemente todos os itens abaixo? Não é possível desfazer esta ação.",
+    "conflict": "Não foi possível restaurar. Verifique a pasta original e se há nomes em conflito.",
+    "runWarning": "Baixar este arquivo do Google Drive na pasta Downloads e executá-lo? Continue apenas se confiar na origem.",
+    "clean": "Esvaziar"
+  },
   "treeSync": {
     "conflict": "Arquivos de mesmo nome podem ser sobrescritos. Selecione uma pasta vazia ou arquivos com conteúdo idêntico.",
     "selectionError": "Confira os nomes e a pasta selecionada. Evite pastas com regras de sincronização diferentes.",

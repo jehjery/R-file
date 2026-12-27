@@ -1,3 +1,5 @@
+import { desktopTrash } from '../../../services/ui/desktop-trash';
+import { RfileTrashComponent } from './rfile-trash.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import {
@@ -275,6 +277,19 @@ export class NautilusSidebarComponent implements OnDestroy {
   readonly starredSelected = output<void>();
   readonly toggleSearch = output<void>();
   protected readonly modals = inject(ModalService);
+  readonly trash = desktopTrash;
+  readonly filesRestored = output<void>();
+  openTrash(): void {
+    this.dialog
+      .open(RfileTrashComponent, {
+        data: this.trash,
+        width: '40rem',
+        maxWidth: '94vw',
+        maxHeight: '90vh',
+      })
+      .afterClosed()
+      .subscribe(() => this.filesRestored.emit());
+  }
   readonly showSyncFolders = output<void>();
   readonly requestShortcuts = output<void>();
   readonly requestPreferences = output<void>();

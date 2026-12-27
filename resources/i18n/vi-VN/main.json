@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Thùng rác",
+    "restore": "Khôi phục",
+    "empty": "Thùng rác R-file đang trống",
+    "confirm": "Xóa vĩnh viễn mọi mục bên dưới? Thao tác này không thể hoàn tác.",
+    "conflict": "Không thể khôi phục. Hãy kiểm tra thư mục gốc và tên tệp bị trùng.",
+    "runWarning": "Tải tệp này từ Google Drive về thư mục tải xuống và khởi chạy? Chỉ tiếp tục nếu bạn tin tưởng nguồn tệp.",
+    "clean": "Dọn sạch (Clean)"
+  },
   "treeSync": {
     "conflict": "Tệp trùng tên có thể bị ghi đè. Hãy chọn thư mục trống hoặc các tệp có nội dung giống nhau.",
     "selectionError": "Kiểm tra tên tệp và thư mục đã chọn. Hãy tránh thư mục có quy tắc đồng bộ khác.",

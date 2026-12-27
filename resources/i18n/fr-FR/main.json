@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Corbeille",
+    "restore": "Restaurer",
+    "empty": "La corbeille de R-file est vide",
+    "confirm": "Supprimer définitivement tous les éléments ci-dessous ? Cette action est irréversible.",
+    "conflict": "Restauration impossible. Vérifiez le dossier d’origine et les éventuels conflits de noms.",
+    "runWarning": "Télécharger ce fichier de Google Drive dans Téléchargements et l’exécuter ? Continuez uniquement si la source est fiable.",
+    "clean": "Vider"
+  },
   "treeSync": {
     "conflict": "Des fichiers de même nom risquent d’être écrasés. Choisissez un dossier vide ou des fichiers au contenu identique.",
     "selectionError": "Vérifiez les noms et le dossier sélectionné. Évitez les dossiers avec des règles de synchronisation différentes.",

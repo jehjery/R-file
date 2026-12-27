@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Kôš",
+    "restore": "Obnoviť",
+    "empty": "Kôš aplikácie R-file je prázdny",
+    "confirm": "Natrvalo odstrániť všetky položky uvedené nižšie? Tento krok sa nedá vrátiť späť.",
+    "conflict": "Obnovenie zlyhalo. Skontrolujte pôvodný priečinok a prípadné konflikty názvov.",
+    "runWarning": "Stiahnuť tento súbor z Disku Google do priečinka Stiahnuté súbory a spustiť ho? Pokračujte, iba ak zdroju dôverujete.",
+    "clean": "Vyprázdniť"
+  },
   "treeSync": {
     "conflict": "Súbory s rovnakým názvom by sa mohli prepísať. Vyberte prázdny priečinok alebo súbory s rovnakým obsahom.",
     "selectionError": "Skontrolujte vybraté názvy a priečinok. Vyhnite sa priečinkom s odlišnými pravidlami synchronizácie.",

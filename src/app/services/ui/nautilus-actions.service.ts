@@ -39,16 +39,57 @@ export class NautilusActionsService {
     }
   ).treeFiles?.openFile;
 
+  private readonly drive = (
+    globalThis as typeof globalThis & {
+      treeFiles?: { drive?: (file: object) => Promise<boolean | null> };
+    }
+  ).treeFiles?.drive;
+
+  private isDrive(item: FileBrowserItem): boolean {
+    return (
+      !item.meta.isLocal &&
+      (item.meta.remoteType === 'drive' ||
+        item.meta.remote === 'SharedWithMe' ||
+        item.meta.remote === 'GoogleDrive' ||
+        this.nautilusService?.lookupRemoteByName(item.meta.remote)?.type === 'drive')
+    );
+  }
+
   isWindowsLaunchable(item: FileBrowserItem | null): boolean {
     return (
       !!this.openWithWindows &&
-      !!item?.meta.isLocal &&
+      !!item &&
+      (item.meta.isLocal ||
+        (!!this.drive && this.isDrive(item) && /\.(exe|msi)$/i.test(item.entry.Name))) &&
       !item.entry.IsDir &&
       /\.(exe|com|bat|cmd|msi|msp|scr|cpl)$/i.test(item.entry.Name)
     );
   }
 
   async openFile(item: FileBrowserItem, siblings: FileBrowserItem[]): Promise<void> {
+    if (
+      this.drive &&
+      this.isDrive(item) &&
+      !item.entry.IsDir &&
+      (item.entry.Size < 0 ||
+        /\.(xlsx?|docx?|pptx?|ods|odp|odt)$/i.test(item.entry.Name) ||
+        this.isWindowsLaunchable(item))
+    ) {
+      const result = await this.drive({
+        id: item.entry.ID,
+        remote: item.meta.remote.replace(/:$/, ''),
+        path: item.entry.Path.replace(/^\/+/, ''),
+        runFile: this.isWindowsLaunchable(item),
+        warning: this.translate.instant('rfileBin.runWarning'),
+        cancel: this.translate.instant('common.cancel'),
+        run: this.translate.instant('nautilus.contextMenu.runFile'),
+      }).catch(() => false);
+      if (result === false)
+        this.notificationService.showError(
+          this.translate.instant('fileBrowser.fileViewer.errorOpenNative')
+        );
+      return;
+    }
     if (this.openWithWindows && item.meta.isLocal) {
       await this.openNativeContextItem(item);
     } else {

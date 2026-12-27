@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Papelera",
+    "restore": "Restaurar",
+    "empty": "La papelera de R-file está vacía",
+    "confirm": "¿Eliminar definitivamente todos los elementos de la lista? Esta acción no se puede deshacer.",
+    "conflict": "No se pudo restaurar. Comprueba la carpeta original y si el nombre ya existe.",
+    "runWarning": "¿Descargar este archivo de Google Drive en Descargas y ejecutarlo? Continúa solo si confías en la fuente.",
+    "clean": "Vaciar"
+  },
   "treeSync": {
     "conflict": "Podrían sobrescribirse archivos con el mismo nombre. Selecciona una carpeta vacía o archivos con contenido idéntico.",
     "selectionError": "Revisa los nombres y la carpeta seleccionada. Evita carpetas con otras reglas de sincronización.",

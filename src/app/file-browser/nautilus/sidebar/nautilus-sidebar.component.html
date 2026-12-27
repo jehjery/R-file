@@ -63,6 +63,11 @@
         <span>{{ 'nautilus.titles.starred' | translate }}</span>
       </button>
 
+      @if (trash && !isPickerMode()) {
+        <button type="button" class="sidebar-item" (click)="openTrash()">
+          <mat-icon svgIcon="trash"></mat-icon><span>{{ 'rfileBin.title' | translate }}</span>
+        </button>
+      }
       <hr class="sidebar-rule" />
 
       <!-- Bookmarks -->

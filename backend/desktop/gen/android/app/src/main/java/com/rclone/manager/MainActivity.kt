@@ -721,6 +721,12 @@ class MainActivity : TauriActivity() {
   private fun requestAppPermissions() {
     val runtimePermissions = mutableListOf<String>()
 
+    val lanPermission = "android.permission.ACCESS_LOCAL_NETWORK"
+    if (Build.VERSION.SDK_INT >= 37 &&
+        checkSelfPermission(lanPermission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      runtimePermissions.add(lanPermission)
+    }
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
         runtimePermissions.add(android.Manifest.permission.POST_NOTIFICATIONS)

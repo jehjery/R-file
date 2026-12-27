@@ -27,6 +27,20 @@ app.whenReady().then(async()=>{
    ipcMain.handle('tree:open-file', (event, file) =>
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }
+ const {createTrash}=await import('./tree-trash.mjs');
+ const trash=createTrash(path.join(app.getPath('userData'),'recycle-bin'));
+ ipcMain.handle('tree:trash',async(e,action,values)=>{
+   if(!trusted(e))return false;
+   try{return await trash(action,values)}catch{return false}
+ });
+ const {openDrive}=await import('./tree-drive.mjs');
+ ipcMain.handle('tree:drive',async(e,file)=>{
+   if(!trusted(e))return false;
+   try{return await openDrive(file,shell,app.getPath('downloads'),async name=>{
+     const {response}=await dialog.showMessageBox(win,{type:'warning',title:'R-file',message:name,detail:file.warning,buttons:[file.cancel,file.run],defaultId:0,cancelId:0});
+     return response===1;
+   })}catch{return false}
+ });
  const {createUpdater}=await import('./tree-update.mjs');
  const update=createUpdater(app,shell);
  ipcMain.handle('tree:update',(event,action,version)=>{

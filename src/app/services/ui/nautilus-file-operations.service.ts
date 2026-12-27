@@ -1,3 +1,4 @@
+import { desktopTrash } from './desktop-trash';
 import * as pathUtils from 'src/app/shared/utils/path.utils';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
@@ -436,7 +437,16 @@ export class NautilusFileOperationsService {
     }));
 
     try {
-      await this.remoteOps.deleteItems(deleteItems, 'filemanager');
+      if (desktopTrash && items.some(item => item.meta?.isLocal)) {
+        if (!items.every(item => item.meta.isLocal)) throw Error('mixed selection');
+        const paths = items.map(item =>
+          this.pathService.getFullDisplayPath(
+            { name: item.meta.remote || remote.name, isLocal: true },
+            item.entry.Path
+          )
+        );
+        if ((await desktopTrash('put', paths)) !== true) throw Error('trash failed');
+      } else await this.remoteOps.deleteItems(deleteItems, 'filemanager');
       return true;
     } catch (e) {
       console.error('Batch delete failed', e);

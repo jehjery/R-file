@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Trash",
+    "restore": "Restore",
+    "empty": "R-file Trash is empty",
+    "confirm": "Permanently delete everything listed below? This cannot be undone.",
+    "conflict": "Could not restore. Check the original folder and look for a name conflict.",
+    "runWarning": "Download this file from Google Drive to Downloads and run it? Continue only if you trust the source.",
+    "clean": "Clean"
+  },
   "treeSync": {
     "conflict": "Files with matching names could be overwritten. Select an empty folder or files with identical contents.",
     "selectionError": "Check the selected names and folder. Avoid folders with different sync rules.",

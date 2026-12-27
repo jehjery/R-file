@@ -1,4 +1,13 @@
 {
+  "rfileBin": {
+    "title": "Çöp kutusu",
+    "restore": "Geri yükle",
+    "empty": "R-file çöp kutusu boş",
+    "confirm": "Aşağıdaki tüm öğeler kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+    "conflict": "Geri yüklenemedi. Özgün klasörü ve ad çakışmalarını kontrol edin.",
+    "runWarning": "Bu dosya Google Drive’dan İndirilenler klasörüne indirilip çalıştırılsın mı? Yalnızca kaynağa güveniyorsanız devam edin.",
+    "clean": "Boşalt"
+  },
   "treeSync": {
     "conflict": "Aynı adlı dosyaların üzerine yazılabilir. Boş bir klasör veya içeriği aynı olan dosyalar seçin.",
     "selectionError": "Seçilen adları ve klasörü kontrol edin. Farklı eşitleme kuralları olan klasörlerden kaçının.",

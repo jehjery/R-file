@@ -38,6 +38,7 @@
       [title]="title()"
       [isPickerMode]="isPickerMode()"
       [showDeviceSync]="!!contextMenu()?.sync && !isPickerMode() && !isMobile()"
+      (filesRestored)="tabSvc.refresh(tabSvc.activePaneIndex())"
       (showSyncFolders)="contextMenu()?.openSync()"
       [isSearchMode]="isSearchMode()"
       [hoveredSidebarItem]="dragDrop.hoveredSidebarItem()"
