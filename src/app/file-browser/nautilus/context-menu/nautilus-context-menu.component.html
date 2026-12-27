@@ -17,7 +17,7 @@
                   <span class="item-label">{{ 'treeSync.title' | translate }}</span>
                 </button>
               }
-              @if (sync && shareableSelection().length) {
+              @if ((sync || hasLocalSend) && shareableSelection().length) {
                 <button class="menu-item" cdkMenuItem (click)="openSelectedShare()">
                   <span class="item-label">{{ 'nautilus.contextMenu.share' | translate }}…</span>
                 </button>
@@ -117,9 +117,10 @@
               </button>
 
               @if (
-                isServer &&
-                (!actions.contextMenuItem()?.entry?.IsDir ||
-                  (sync && actions.contextMenuItem()?.meta?.isLocal))
+                (hasLocalSend && actions.contextMenuItem()?.meta?.isLocal) ||
+                (isServer &&
+                  (!actions.contextMenuItem()?.entry?.IsDir ||
+                    (sync && actions.contextMenuItem()?.meta?.isLocal)))
               ) {
                 @if (sync) {
                   <button
@@ -297,6 +298,11 @@
 
 <ng-template #pathOptionsMenuTemplate>
   <div class="material-context-menu" cdkMenu>
+    @if (canReceive && !isPickerMode()) {
+      <button class="menu-item" cdkMenuItem (click)="openReceive()">
+        <span class="item-label">{{ 'treeShare.receive' | translate }}</span>
+      </button>
+    }
     @if (sync && !isPickerMode()) {
       <button class="menu-item" cdkMenuItem (click)="openSync()">
         <span class="item-label">{{ 'treeSync.title' | translate }}</span>

@@ -23,3 +23,10 @@ elif [[ $1 == Windows ]]; then
   mkdir -p "$app/web"
   cp -r dist/rclone-manager/browser/. "$app/web/"
 fi
+
+case "$1" in
+  Android) export GOOS=android GOARCH=arm64; output="$jni/librfilelan.so" ;;
+  Windows) output="$dest/resources/app/rfile-lan.exe" ;;
+  Ubuntu) output="$dest/resources/app/rfile-lan" ;;
+esac
+(cd desktop-tree/lan && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "../../$output" .)

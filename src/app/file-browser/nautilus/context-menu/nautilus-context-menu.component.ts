@@ -1,4 +1,6 @@
-import { LocalSendDialogComponent, localSender } from './local-send-dialog.component';
+import { localSender } from './lan-bridge';
+import { LocalReceiveDialogComponent } from './local-receive-dialog.component';
+import { LocalSendDialogComponent } from './local-send-dialog.component';
 import {
   Component,
   signal,
@@ -156,6 +158,19 @@ export class NautilusContextMenuComponent {
     return !!localSender?.localSend && files.length > 0 && files.every(file => file.meta.isLocal);
   });
 
+  readonly hasLocalSend = !!localSender?.localSend;
+  readonly canReceive = !!localSender?.receive;
+  openReceive(): void {
+    if (!this.canReceive || this.dialog.getDialogById('rfile-receive')) return;
+    this.dialog.open(LocalReceiveDialogComponent, {
+      id: 'rfile-receive',
+      width: '36rem',
+      maxWidth: '94vw',
+      maxHeight: '90vh',
+      autoFocus: 'dialog',
+      data: localSender,
+    });
+  }
   openLocalSend(): void {
     if (!this.canSendLocal() || this.dialog.getDialogById('rfile-local-send')) return;
     const files = this.sharedFiles().map(file => ({
@@ -307,6 +322,11 @@ export class NautilusContextMenuComponent {
     extra: FileBrowserItem[] = []
   ): void {
     if (!item || (item.entry.IsDir && !item.meta.isLocal) || this.busy()) return;
+    if (!this.isServer && this.hasLocalSend && item.meta.isLocal) {
+      this.sharedFiles.set([item, ...extra]);
+      this.openLocalSend();
+      return;
+    }
     if (
       extra.length > 0 ||
       this.sharedFiles().length > 1 ||

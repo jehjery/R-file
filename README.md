@@ -6,7 +6,11 @@ R-file là ứng dụng quản lý tệp cục bộ và lưu trữ đám mây, p
 
 - Duyệt thư mục bằng cây điều hướng và nhiều tab, tìm tệp trên máy hoặc trên đám mây.
 - Sao chép, di chuyển, đổi tên, nén, giải nén và đánh dấu sao.
-- Windows và Ubuntu gửi trực tiếp qua LocalSend v2. Trên máy nhận, mở LocalSend trong cùng mạng. Trên máy gửi, chọn **Chia sẻ → Gửi bằng LocalSend**, nhập PIN nếu cần và chọn đúng thiết bị. Để chia sẻ qua Internet, chọn **Tạo link**. Máy gửi cần duy trì ứng dụng và kết nối mạng khi phục vụ liên kết.
+- Gửi và nhận qua LocalSend v2 ngay trong R-file trên Windows, Ubuntu và Android ARM64. Hai thiết bị cần ở cùng mạng nội bộ và cho phép tìm nhau qua multicast.
+  1. Trên máy nhận, vào trình duyệt tệp, bấm biểu tượng tải xuống **Nhận tệp qua LocalSend** và giữ cửa sổ mở. Trên Android, cấp quyền quản lý tệp khi được hỏi.
+  2. Trên máy gửi, chọn tệp hoặc thư mục cục bộ, bấm **Chia sẻ**, rồi chọn **Gửi bằng LocalSend** nếu có. Chọn đúng tên máy đang chờ nhận.
+  3. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng cửa sổ để dừng nhận.
+- Để chia sẻ qua Internet, chọn **Tạo link**. Máy gửi cần duy trì ứng dụng và kết nối mạng khi phục vụ liên kết.
 - Ghép hai máy bằng mã để đồng bộ các mục đã chọn qua Syncthing. Chọn thư mục đích khi nhập mã. Thao tác xóa có thể lan sang máy còn lại, hãy thử với dữ liệu riêng trước.
 
 ## Mã nguồn

@@ -1,0 +1,227 @@
+// R-file launches this helper only during a LocalSend session.
+// Commands and status use private process pipes. No control port is exposed.
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net"
+	"os"
+	"runtime"
+	"sync"
+)
+
+const prefix = "/api/localsend/v2/"
+
+var group = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 167), Port: 53317}
+
+func token() string { var b [24]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
+
+type device struct {
+	Alias       string `json:"alias"`
+	Version     string `json:"version"`
+	DeviceType  string `json:"deviceType"`
+	Port        int    `json:"port"`
+	Protocol    string `json:"protocol"`
+	Fingerprint string `json:"fingerprint"`
+	Announce    bool   `json:"announce"`
+}
+
+func identity() device {
+	kind := "desktop"
+	if runtime.GOOS == "android" {
+		kind = "mobile"
+	}
+	return device{"R-file " + runtime.GOOS + " " + token()[:4], "2.0", kind, 53317, "http", token(), false}
+}
+
+type item struct {
+	ID   string `json:"id"`
+	Name string `json:"fileName"`
+	Size int64  `json:"size"`
+	Type string `json:"fileType"`
+}
+type offer struct {
+	Info  device          `json:"info"`
+	Files map[string]item `json:"files"`
+}
+type peer struct {
+	ID      string `json:"id"`
+	Alias   string `json:"alias"`
+	Mobile  bool   `json:"mobile"`
+	Address string `json:"address"`
+	target  device
+	host    string
+}
+type status struct {
+	Phase       string   `json:"phase"`
+	Alias       string   `json:"alias"`
+	Sender      string   `json:"sender"`
+	Destination string   `json:"destination"`
+	Names       []string `json:"names"`
+	Bytes       int64    `json:"bytes"`
+	Total       int64    `json:"total"`
+	Index       int      `json:"index"`
+	Name        string   `json:"name"`
+	Peers       []peer   `json:"peers"`
+}
+type session struct {
+	finished chan struct{}
+	sync.Mutex
+	state  status
+	answer chan bool
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func (s *session) update(f func(*status)) { s.Lock(); defer s.Unlock(); f(&s.state) }
+func (s *session) snapshot() status       { s.Lock(); defer s.Unlock(); return s.state }
+func start() *session {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &session{finished: make(chan struct{}), ctx: ctx, cancel: cancel, answer: make(chan bool, 1)}
+}
+
+type command struct {
+	Action, ID, PIN string
+	Paths           []string
+}
+
+func main() {
+	input := bufio.NewScanner(os.Stdin)
+	input.Buffer(make([]byte, 4096), 1024*1024)
+	out := json.NewEncoder(os.Stdout)
+	var s *session
+	for input.Scan() {
+		var c command
+		if json.Unmarshal(input.Bytes(), &c) != nil {
+			out.Encode(status{Phase: "failed"})
+			continue
+		}
+		if c.Action == "stop" && s != nil {
+			s.shutdown()
+			s = nil
+		}
+		if s == nil && (c.Action == "receive" || c.Action == "scan") {
+			s = start()
+			if c.Action == "receive" {
+				s.state.Phase = "starting"
+				go func(x *session) {
+					defer close(x.finished)
+					if err := x.receive(os.Getenv("RFILE_INBOX")); err != nil {
+						x.update(func(st *status) { st.Phase = "failed" })
+					}
+				}(s)
+			} else {
+				s.state.Phase = "scanning"
+				go func(x *session) {
+					defer close(x.finished)
+					peers, err := scan(x.ctx)
+					x.update(func(st *status) {
+						st.Phase = "ready"
+						st.Peers = peers
+						if err != nil {
+							st.Phase = "failed"
+						}
+					})
+				}(s)
+			}
+		}
+		if s == nil {
+			out.Encode(status{Phase: "idle"})
+			continue
+		}
+		st := s.snapshot()
+		if st.Phase == "pending" && (c.Action == "accept" || c.Action == "reject") {
+			select {
+			case s.answer <- c.Action == "accept":
+			default:
+			}
+		}
+		if c.Action == "send" && st.Phase == "ready" {
+			s.update(func(st *status) { st.Phase = "waiting" })
+			go func(x *session, cmd command, devices []peer) {
+				var ok bool
+				for _, p := range devices {
+					if p.ID == cmd.ID {
+						ok = x.send(p, cmd.Paths, cmd.PIN) == nil
+						break
+					}
+				}
+				x.update(func(st *status) {
+					if ok {
+						st.Phase = "done"
+					} else {
+						st.Phase = "failed"
+					}
+				})
+			}(s, c, st.Peers)
+		}
+		if out.Encode(s.snapshot()) != nil {
+			break
+		}
+	}
+	if s != nil {
+		s.shutdown()
+	}
+}
+func (s *session) shutdown() { s.cancel(); <-s.finished }
+
+type meter struct {
+	s *session
+	r io.Reader
+}
+
+func (m meter) Read(p []byte) (int, error) {
+	n, err := m.r.Read(p)
+	if n > 0 {
+		m.s.update(func(st *status) { st.Bytes += int64(n) })
+	}
+	return n, err
+}
+
+var enableLoopback func(*net.UDPConn)
+
+func multicast(ctx context.Context, announce device, onDevice func(device, *net.UDPAddr)) error {
+	conn, err := net.ListenMulticastUDP("udp4", nil, group)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	if enableLoopback != nil {
+		enableLoopback(conn)
+	}
+	packet, _ := json.Marshal(announce)
+	if _, err = conn.WriteToUDP(packet, group); err != nil {
+		return err
+	}
+	var buf [8192]byte
+	for {
+		n, addr, err := conn.ReadFromUDP(buf[:])
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if !addr.IP.IsPrivate() {
+			continue
+		}
+		var d device
+		if json.Unmarshal(buf[:n], &d) != nil || d.Fingerprint == announce.Fingerprint || d.Alias == "" {
+			continue
+		}
+		if !announce.Announce && d.Announce {
+			conn.WriteToUDP(packet, group)
+			conn.WriteToUDP(packet, addr)
+		}
+		if onDevice != nil {
+			onDevice(d, addr)
+		}
+	}
+}

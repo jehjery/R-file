@@ -7,7 +7,7 @@ target="$HOME/.local/opt/rclone-manager-tree"
 mkdir -p "$target" "$HOME/.local/share/applications"
 cp -R RCloneTree/. "$target/"
 chmod +x "$target/electron" "$target/chrome_crashpad_handler" "$target/resources/app/rclone" "$target/resources/app/cloudflared" "$target/resources/app/rclone-manager-server/rclone-manager-server"
-chmod +x "$target/resources/app/vendor/syncthing/syncthing"
+chmod +x "$target/resources/app/rfile-lan" "$target/resources/app/vendor/syncthing/syncthing"
 cat > "$HOME/.local/share/applications/rclone-manager-tree.desktop" <<DESKTOP
 [Desktop Entry]
 Name=R-file

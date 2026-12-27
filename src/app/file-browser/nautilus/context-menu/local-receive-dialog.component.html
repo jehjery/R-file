@@ -1,0 +1,97 @@
+@let s = state();
+<header data-tone="accent">
+  <mat-icon svgIcon="download"></mat-icon><strong>{{ 'treeShare.receive' | translate }}</strong>
+  <button
+    matIconButton
+    type="button"
+    class="action-button ml-auto"
+    mat-dialog-close
+    [attr.aria-label]="'common.close' | translate"
+    [title]="'common.close' | translate"
+  >
+    <mat-icon svgIcon="close"></mat-icon>
+  </button>
+</header>
+<main>
+  <section class="form-section transfer" role="status" aria-live="polite">
+    @if (s.alias) {
+      <div class="section-label"><mat-icon svgIcon="satellite-dish"></mat-icon>{{ s.alias }}</div>
+    }
+    @switch (s.phase) {
+      @case ('starting') {
+        <mat-progress-bar
+          mode="indeterminate"
+          [attr.aria-label]="'treeShare.receive' | translate"
+        ></mat-progress-bar>
+      }
+      @case ('listening') {
+        <span>{{ 'treeShare.listening' | translate }}</span>
+      }
+      @case ('pending') {
+        <strong>{{ 'treeShare.incoming' | translate }} · {{ s.sender }}</strong>
+      }
+      @case ('receiving') {
+        <strong>{{ s.sender }}</strong
+        ><span class="truncate">{{ s.name }}</span>
+        <mat-progress-bar
+          mode="determinate"
+          [value]="(100 * (s.bytes || 0)) / (s.total || 1)"
+          [attr.aria-label]="'treeShare.receive' | translate"
+        ></mat-progress-bar>
+      }
+      @case ('done') {
+        <strong>{{ 'treeShare.received' | translate }}</strong>
+      }
+      @case ('declined') {
+        <span>{{ 'treeShare.stopped' | translate }}</span>
+      }
+      @default {
+        <span class="error-entry">{{ 'treeShare.receiveFailed' | translate }}</span>
+      }
+    }
+    @if (s.names?.length) {
+      <div class="selection-row">
+        {{ s.names.length }} ·
+        @if (s.phase === 'receiving') {
+          {{ s.bytes || 0 | formatFileSize }} /
+        }
+        {{ s.total || 0 | formatFileSize }}
+      </div>
+      <div class="selection-list">
+        @for (name of s.names; track $index) {
+          <div class="selection-row">
+            <mat-icon svgIcon="file"></mat-icon><bdi>{{ name }}</bdi>
+          </div>
+        }
+      </div>
+    }
+    @if (s.destination) {
+      <small>{{ s.destination }}</small>
+    }
+  </section>
+</main>
+<footer>
+  @if (s.phase === 'pending') {
+    <button matButton="outlined" type="button" [disabled]="answered()" (click)="run('reject')">
+      {{ 'treeShare.decline' | translate }}
+    </button>
+    <button
+      matButton="filled"
+      type="button"
+      data-tone="accent"
+      [disabled]="answered()"
+      (click)="run('accept')"
+    >
+      {{ 'treeShare.accept' | translate }}
+    </button>
+  } @else {
+    <button matButton="outlined" type="button" mat-dialog-close>
+      {{ (s.phase === 'receiving' ? 'common.cancel' : 'common.close') | translate }}
+    </button>
+    @if (['failed', 'declined', 'done', 'idle'].includes(s.phase)) {
+      <button matButton="filled" type="button" data-tone="accent" (click)="run('receive')">
+        {{ 'treeShare.receive' | translate }}
+      </button>
+    }
+  }
+</footer>

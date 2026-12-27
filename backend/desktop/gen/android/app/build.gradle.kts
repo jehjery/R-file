@@ -16,6 +16,10 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 36
+    packaging {
+        jniLibs.useLegacyPackaging = true
+        jniLibs.keepDebugSymbols.add("*/arm64-v8a/librfilelan.so")
+    }
     namespace = "com.rclone.manager"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"

@@ -52,6 +52,15 @@ jobs:
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - run: npm ci --no-audit --no-fund
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - working-directory: desktop-tree/lan
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
       - run: npm run audit:i18n
       - run: node --test desktop-tree/*.spec.mjs scripts/release-version.test.cjs scripts/rfile-version.test.cjs
       - run: npm run test:ci
@@ -89,6 +98,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
       - uses: actions/download-artifact@v8
         with:
           name: browser
@@ -109,6 +122,7 @@ jobs:
           $env:TMP = $env:TEMP
           node --test desktop-tree/tree-sync.spec.mjs
           if ($LASTEXITCODE) { throw 'Syncthing tests failed' }
+          if (!(Test-Path 'Bo-cai/Windows-x64/RCloneTree/resources/app/rfile-lan.exe')) { throw 'Missing LAN helper' }
           $compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
           $file="out/R-file-$env:VERSION-windows-x64-setup.exe"
@@ -128,6 +142,7 @@ jobs:
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
           cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
           test -x "$app/vendor/syncthing/syncthing"
+          test -x "$app/rfile-lan"
           test ! -d "$app/vendor/localsend"
           cmp desktop-tree/tree-localsend.mjs "$app/tree-localsend.mjs"
           test -s "$app/web/index.html"
@@ -151,7 +166,7 @@ jobs:
           apk=$(find backend/desktop/gen/android/app/build/outputs/apk -name '*release*.apk' -print -quit)
           test -s "$apk"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/libs"
-          for lib in libsyncthing librclone librclone_manager_lib; do
+          for lib in librfilelan libsyncthing librclone librclone_manager_lib; do
             grep -Fx "lib/arm64-v8a/$lib.so" "$RUNNER_TEMP/libs"
           done
           cp "$apk" "$RUNNER_TEMP/unsigned.apk"

@@ -5392,10 +5392,17 @@
     }
   },
   "treeShare": {
+    "receive": "透過 LocalSend 接收",
+    "listening": "請保持此視窗開啟，在同一網路的傳送裝置上選取上方的名稱。",
+    "incoming": "檔案傳輸要求",
+    "accept": "接受",
+    "decline": "拒絕",
+    "received": "接收完成",
+    "receiveFailed": "接收失敗。請檢查網路、寫入權限和可用空間。",
     "localSend": "透過 LocalSend 傳送",
     "localFailed": "無法傳送所有檔案。請檢查接收裝置、PIN 碼和所選檔案。",
     "searching": "正在搜尋 LocalSend 裝置…",
-    "noDevice": "找不到裝置。請在同一網路的接收裝置上開啟 LocalSend 後再試一次。",
+    "noDevice": "找不到裝置。請在同一網路的接收裝置上開啟 R-file，選取「透過 LocalSend 接收」。",
     "selection": "已選項目",
     "nearby": "附近的裝置",
     "approval": "正在等待接收端確認…",

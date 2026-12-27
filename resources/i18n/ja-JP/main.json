@@ -5392,10 +5392,17 @@
     }
   },
   "treeShare": {
+    "receive": "LocalSend で受信",
+    "listening": "この画面を開いたまま、同じネットワーク上の送信端末で上の名前を選択してください。",
+    "incoming": "受信リクエスト",
+    "accept": "許可",
+    "decline": "拒否",
+    "received": "受信しました",
+    "receiveFailed": "受信できませんでした。ネットワーク、書き込み権限、空き容量を確認してください。",
     "localSend": "LocalSend で送信",
     "localFailed": "すべてのファイルを送信できませんでした。受信側の端末、PIN、選択したファイルを確認してください。",
     "searching": "LocalSend の端末を検索中…",
-    "noDevice": "端末が見つかりません。同じネットワーク上の受信端末で LocalSend を開いて再試行してください。",
+    "noDevice": "端末が見つかりません。同じネットワーク上の受信端末で R-file を開き、「LocalSend で受信」を選択してください。",
     "selection": "選択中の項目",
     "nearby": "近くの端末",
     "approval": "受信側の承認を待っています…",

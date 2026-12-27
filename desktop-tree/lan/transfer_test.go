@@ -1,0 +1,104 @@
+package main
+
+import (
+	"crypto/tls"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestOffer(t *testing.T) {
+	for _, name := range []string{"", ".", "../a", "a/../b", "/absolute", "x\\file", "C:folder", "file\nx", "//a", "a//b", "a/..", "t. ", "one/."} {
+		o := offer{identity(), map[string]item{"1": {"1", name, 2, ""}}}
+		if _, _, err := validOffer(o); err == nil {
+			t.Errorf("accepted %q", name)
+		}
+	}
+	o := offer{identity(), map[string]item{"a": {"a", "a", 1, ""}, "b": {"b", "A", 1, ""}}}
+	if _, _, err := validOffer(o); err == nil {
+		t.Fatal("duplicate")
+	}
+}
+func TestTransfer(t *testing.T) {
+	for _, accept := range []bool{false, true} {
+		receiverState := start()
+		sender := start()
+		dest := filepath.Join(t.TempDir(), "inbox")
+		receiverState.state.Phase = "listening"
+		cert, fp, err := certificate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &receiver{s: receiverState, base: dest, me: identity()}
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			q.RemoteAddr = "192.168.1.1:56123"
+			r.ServeHTTP(w, q)
+		}))
+		server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		server.StartTLS()
+		p := peer{host: "127.0.0.1", target: device{Port: server.Listener.Addr().(*net.TCPAddr).Port, Fingerprint: fp}}
+		folder := filepath.Join(t.TempDir(), "Tài liệu")
+		if err = os.Mkdir(folder, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"rỗng", "one.txt"} {
+			var b []byte
+			if name == "one.txt" {
+				b = []byte("hello")
+			}
+			if err = os.WriteFile(filepath.Join(folder, name), b, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		done := make(chan error, 1)
+		go func() { done <- sender.send(p, []string{folder}, "") }()
+		end := time.Now().Add(5 * time.Second)
+		for receiverState.snapshot().Phase != "pending" && time.Now().Before(end) {
+			time.Sleep(time.Millisecond * 10)
+		}
+		if receiverState.snapshot().Phase != "pending" {
+			t.Fatal("no request")
+		}
+		if _, err = os.Stat(dest); !os.IsNotExist(err) {
+			t.Fatal("wrote before approval")
+		}
+		receiverState.answer <- accept
+		err = <-done
+		st := receiverState.snapshot()
+		if accept {
+			if err != nil || st.Phase != "done" || st.Bytes != 5 || st.Total != 5 || st.Index != 2 {
+				t.Fatalf("transfer %v %+v", err, st)
+			}
+			b, err := os.ReadFile(filepath.Join(st.Destination, "Tài liệu", "one.txt"))
+			if err != nil || string(b) != "hello" {
+				t.Fatal("wrong data")
+			}
+			if fi, err := os.Stat(filepath.Join(st.Destination, "Tài liệu", "rỗng")); err != nil || fi.Size() != 0 {
+				t.Fatal("empty file")
+			}
+		} else if err == nil || st.Phase != "declined" {
+			t.Fatal("reject ignored")
+		}
+		sender.cancel()
+		receiverState.cancel()
+		server.Close()
+	}
+}
+func TestRejectUnapprovedUpload(t *testing.T) {
+	s := start()
+	defer s.cancel()
+	r := &receiver{s: s, base: t.TempDir()}
+	for _, host := range []string{"192.168.1.5:1234", "203.0.113.1:4567"} {
+		q := httptest.NewRequest("POST", prefix+"upload?fileId=0", nil)
+		q.RemoteAddr = host
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, q)
+		if w.Code != 403 {
+			t.Fatal("unapproved write")
+		}
+	}
+}

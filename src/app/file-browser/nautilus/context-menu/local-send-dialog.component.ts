@@ -5,6 +5,7 @@ import {
   inject,
   signal,
   OnInit,
+  OnDestroy,
 } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,31 +15,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { FormatFileSizePipe } from '@app/pipes';
 import { PillDirective } from '../../../shared/directives/pill.directive';
 
-interface Peer {
-  id: string;
-  alias: string;
-  address: string;
-  mobile: boolean;
-  recent: boolean;
-}
-interface Progress {
-  bytes: number;
-  total: number;
-  name: string;
-  index: number;
-  count: number;
-}
-interface Sender {
-  localSend: (
-    id?: string,
-    paths?: string[],
-    pin?: string,
-    progress?: (value: Progress) => void
-  ) => Promise<Peer[] | boolean>;
-  cancelLocalSend: () => void;
-}
-export const localSender = (globalThis as unknown as { treeFiles?: Sender }).treeFiles;
-
+import type { Sender, Peer, Progress } from './lan-bridge';
 @Component({
   selector: 'app-local-send-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +31,10 @@ export const localSender = (globalThis as unknown as { treeFiles?: Sender }).tre
   templateUrl: './local-send-dialog.component.html',
   styleUrls: ['../../../styles/_shared-modal.scss', './local-send-dialog.component.scss'],
 })
-export class LocalSendDialogComponent implements OnInit {
+export class LocalSendDialogComponent implements OnInit, OnDestroy {
+  ngOnDestroy(): void {
+    this.data.sender.closeScan?.();
+  }
   readonly data = inject<{
     sender: Sender;
     files: { name: string; path: string; folder: boolean; size: number }[];
@@ -116,6 +96,7 @@ export class LocalSendDialogComponent implements OnInit {
       );
       this.status.set(done === true ? 'treeShare.sent' : 'treeShare.localFailed');
     } catch {
+      if (this.data.sender.closeScan) this.peers.set([]);
       this.status.set(this.cancelled ? 'treeShare.stopped' : 'treeShare.localFailed');
     } finally {
       this.sending.set(false);

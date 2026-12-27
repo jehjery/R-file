@@ -115,6 +115,17 @@
       (isEditingPathChange)="isEditingPath.set($event)"
       (droppedOnSegment)="onDropToSegment($event.event, $event.segmentIndex)"
     >
+      @if (contextMenu()?.canReceive && !isPickerMode()) {
+        <button
+          type="button"
+          class="action-button"
+          [title]="'treeShare.receive' | translate"
+          [attr.aria-label]="'treeShare.receive' | translate"
+          (click)="contextMenu()?.openReceive()"
+        >
+          <mat-icon svgIcon="download"></mat-icon>
+        </button>
+      }
       @if (contextMenu()?.sync && !isPickerMode() && isMobile()) {
         <button
           type="button"

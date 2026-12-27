@@ -36,10 +36,17 @@
     }
   },
   "treeShare": {
+    "receive": "Receive via LocalSend",
+    "listening": "Keep this window open. Choose the name above on a sender on the same network.",
+    "incoming": "Incoming transfer",
+    "accept": "Accept",
+    "decline": "Decline",
+    "received": "Transfer received",
+    "receiveFailed": "Unable to receive files. Check the network, write permissions and free space.",
     "localSend": "Send with LocalSend",
     "localFailed": "Could not send all files. Check the receiver, PIN and selected files.",
     "searching": "Looking for LocalSend devices…",
-    "noDevice": "No devices found. Open LocalSend on the receiving device on the same network and try again.",
+    "noDevice": "No devices found. On the receiving device on the same network, open R-file and choose Receive via LocalSend.",
     "selection": "Selection",
     "nearby": "Nearby devices",
     "approval": "Waiting for the receiver to accept…",

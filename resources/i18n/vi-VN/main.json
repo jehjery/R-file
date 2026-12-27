@@ -2649,10 +2649,17 @@
     }
   },
   "treeShare": {
+    "receive": "Nhận tệp qua LocalSend",
+    "listening": "Giữ cửa sổ này mở. Trên thiết bị cùng mạng, chọn tên máy ở trên để gửi.",
+    "incoming": "Yêu cầu gửi tệp",
+    "accept": "Chấp nhận",
+    "decline": "Từ chối",
+    "received": "Đã nhận tệp",
+    "receiveFailed": "Không nhận được tệp. Kiểm tra mạng, quyền ghi và dung lượng trống.",
     "localSend": "Gửi bằng LocalSend",
     "localFailed": "Không gửi được hết các tệp. Hãy kiểm tra thiết bị nhận, mã PIN và các tệp đã chọn.",
     "searching": "Đang tìm thiết bị LocalSend…",
-    "noDevice": "Không tìm thấy thiết bị. Hãy mở LocalSend trên máy nhận trong cùng mạng rồi thử lại.",
+    "noDevice": "Không tìm thấy thiết bị. Trên máy nhận cùng mạng, mở R-file và chọn Nhận tệp qua LocalSend.",
     "selection": "Đã chọn",
     "nearby": "Thiết bị lân cận",
     "approval": "Đang chờ máy nhận chấp nhận…",

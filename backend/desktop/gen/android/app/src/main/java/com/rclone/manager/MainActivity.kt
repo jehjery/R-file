@@ -45,6 +45,7 @@ class MainActivity : TauriActivity() {
   companion object {
     @Volatile
     var sAppWebView: WebView? = null
+    private var lan: LanTransfer? = null
     @Volatile
     var lastActivityId: Int = 0
     @Volatile
@@ -181,6 +182,8 @@ class MainActivity : TauriActivity() {
       return
     }
     appWebView = null
+    lan?.close()
+    lan = null
     sAppWebView = null
     super.onDestroy()
   }
@@ -238,6 +241,7 @@ class MainActivity : TauriActivity() {
     sAppWebView = webView
     appWebView = webView
     webView.addJavascriptInterface(this, "__rclone__")
+    lan = LanTransfer(this).also { it.attach(webView) }
   }
 
   // ---------------------------------------------------------------------------

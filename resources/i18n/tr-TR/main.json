@@ -5464,10 +5464,17 @@
     }
   },
   "treeShare": {
+    "receive": "LocalSend ile al",
+    "listening": "Bu pencereyi açık tutun. Aynı ağdaki gönderici cihazda yukarıdaki adı seçin.",
+    "incoming": "Aktarım isteği",
+    "accept": "Kabul et",
+    "decline": "Reddet",
+    "received": "Aktarım tamamlandı",
+    "receiveFailed": "Dosyalar alınamadı. Ağı, yazma izinlerini ve boş alanı kontrol edin.",
     "localSend": "LocalSend ile gönder",
     "localFailed": "Tüm dosyalar gönderilemedi. Alıcı cihazı, PIN kodunu ve seçilen dosyaları kontrol edin.",
     "searching": "LocalSend cihazları aranıyor…",
-    "noDevice": "Cihaz bulunamadı. Aynı ağdaki alıcı cihazda LocalSend uygulamasını açıp tekrar deneyin.",
+    "noDevice": "Cihaz bulunamadı. Aynı ağdaki alıcı cihazda R-file uygulamasını açıp LocalSend ile al seçeneğini belirleyin.",
     "selection": "Seçim",
     "nearby": "Yakındaki cihazlar",
     "approval": "Alıcının onayı bekleniyor…",

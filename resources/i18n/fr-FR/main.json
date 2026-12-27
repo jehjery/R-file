@@ -5465,10 +5465,17 @@
     }
   },
   "treeShare": {
+    "receive": "Recevoir via LocalSend",
+    "listening": "Gardez cette fenêtre ouverte. Sur l’appareil émetteur connecté au même réseau, sélectionnez le nom ci-dessus.",
+    "incoming": "Transfert entrant",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "received": "Transfert reçu",
+    "receiveFailed": "Échec de la réception. Vérifiez le réseau, les droits d’écriture et l’espace libre.",
     "localSend": "Envoyer avec LocalSend",
     "localFailed": "Certains fichiers n’ont pas pu être envoyés. Vérifiez le destinataire, le code PIN et les fichiers sélectionnés.",
     "searching": "Recherche d’appareils LocalSend…",
-    "noDevice": "Aucun appareil trouvé. Ouvrez LocalSend sur l’appareil destinataire connecté au même réseau et réessayez.",
+    "noDevice": "Aucun appareil trouvé. Sur l’appareil destinataire connecté au même réseau, ouvrez R-file et sélectionnez Recevoir via LocalSend.",
     "selection": "Sélection",
     "nearby": "Appareils à proximité",
     "approval": "En attente de l’accord du destinataire…",

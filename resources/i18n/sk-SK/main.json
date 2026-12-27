@@ -5537,10 +5537,17 @@
     }
   },
   "treeShare": {
+    "receive": "Prijať cez LocalSend",
+    "listening": "Nechajte toto okno otvorené. Na odosielajúcom zariadení v rovnakej sieti vyberte názov uvedený vyššie.",
+    "incoming": "Žiadosť o prenos",
+    "accept": "Prijať",
+    "decline": "Odmietnuť",
+    "received": "Prenos dokončený",
+    "receiveFailed": "Príjem zlyhal. Skontrolujte sieť, práva na zápis a voľné miesto.",
     "localSend": "Odoslať cez LocalSend",
     "localFailed": "Nepodarilo sa odoslať všetky súbory. Skontrolujte prijímajúce zariadenie, PIN a vybrané súbory.",
     "searching": "Hľadajú sa zariadenia LocalSend…",
-    "noDevice": "Nenašli sa žiadne zariadenia. Otvorte LocalSend na prijímajúcom zariadení v rovnakej sieti a skúste to znova.",
+    "noDevice": "Nenašli sa žiadne zariadenia. Na prijímajúcom zariadení v rovnakej sieti otvorte R-file a vyberte možnosť Prijať cez LocalSend.",
     "selection": "Výber",
     "nearby": "Zariadenia v okolí",
     "approval": "Čaká sa na potvrdenie príjemcu…",

@@ -28,6 +28,11 @@ app.whenReady().then(async()=>{
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }
  const {localSend} = await import('./tree-localsend.mjs');
+ const {createReceiver} = await import('./tree-receive.mjs');
+ const receive=createReceiver(app.getPath('downloads'));
+ ipcMain.handle('tree:receive',(event,action)=>trusted(event)?receive(action):false);
+ wc.on('did-start-loading',()=>void receive('stop'));
+ win.on('closed',()=>void receive('stop'));
  let transfer;
  ipcMain.on('tree:localsend-cancel', event => { if(trusted(event))transfer?.abort() });
  ipcMain.handle('tree:localsend', async(event, id, paths, pin) => {

@@ -74,3 +74,8 @@ input {
   background: transparent;
   color: inherit;
 }
+
+bdi,
+.transfer small {
+  overflow-wrap: anywhere;
+}

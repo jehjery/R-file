@@ -57,7 +57,7 @@ const executable = new Set([
   'rclone',
   'cloudflared',
   'rclone-manager-server',
-
+  'rfile-lan',
   'syncthing',
 ]);
 function header(name, size, mode, type = '0') {
