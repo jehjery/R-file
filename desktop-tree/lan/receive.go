@@ -64,7 +64,6 @@ func (s *session) receive(inbox string) error {
 	go func() {
 		result <- srv.Serve(tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
 	}()
-	go func() { result <- multicast(ctx, me, "", nil) }()
 
 	var addresses []string
 	if list, e := net.InterfaceAddrs(); e == nil {
@@ -89,6 +88,7 @@ func (s *session) receive(inbox string) error {
 		st.Alias = me.Alias
 		st.Destination = inbox
 	})
+	go func() { result <- multicast(ctx, me, "", nil) }()
 	select {
 	case <-ctx.Done():
 		return nil

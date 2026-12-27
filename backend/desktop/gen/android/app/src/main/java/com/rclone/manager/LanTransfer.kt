@@ -11,17 +11,17 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** Only the bundled Tauri main frame can access the transfer worker. */
-internal class LanTransfer(context: Context) {
+internal class LanTransfer(context: Context, private val instance: String) {
   private val app = context.applicationContext
   private val worker = Executors.newSingleThreadExecutor()
   private var process: Process? = null
   private var reader: java.io.BufferedReader? = null
   private var lock: WifiManager.MulticastLock? = null
 
-  fun attach(view: WebView) {
+  fun attach(view: WebView, name: String) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     WebViewCompat.addWebMessageListener(
-      view, "rfileLan", setOf("https://tauri.localhost", "http://tauri.localhost")
+      view, name, setOf("https://tauri.localhost", "http://tauri.localhost")
     ) { _, message, _, mainFrame, reply ->
       val raw = message.data
       if (mainFrame && raw != null && raw.length < 1024 * 1024) {
@@ -51,6 +51,7 @@ internal class LanTransfer(context: Context) {
       val bin = File(app.applicationInfo.nativeLibraryDir, "librfilelan.so")
       val builder = ProcessBuilder(bin.absolutePath)
       val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+      builder.environment()["RFILE_INSTANCE"] = instance
       builder.environment()["RFILE_INBOX"] = File(downloads, "R-file").absolutePath
       process = builder.start()
       reader = process!!.inputStream.bufferedReader()

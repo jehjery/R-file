@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 
-export function createReceiver(downloads) {
+export function createReceiver(downloads, instance = '') {
   let worker;
   let queue = Promise.resolve();
   function stop() {
@@ -28,7 +28,7 @@ export function createReceiver(downloads) {
       const child = spawn(binary, [], {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
-        env: { ...process.env, RFILE_INBOX: join(downloads, 'R-file') },
+        env: { ...process.env, RFILE_INSTANCE: instance, RFILE_INBOX: join(downloads, 'R-file') },
       });
       child.on('error', () => child.stdin.destroy());
       child.stdin.on('error', () => child.kill());

@@ -1,4 +1,4 @@
-@let s = state();
+@let s = inbox.state();
 <header data-tone="accent">
   <mat-icon svgIcon="download"></mat-icon><strong>{{ 'treeShare.receive' | translate }}</strong>
   <button
@@ -75,15 +75,20 @@
 </main>
 <footer>
   @if (s.phase === 'pending') {
-    <button matButton="outlined" type="button" [disabled]="answered()" (click)="run('reject')">
+    <button
+      matButton="outlined"
+      type="button"
+      [disabled]="inbox.answered()"
+      (click)="inbox.run('reject')"
+    >
       {{ 'treeShare.decline' | translate }}
     </button>
     <button
       matButton="filled"
       type="button"
       data-tone="accent"
-      [disabled]="answered()"
-      (click)="run('accept')"
+      [disabled]="inbox.answered()"
+      (click)="inbox.run('accept')"
     >
       {{ 'treeShare.accept' | translate }}
     </button>
@@ -91,10 +96,5 @@
     <button matButton="outlined" type="button" mat-dialog-close>
       {{ (s.phase === 'receiving' ? 'common.cancel' : 'common.close') | translate }}
     </button>
-    @if (['failed', 'declined', 'done', 'idle'].includes(s.phase)) {
-      <button matButton="filled" type="button" data-tone="accent" (click)="run('receive')">
-        {{ 'treeShare.receive' | translate }}
-      </button>
-    }
   }
 </footer>

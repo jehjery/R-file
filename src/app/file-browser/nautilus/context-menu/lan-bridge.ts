@@ -45,22 +45,25 @@ interface Port {
 export class AndroidLan implements Sender {
   private generation = 0;
   private queue = Promise.resolve();
-  constructor(private readonly port: Port) {}
-  private command(action: string, details: object = {}): Promise<LanState> {
+  constructor(
+    private readonly port: Port,
+    private readonly inbox: Port = port
+  ) {}
+  private command(action: string, details: object = {}, port = this.port): Promise<LanState> {
     const result = this.queue.then(
       () =>
         new Promise<LanState>((resolve, reject) => {
           const timeout = setTimeout(() => reject(Error()), 8000);
-          this.port.onmessage = ({ data }): void => {
+          port.onmessage = ({ data }): void => {
             clearTimeout(timeout);
-            this.port.onmessage = null;
+            port.onmessage = null;
             try {
               resolve(JSON.parse(data));
             } catch {
               reject(Error());
             }
           };
-          this.port.postMessage(JSON.stringify({ action, ...details }));
+          port.postMessage(JSON.stringify({ action, ...details }));
         })
     );
     this.queue = result.then(
@@ -70,7 +73,7 @@ export class AndroidLan implements Sender {
     return result;
   }
   receive(action: Action): Promise<LanState> {
-    return this.command(action);
+    return this.command(action, {}, this.inbox);
   }
   closeScan(): void {
     this.cancelLocalSend();
@@ -112,6 +115,6 @@ export class AndroidLan implements Sender {
     throw Error();
   }
 }
-const host = globalThis as unknown as { treeFiles?: Sender; rfileLan?: Port };
+const host = globalThis as unknown as { treeFiles?: Sender; rfileLan?: Port; rfileInbox?: Port };
 export const localSender: Sender | undefined =
-  host.treeFiles ?? (host.rfileLan ? new AndroidLan(host.rfileLan) : undefined);
+  host.treeFiles ?? (host.rfileLan ? new AndroidLan(host.rfileLan, host.rfileInbox) : undefined);

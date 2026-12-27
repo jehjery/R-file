@@ -35,15 +35,26 @@ app.whenReady().then(async()=>{
  });
  const {localSend} = await import('./tree-localsend.mjs');
  const {createReceiver} = await import('./tree-receive.mjs');
- const receive=createReceiver(app.getPath('downloads'));
- ipcMain.handle('tree:receive',(event,action)=>trusted(event)?receive(action):false);
+ const instance=require('node:crypto').randomBytes(16).toString('hex');
+ const receive=createReceiver(app.getPath('downloads'),instance);
+ let incoming=false;
+ ipcMain.handle('tree:receive',async(event,action)=>{
+   if(!trusted(event))return false;
+   const state=await receive(action);
+   if(!win.isDestroyed()){
+     if(state.phase==='pending'&&!incoming&&!win.isFocused())win.flashFrame(true);
+     if(state.phase!=='pending'&&incoming)win.flashFrame(false);
+   }
+   incoming=state.phase==='pending';
+   return state;
+ });
  wc.on('did-start-loading',()=>void receive('stop'));
  win.on('closed',()=>void receive('stop'));
  let transfer;
  ipcMain.on('tree:localsend-cancel', event => { if(trusted(event))transfer?.abort() });
  ipcMain.handle('tree:localsend', async(event, id, paths, pin, address) => {
    if(!trusted(event)||transfer)return false;
-   if(!id)return localSend(undefined,undefined,undefined,undefined,undefined,address);
+   if(!id)return localSend(undefined,undefined,undefined,undefined,undefined,address,instance);
    transfer=new AbortController();
    try{
      return await localSend(id,paths,pin,progress=>{

@@ -46,6 +46,7 @@ class MainActivity : TauriActivity() {
     @Volatile
     var sAppWebView: WebView? = null
     private var lan: LanTransfer? = null
+    private var inbox: LanTransfer? = null
     @Volatile
     var lastActivityId: Int = 0
     @Volatile
@@ -182,6 +183,8 @@ class MainActivity : TauriActivity() {
       return
     }
     appWebView = null
+    inbox?.close()
+    inbox = null
     lan?.close()
     lan = null
     sAppWebView = null
@@ -242,7 +245,9 @@ class MainActivity : TauriActivity() {
     appWebView = webView
     webView.addJavascriptInterface(this, "__rclone__")
     ReleaseUpdate(applicationContext).attach(webView)
-    lan = LanTransfer(this).also { it.attach(webView) }
+    val instance = java.util.UUID.randomUUID().toString()
+    lan = LanTransfer(this, instance).also { it.attach(webView, "rfileLan") }
+    inbox = LanTransfer(this, instance).also { it.attach(webView, "rfileInbox") }
   }
 
   // ---------------------------------------------------------------------------

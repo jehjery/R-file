@@ -30,6 +30,7 @@ type device struct {
 	Protocol    string `json:"protocol"`
 	Fingerprint string `json:"fingerprint"`
 	Announce    bool   `json:"announce"`
+	Instance    string `json:"rfileInstance,omitempty"`
 }
 
 func identity() device {
@@ -37,7 +38,12 @@ func identity() device {
 	if runtime.GOOS == "android" {
 		kind = "mobile"
 	}
-	return device{"R-file " + runtime.GOOS + " " + token()[:4], "2.0", kind, 53317, "http", token(), false}
+	instance := os.Getenv("RFILE_INSTANCE")
+	suffix := instance
+	if len(suffix) < 6 {
+		suffix = token()
+	}
+	return device{"R-file " + runtime.GOOS + " " + suffix[:6], "2.0", kind, 53317, "http", token(), false, instance}
 }
 
 type item struct {
@@ -192,7 +198,9 @@ func multicast(ctx context.Context, announce device, address string, onDevice fu
 	var conn *net.UDPConn
 	var err error
 	var target *net.UDPAddr
-	if address != "" {
+	if announce.Announce && address == "" && announce.Instance != "" {
+		conn, err = net.ListenUDP("udp4", nil)
+	} else if address != "" {
 		ip := net.ParseIP(address)
 		if ip.To4() == nil || !ip.IsPrivate() {
 			return invalid
@@ -242,7 +250,7 @@ func multicast(ctx context.Context, announce device, address string, onDevice fu
 			continue
 		}
 		var d device
-		if json.Unmarshal(buf[:n], &d) != nil || d.Fingerprint == announce.Fingerprint || d.Alias == "" {
+		if json.Unmarshal(buf[:n], &d) != nil || d.Fingerprint == announce.Fingerprint || (announce.Instance != "" && d.Instance == announce.Instance) || d.Alias == "" {
 			continue
 		}
 		if !announce.Announce && d.Announce {

@@ -1,3 +1,4 @@
+import { LocalInbox } from './file-browser/nautilus/context-menu/local-receive-dialog.component';
 import { AppNavigationService } from './services/ui/app-navigation.service';
 import { ChangeDetectionStrategy, Component, effect, inject, OnInit, signal } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
@@ -76,6 +77,7 @@ export class AppComponent implements OnInit {
   private readonly backendService = inject(BackendService);
   private readonly sseClient = inject(SseClientService);
   private readonly loadingService = inject(GlobalLoadingService);
+  private readonly inbox = inject(LocalInbox);
   private readonly appUpdaterService = inject(AppUpdaterService);
   private readonly rcloneUpdateService = inject(RcloneUpdateService);
   private readonly androidShareService = inject(AndroidShareService);
@@ -126,6 +128,7 @@ export class AppComponent implements OnInit {
     let hadAccess = false;
     effect(() => {
       const accessible = this.vaultService.isAccessible();
+      this.inbox.setEnabled(accessible);
       // CDK portals live outside app-root, including menus and closing animations.
       const container = this.overlayContainer.getContainerElement();
       container.style.display = accessible ? '' : 'none';

@@ -1,5 +1,5 @@
 import { localSender } from './lan-bridge';
-import { LocalReceiveDialogComponent } from './local-receive-dialog.component';
+import { LocalInbox } from './local-receive-dialog.component';
 import { LocalSendDialogComponent } from './local-send-dialog.component';
 import {
   Component,
@@ -160,17 +160,7 @@ export class NautilusContextMenuComponent {
 
   readonly hasLocalSend = !!localSender?.localSend;
   readonly canReceive = !!localSender?.receive;
-  openReceive(): void {
-    if (!this.canReceive || this.dialog.getDialogById('rfile-receive')) return;
-    this.dialog.open(LocalReceiveDialogComponent, {
-      id: 'rfile-receive',
-      width: '36rem',
-      maxWidth: '94vw',
-      maxHeight: '90vh',
-      autoFocus: 'dialog',
-      data: localSender,
-    });
-  }
+  readonly inbox = inject(LocalInbox);
   openLocalSend(): void {
     if (!this.canSendLocal() || this.dialog.getDialogById('rfile-local-send')) return;
     const files = this.sharedFiles().map(file => ({

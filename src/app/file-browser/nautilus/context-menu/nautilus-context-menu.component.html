@@ -299,7 +299,7 @@
 <ng-template #pathOptionsMenuTemplate>
   <div class="material-context-menu" cdkMenu>
     @if (canReceive && !isPickerMode()) {
-      <button class="menu-item" cdkMenuItem (click)="openReceive()">
+      <button class="menu-item" cdkMenuItem (click)="inbox.open()">
         <span class="item-label">{{ 'treeShare.receive' | translate }}</span>
       </button>
     }

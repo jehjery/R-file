@@ -53,7 +53,7 @@ async function readJson(stream, limit = 1048576) {
   return length ? JSON.parse(Buffer.concat(data).toString()) : {};
 }
 
-async function discover(addressHint) {
+async function discover(addressHint, instance) {
   if (addressHint && (!isIPv4(addressHint) || !local(addressHint)))
     throw Error('Invalid LAN address');
   const found = new Map();
@@ -62,6 +62,7 @@ async function discover(addressHint) {
       !local(ip) ||
       (addressHint && ip !== addressHint) ||
       device?.announce === true ||
+      (instance && device?.rfileInstance === instance) ||
       device?.fingerprint === info.fingerprint ||
       !/^2\./.test(device?.version) ||
       typeof device.alias !== 'string' ||
@@ -97,7 +98,7 @@ async function discover(addressHint) {
   try {
     server.listen(0, '0.0.0.0');
     await once(server, 'listening');
-    udp.bind(addressHint ? 0 : 53317);
+    udp.bind(addressHint || instance ? 0 : 53317);
     await once(udp, 'listening');
     udp.on('message', (msg, remote) => {
       if (msg.length <= 8192 && local(remote.address)) {
@@ -109,7 +110,12 @@ async function discover(addressHint) {
       }
     });
     const message = Buffer.from(
-      JSON.stringify({ ...info, port: server.address().port, announce: true })
+      JSON.stringify({
+        ...info,
+        rfileInstance: instance,
+        port: server.address().port,
+        announce: true,
+      })
     );
     const addresses = Object.values(networkInterfaces())
       .flat()
@@ -123,7 +129,7 @@ async function discover(addressHint) {
       else {
         for (const { address } of addresses) {
           try {
-            if (!attempt) udp.addMembership(group, address);
+            if (!attempt && !instance) udp.addMembership(group, address);
             udp.setMulticastInterface(address);
             await probe(group);
           } catch {
@@ -279,9 +285,9 @@ export async function sendFiles(peer, paths, pin = '', progress, signal) {
   return sent === sources.size;
 }
 
-export async function localSend(id, paths, pin, progress, signal, addressHint) {
+export async function localSend(id, paths, pin, progress, signal, addressHint, instance) {
   if (!id)
-    return (scan ??= discover(addressHint).finally(() => {
+    return (scan ??= discover(addressHint, instance).finally(() => {
       scan = undefined;
     }));
   const peer = peers.get(id);
