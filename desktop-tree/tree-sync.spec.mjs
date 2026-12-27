@@ -507,10 +507,21 @@ test(
     await unlink(file(1));
     await check(2, undefined);
     await check(0, undefined);
+    async function waitForUnshare(device, path, count = 1) {
+      const start = Date.now();
+      while (Date.now() - start < 20000) {
+        const panel = await device.panel();
+        if (
+          panel.history.filter(e => e.kind === 'disconnected' && e.actor && e.item === path)
+            .length >= count
+        )
+          return panel;
+        await delay(1100);
+      }
+      assert.fail('Timed out waiting for remote unshare');
+    }
     await devices[1].disconnect(shared.id);
-    await devices[0].panel();
-    await delay(2300);
-    const remaining = await devices[0].panel();
+    const remaining = await waitForUnshare(devices[0], folder(0));
     assert.equal(remaining.folders[0].machines.length, 2);
     assert.ok(
       remaining.history.some(e => e.kind === 'disconnected' && e.actor && e.item === folder(0))
@@ -522,11 +533,10 @@ test(
     const independent = dirs.slice(0, 2).map(d => join(d, 'different'));
     for (const path of independent) await mkdir(path);
     await devices[1].join(await devices[0].invite([independent[0]]), () => independent[1]);
+    const connected = await devices[1].panel(shared.id);
+    assert.equal(connected.folders.find(f => f.id === shared.id).connected, true);
     await devices[0].disconnect(shared.id);
-    await delay(9000);
-    await devices[1].panel();
-    await delay(2300);
-    const other = await devices[1].panel();
+    const other = await waitForUnshare(devices[1], folder(1), 2);
     assert.deepEqual(
       other.folders.map(f => f.path),
       [independent[1]]

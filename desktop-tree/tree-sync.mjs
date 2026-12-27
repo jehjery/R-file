@@ -638,10 +638,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         for (const { deviceID } of folder.devices) {
           if (deviceID === local.id) continue;
           const key = folder.id + deviceID;
-          if (
-            !connections.connections?.[deviceID]?.connected ||
-            Date.now() - (pairedAt.get(key) ?? 0) < 10000
-          ) {
+          if (!connections.connections?.[deviceID]?.connected) {
             unshared.delete(key);
             continue;
           }
@@ -649,6 +646,8 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             .api('db/completion?folder=' + folder.id + '&device=' + deviceID)
             .catch(() => null);
           completions.set(key, status);
+          if (status?.remoteState !== 'valid' && Date.now() - (pairedAt.get(key) ?? 0) < 10000)
+            continue;
           pairedAt.delete(key);
           if (status?.remoteState !== 'notSharing') unshared.delete(key);
           else if (!unshared.has(key)) unshared.set(key, Date.now());
