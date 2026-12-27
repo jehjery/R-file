@@ -111,6 +111,53 @@ async function fileDigest(path) {
   return hash.digest('hex');
 }
 
+// The older file picker wrote sorted, literal !/name lines followed by *.
+function selectedNames(rules) {
+  const text = rules.replaceAll('\r\n', '\n');
+  const names = text
+    .split('\n')
+    .slice(0, -2)
+    .map(line => line.slice(2));
+  try {
+    if (selectionRules(names) === text) return names;
+  } catch {
+    // Manual Syncthing patterns do not necessarily contain valid file names.
+  }
+  return undefined;
+}
+
+async function oldFolderFilter(path, state) {
+  const marker = join(path, '.stignore');
+  const info = await lstat(marker).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!info) return;
+  if (!info.isFile() || info.nlink !== 1 || info.size > 32768) throw Error('Different selection');
+  const bytes = await readFile(marker);
+  const names = selectedNames(bytes.toString('utf8'));
+  if (!names || !Buffer.from(bytes.toString('utf8')).equals(bytes))
+    throw Error('Different selection');
+
+  // Older releases had no receipt. Never expose previously excluded items
+  // based on a pattern match alone.
+  if ((await readdir(path)).some(item => item !== '.stignore' && !names.includes(item))) {
+    const digest = createHash('sha256')
+      .update(path + '\0')
+      .update(bytes)
+      .digest('hex');
+    let owned = false;
+    for (const file of await readdir(state)) {
+      if (!/^rfile-[a-f0-9]{16}\.rules$/.test(file)) continue;
+      if ((await readFile(join(state, file), 'utf8')) === digest) {
+        owned = true;
+        break;
+      }
+    }
+    if (!owned) throw Error('Different selection');
+  }
+  return bytes;
+}
+
 async function validateLocation(config, direct, root, state) {
   const { path, names, receiving, wholeFolder } = direct;
   const rules = selectionRules(names);
@@ -139,8 +186,17 @@ async function validateLocation(config, direct, root, state) {
     throw Error('Overlapping paths');
   const marker = join(path, '.stignore');
   if (wholeFolder) {
-    if (names.length !== 1 || existsSync(marker)) throw Error('Different selection');
-    if (!match && existsSync(join(path, '.stfolder'))) throw Error('Different selection');
+    if (names.length !== 1 || (match && existsSync(marker))) throw Error('Different selection');
+    if (!match) {
+      if (existsSync(join(path, '.stfolder'))) throw Error('Different selection');
+      const filter = await oldFolderFilter(path, state);
+      if (
+        'oldFilter' in direct &&
+        (filter ? !direct.oldFilter || !filter.equals(direct.oldFilter) : direct.oldFilter)
+      )
+        throw Error('Different selection');
+      direct.oldFilter = filter;
+    }
     return match;
   }
   if (match || existsSync(marker)) {
@@ -447,7 +503,27 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
             : { versioning: { ...folder.versioning, type: 'simple', params: { keep: '5' } } }),
         });
       }
-      await local.api('config', 'PUT', config);
+      // Preview and cancelled invitations never touch the selected directory.
+      const previous = direct?.oldFilter;
+      if (previous) {
+        const marker = join(direct.path, '.stignore');
+        const backup = join(state, folderID + '-' + Date.now() + '.stignore.bak');
+        await writeFile(backup, previous, { flag: 'wx', mode: 0o600 });
+        if (
+          !(await readFile(backup)).equals(previous) ||
+          !(await oldFolderFilter(direct.path, state))?.equals(previous) ||
+          existsSync(join(direct.path, '.stfolder'))
+        )
+          throw Error('Different selection');
+        await unlink(marker);
+      }
+      try {
+        await local.api('config', 'PUT', config);
+      } catch (error) {
+        if (previous)
+          await writeFile(join(direct.path, '.stignore'), previous, { flag: 'wx', mode: 0o600 });
+        throw error;
+      }
       await appendHistory('paired', folderID).catch(() => {});
     });
     saveTail = save.catch(() => {});
@@ -576,9 +652,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         const info = await lstat(marker).catch(() => null);
         if (info?.isFile() && info.size <= 32768) {
           const rules = await readFile(marker, 'utf8').catch(() => '');
-          const lines = rules.split('\n');
-          if (lines.at(-2) === '*' && lines.slice(0, -2).every(line => line.startsWith('!/')))
-            selected = lines.slice(0, -2).map(line => line.slice(2));
+          selected = selectedNames(rules);
         }
       }
       const [localCompletion, ...peerCompletions] = progress ? await progress : [];

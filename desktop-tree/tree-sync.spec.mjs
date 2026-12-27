@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import {
   mkdir,
@@ -411,6 +412,12 @@ test(
       }
       assert.fail('peer ' + i + ' timed out on ' + value);
     };
+    const legacy = '!/rustdesk-1.5.5-x86_64 (1).exe\n!/rustdesk-1.5.5-x86_64.exe\n*\n';
+    const sourceMarker = join(folder(0), '.stignore');
+    const sourceFilter = '!/collision.txt\n!/nested\n!/same.txt\n*\n';
+    await writeFile(join(folder(0), 'same.txt'), 'same');
+    await writeFile(join(folder(0), 'collision.txt'), 'machine A');
+    await writeFile(sourceMarker, sourceFilter);
     for (const i of [1, 2]) {
       await mkdir(folder(i));
       const code = await devices[0].invite(
@@ -420,22 +427,43 @@ test(
       const connect = () =>
         devices[i].join(code, () => assert.fail('selected, must not prompt'), [folder(i)]);
       const marker = join(folder(i), '.stignore');
-      await writeFile(marker, '!/old.exe\n*\n');
-      await assert.rejects(connect(), /Different selection/);
-      assert.equal(await readFile(marker, 'utf8'), '!/old.exe\n*\n');
-      await unlink(marker);
-      await mkdir(join(folder(i), 'nested'));
-      await writeFile(join(folder(i), 'nested', 'only' + i + '.txt'), 'peer' + i);
-      await writeFile(join(folder(i), 'same.txt'), 'same');
+      for (const custom of [
+        '// my rules\n!/old.exe\n*\n',
+        '!/secret*\n*\n',
+        '#include ignore.txt\n',
+        '*\n',
+        '',
+      ]) {
+        await writeFile(marker, custom);
+        await assert.rejects(connect(), /Different selection/);
+        assert.equal(await readFile(marker, 'utf8'), custom);
+      }
+      if (i === 1) assert.equal(await readFile(sourceMarker, 'utf8'), sourceFilter);
+      const old = i === 1 ? legacy : legacy.replaceAll('\n', '\r\n');
+      await writeFile(marker, old);
+      const state = join(fixture, 'state' + i);
+
       if (i === 1) {
-        await writeFile(join(folder(0), 'same.txt'), 'same');
-        await writeFile(join(folder(0), 'collision.txt'), 'machine A');
+        await mkdir(join(folder(i), 'nested'));
+        await writeFile(join(folder(i), 'nested', 'only1.txt'), 'peer1');
+        await writeFile(join(folder(i), 'same.txt'), 'same');
         await writeFile(join(folder(i), 'collision.txt'), 'machine B');
+        await assert.rejects(connect(), /Different selection/);
+        assert.equal(await readFile(marker, 'utf8'), old);
+        const receipt = createHash('sha256')
+          .update(folder(i) + '\0' + old)
+          .digest('hex');
+        await writeFile(join(state, 'rfile-0123456789abcdef.rules'), receipt);
       }
       await connect();
+      await assert.rejects(readFile(marker), { code: 'ENOENT' });
+      const backups = (await readdir(state)).filter(name => name.endsWith('.stignore.bak'));
+      assert.equal(backups.length, 1);
+      assert.equal(await readFile(join(state, backups[0]), 'utf8'), old);
       assert.equal(await devices[i].openFolder(), folder(i));
       assert.ok(!(await readdir(dirs[i])).includes('.stignore'));
       await check(i, 'initial');
+      if (i === 2) await writeFile(join(folder(i), 'nested', 'only2.txt'), 'peer2');
       const both = async () => {
         const copies = (await readdir(folder(i))).filter(n => n.startsWith('collision'));
         const contents = await Promise.all(copies.map(n => readFile(join(folder(i), n), 'utf8')));

@@ -1,5 +1,5 @@
 Package: rclone-manager-tree
-Version: 0.3.19-18
+Version: 0.3.20-18
 Architecture: amd64
 Maintainer: R-file Contributors <rfile@localhost>
 Section: utils
