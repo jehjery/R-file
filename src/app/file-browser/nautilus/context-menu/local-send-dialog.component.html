@@ -72,9 +72,30 @@
           matButton="text"
           data-tone="accent"
           [disabled]="scanning()"
-          (click)="refresh()"
+          (click)="targetIp.value = ''; refresh()"
         >
           <mat-icon svgIcon="refresh"></mat-icon>{{ 'common.refresh' | translate }}
+        </button>
+      </div>
+      <div class="selection-row">
+        <input
+          #targetIp
+          type="text"
+          maxlength="15"
+          autocomplete="off"
+          [placeholder]="'treeShare.ip' | translate"
+          [attr.aria-label]="'treeShare.ip' | translate"
+          (focus)="pauseSearch()"
+          (input)="pauseSearch()"
+          (keydown.enter)="refresh(targetIp.value)"
+        />
+        <button
+          matButton="outlined"
+          type="button"
+          [disabled]="scanning()"
+          (click)="refresh(targetIp.value)"
+        >
+          {{ 'treeShare.find' | translate }}
         </button>
       </div>
       @if (scanning()) {

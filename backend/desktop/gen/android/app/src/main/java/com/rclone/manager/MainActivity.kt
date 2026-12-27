@@ -241,6 +241,7 @@ class MainActivity : TauriActivity() {
     sAppWebView = webView
     appWebView = webView
     webView.addJavascriptInterface(this, "__rclone__")
+    ReleaseUpdate(applicationContext).attach(webView)
     lan = LanTransfer(this).also { it.attach(webView) }
   }
 

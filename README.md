@@ -2,7 +2,11 @@
 
 R-file là ứng dụng quản lý tệp cục bộ và lưu trữ đám mây, phát triển từ [RClone Manager](https://github.com/Zarestia-Dev/rclone-manager) tại commit `4284f5a`.
 
-## Cập nhật trên Windows
+## Cập nhật R-file
+
+Từ 0.3.13, R-file kiểm tra bản ổn định mới nhất trên GitHub khi mở và mỗi 6 giờ nếu bật kiểm tra tự động. Bạn cũng có thể chọn **Kiểm tra cập nhật** trong menu góc trên bên phải. Chỉ khi bạn chọn **Cập nhật ngay**, ứng dụng mới tải gói tương ứng, kiểm tra kích thước và SHA-256. Windows tự chạy bộ cài và mở lại ứng dụng. Ubuntu và Android chuyển sang trình cài đặt của hệ thống để bạn xác nhận.
+
+### Cài thủ công trên Windows
 
 Chạy bộ cài EXE của phiên bản mới. Hãy để các lượt gửi, nhận hoặc sao chép tệp hoàn tất trước khi cập nhật. Bộ cài yêu cầu R-file đóng, chờ tối đa 30 giây để các tiến trình dừng rồi cài đè vào thư mục ứng dụng. Cấu hình và các thư mục đồng bộ được giữ nguyên. Nếu vẫn có tệp bị khóa, chọn **Thử lại** sau khi ứng dụng đã thoát. Mở lại R-file để tiếp tục đồng bộ.
 
@@ -13,7 +17,8 @@ Chạy bộ cài EXE của phiên bản mới. Hãy để các lượt gửi, nh
 - Gửi và nhận qua LocalSend v2 ngay trong R-file trên Windows, Ubuntu và Android ARM64. Hai thiết bị cần ở cùng mạng nội bộ và cho phép tìm nhau qua multicast.
   1. Trên máy nhận, vào trình duyệt tệp, bấm biểu tượng tải xuống **Nhận tệp qua LocalSend** và giữ cửa sổ mở. Trên Android, cấp quyền quản lý tệp khi được hỏi.
   2. Trên máy gửi, chọn tệp hoặc thư mục cục bộ, bấm **Chia sẻ**, rồi chọn **Gửi bằng LocalSend** nếu có. Chọn đúng tên máy đang chờ nhận.
-  3. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng cửa sổ để dừng nhận.
+  3. Nếu không thấy thiết bị, nhập địa chỉ IPv4 hiện trên màn hình nhận vào ô **IP máy nhận** rồi chọn **Tìm theo IP**. Hai máy phải liên lạc được với nhau qua UDP 53317 và cổng HTTPS của phiên nhận.
+  4. Kiểm tra thiết bị gửi và danh sách tệp, rồi nhấn **Chấp nhận**. Mỗi lượt nhận có thư mục riêng trong `Downloads/R-file` (Android dùng `Download/R-file`). Đóng cửa sổ để dừng nhận.
 - Để chia sẻ qua Internet, chọn **Tạo link**. Máy gửi cần duy trì ứng dụng và kết nối mạng khi phục vụ liên kết.
 - Ghép hai máy bằng mã để đồng bộ các mục đã chọn qua Syncthing. Chọn thư mục đích khi nhập mã. Thao tác xóa có thể lan sang máy còn lại, hãy thử với dữ liệu riêng trước.
 

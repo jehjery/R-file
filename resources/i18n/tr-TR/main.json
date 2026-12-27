@@ -5464,6 +5464,14 @@
     }
   },
   "treeShare": {
+    "ip": "Alıcının IP adresi",
+    "find": "IP ile ara",
+    "check": "Güncellemeleri denetle",
+    "upgrade": "Şimdi güncelle",
+    "upgradeNotice": "R-file, yükleyiciyi GitHub üzerinden indirip doğrulayacak. Uygulama yeniden başlayabileceğinden devam etmeden önce aktarımların bitmesini bekleyin.",
+    "updating": "Güncelleme indiriliyor ve doğrulanıyor…",
+    "current": "R-file güncel.",
+    "updateFailed": "R-file güncellenemedi. Bağlantıyı kontrol edip tekrar deneyin.",
     "receive": "LocalSend ile al",
     "listening": "Bu pencereyi açık tutun. Aynı ağdaki gönderici cihazda yukarıdaki adı seçin.",
     "incoming": "Aktarım isteği",

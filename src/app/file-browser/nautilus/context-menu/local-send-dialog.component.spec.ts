@@ -68,4 +68,21 @@ describe('LocalSend dialog', () => {
     await dialog.send(peer, '');
     expect(dialog.status()).toBe('treeShare.localFailed');
   });
+
+  it('retries an empty scan and limits manual searches to the supplied address', async () => {
+    vi.useFakeTimers();
+    try {
+      sender.localSend.mockResolvedValue([]);
+      await dialog.refresh();
+      await vi.advanceTimersByTimeAsync(4100);
+      expect(sender.localSend).toHaveBeenCalledTimes(2);
+      await dialog.refresh(' 192.168.1.4 ');
+      expect(sender.localSend.mock.calls.at(-1)?.[4]).toBe('192.168.1.4');
+      dialog.ngOnDestroy();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sender.localSend).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

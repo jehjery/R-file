@@ -5392,6 +5392,14 @@
     }
   },
   "treeShare": {
+    "ip": "接收设备的 IP 地址",
+    "find": "按 IP 查找",
+    "check": "检查更新",
+    "upgrade": "立即更新",
+    "upgradeNotice": "R-file 将从 GitHub 下载安装包并进行验证。应用可能会重启，请等待文件传输完成后再继续。",
+    "updating": "正在下载并验证更新…",
+    "current": "R-file 已是最新版本。",
+    "updateFailed": "无法更新 R-file。请检查网络连接后重试。",
     "receive": "通过 LocalSend 接收",
     "listening": "请保持此窗口打开，在同一网络的发送设备上选择上方的名称。",
     "incoming": "文件传输请求",

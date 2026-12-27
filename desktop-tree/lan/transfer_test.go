@@ -102,3 +102,11 @@ func TestRejectUnapprovedUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectNonLanDiscovery(t *testing.T) {
+	for _, address := range []string{"127.0.0.1", "8.8.8.8", "example.com", "::1", "bad"} {
+		if _, err := scan(t.Context(), address); err == nil {
+			t.Fatal(address)
+		}
+	}
+}

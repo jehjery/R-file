@@ -64,8 +64,31 @@ func (s *session) receive(inbox string) error {
 	go func() {
 		result <- srv.Serve(tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
 	}()
-	go func() { result <- multicast(ctx, me, nil) }()
-	s.update(func(st *status) { st.Phase = "listening"; st.Alias = me.Alias; st.Destination = inbox })
+	go func() { result <- multicast(ctx, me, "", nil) }()
+
+	var addresses []string
+	if list, e := net.InterfaceAddrs(); e == nil {
+		for _, a := range list {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+				addresses = append(addresses, n.IP.String())
+			}
+		}
+	}
+	if len(addresses) == 0 {
+		if route, e := net.DialUDP("udp4", nil, group); e == nil {
+			ip := route.LocalAddr().(*net.UDPAddr).IP
+			if ip.IsPrivate() {
+				addresses = append(addresses, ip.String())
+			}
+			route.Close()
+		}
+	}
+	s.update(func(st *status) {
+		st.Addresses = addresses
+		st.Phase = "listening"
+		st.Alias = me.Alias
+		st.Destination = inbox
+	})
 	select {
 	case <-ctx.Done():
 		return nil

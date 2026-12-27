@@ -17,7 +17,8 @@ export interface Sender {
     id?: string,
     paths?: string[],
     pin?: string,
-    progress?: (value: Progress) => void
+    progress?: (value: Progress) => void,
+    address?: string
   ) => Promise<Peer[] | boolean>;
   receive?: (action: Action) => Promise<LanState>;
   closeScan?: () => void;
@@ -27,6 +28,7 @@ export type Action = 'receive' | 'accept' | 'reject' | 'stop' | 'status';
 export interface LanState {
   phase: string;
   alias?: string;
+  addresses?: string[];
   sender?: string;
   destination?: string;
   names?: string[];
@@ -81,10 +83,12 @@ export class AndroidLan implements Sender {
     id?: string,
     paths?: string[],
     pin?: string,
-    progress?: (value: Progress) => void
+    progress?: (value: Progress) => void,
+    address?: string
   ): Promise<boolean | Peer[]> {
     const current = ++this.generation;
     let state = await this.command(id ? 'send' : 'scan', {
+      address,
       id,
       paths: paths?.map(path => path.replace(/\/+$/, '')),
       pin,

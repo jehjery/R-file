@@ -61,6 +61,25 @@
         </div>
         <mat-divider></mat-divider>
 
+        @if (appUpdaterService.rfile) {
+          <button
+            cdkMenuItem
+            class="menu-item"
+            [cdkMenuItemDisabled]="
+              appUpdaterService.isChecking() || appUpdaterService.updateInProgress()
+            "
+            (cdkMenuItemTriggered)="appUpdaterService.checkForUpdates()"
+          >
+            <span>{{
+              (appUpdaterService.updateInProgress()
+                ? 'treeShare.updating'
+                : hasUpdates()
+                  ? 'treeShare.upgrade'
+                  : 'treeShare.check'
+              ) | translate
+            }}</span>
+          </button>
+        }
         <!-- Import / Export -->
         <button cdkMenuItem class="menu-item" (click)="restoreSettings()">
           <span>{{ 'titlebar.menu.import' | translate }}</span>

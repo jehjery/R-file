@@ -132,3 +132,11 @@ test('LocalSend v2 transfers only approved files over pinned TLS and refuses sta
   assert.equal(received.length, 4);
   assert.equal(await localSend('unknown', [file]), false);
 });
+
+test('direct discovery accepts only LAN IPv4 targets', async () => {
+  for (const value of ['127.0.0.1', '10.0.0.300', 'example.com', '1.1.1.1', '192.168.0.1:80'])
+    await assert.rejects(
+      localSend(undefined, undefined, undefined, undefined, undefined, value),
+      /Invalid LAN/
+    );
+});

@@ -5392,6 +5392,14 @@
     }
   },
   "treeShare": {
+    "ip": "受信端末の IP アドレス",
+    "find": "IP で検索",
+    "check": "更新を確認",
+    "upgrade": "今すぐ更新",
+    "upgradeNotice": "GitHub からインストーラーをダウンロードして検証します。R-file が再起動する場合があるため、転送が完了してから続行してください。",
+    "updating": "更新をダウンロードして検証しています…",
+    "current": "R-file は最新です。",
+    "updateFailed": "R-file を更新できません。接続を確認して再試行してください。",
     "receive": "LocalSend で受信",
     "listening": "この画面を開いたまま、同じネットワーク上の送信端末で上の名前を選択してください。",
     "incoming": "受信リクエスト",

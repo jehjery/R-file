@@ -5465,6 +5465,14 @@
     }
   },
   "treeShare": {
+    "ip": "IP du destinataire",
+    "find": "Chercher par IP",
+    "check": "Rechercher des mises à jour",
+    "upgrade": "Mettre à jour",
+    "upgradeNotice": "R-file téléchargera et vérifiera le programme d’installation depuis GitHub. Attendez la fin des transferts avant de continuer, car l’application peut redémarrer.",
+    "updating": "Téléchargement et vérification de la mise à jour…",
+    "current": "R-file est à jour.",
+    "updateFailed": "Impossible de mettre à jour R-file. Vérifiez la connexion et réessayez.",
     "receive": "Recevoir via LocalSend",
     "listening": "Gardez cette fenêtre ouverte. Sur l’appareil émetteur connecté au même réseau, sélectionnez le nom ci-dessus.",
     "incoming": "Transfert entrant",

@@ -1,6 +1,7 @@
 import { createSocket } from 'node:dgram';
 import { createServer, request } from 'node:http';
 import { request as secureRequest } from 'node:https';
+import { isIPv4 } from 'node:net';
 import { connect } from 'node:tls';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
@@ -52,11 +53,15 @@ async function readJson(stream, limit = 1048576) {
   return length ? JSON.parse(Buffer.concat(data).toString()) : {};
 }
 
-async function discover() {
+async function discover(addressHint) {
+  if (addressHint && (!isIPv4(addressHint) || !local(addressHint)))
+    throw Error('Invalid LAN address');
   const found = new Map();
   function record(device, ip) {
     if (
       !local(ip) ||
+      (addressHint && ip !== addressHint) ||
+      device?.announce === true ||
       device?.fingerprint === info.fingerprint ||
       !/^2\./.test(device?.version) ||
       typeof device.alias !== 'string' ||
@@ -92,7 +97,7 @@ async function discover() {
   try {
     server.listen(0, '0.0.0.0');
     await once(server, 'listening');
-    udp.bind(53317);
+    udp.bind(addressHint ? 0 : 53317);
     await once(udp, 'listening');
     udp.on('message', (msg, remote) => {
       if (msg.length <= 8192 && local(remote.address)) {
@@ -109,18 +114,27 @@ async function discover() {
     const addresses = Object.values(networkInterfaces())
       .flat()
       .filter(n => n.family === 'IPv4' && !n.internal && local(n.address));
-    for (const { address } of addresses) {
-      try {
-        udp.addMembership(group, address);
-        udp.setMulticastInterface(address);
-        await new Promise((resolve, reject) =>
-          udp.send(message, 53317, group, e => (e ? reject(e) : resolve()))
-        );
-      } catch {
-        /* An interface may have gone offline. */
+
+    if (!addressHint) udp.setBroadcast(true);
+    const probe = async host =>
+      new Promise(resolve => udp.send(message, 53317, host, () => resolve()));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (addressHint) await probe(addressHint);
+      else {
+        for (const { address } of addresses) {
+          try {
+            if (!attempt) udp.addMembership(group, address);
+            udp.setMulticastInterface(address);
+            await probe(group);
+          } catch {
+            /* Broadcast is still possible without multicast. */
+          }
+        }
+        await probe('255.255.255.255');
       }
+      await delay(1350);
     }
-    await delay(2300);
+
     peers.clear();
     return [...found.values()].map(peer => {
       const id = randomBytes(16).toString('hex');
@@ -265,9 +279,9 @@ export async function sendFiles(peer, paths, pin = '', progress, signal) {
   return sent === sources.size;
 }
 
-export async function localSend(id, paths, pin, progress, signal) {
+export async function localSend(id, paths, pin, progress, signal, addressHint) {
   if (!id)
-    return (scan ??= discover().finally(() => {
+    return (scan ??= discover(addressHint).finally(() => {
       scan = undefined;
     }));
   const peer = peers.get(id);

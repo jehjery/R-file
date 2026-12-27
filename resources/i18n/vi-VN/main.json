@@ -2649,6 +2649,14 @@
     }
   },
   "treeShare": {
+    "ip": "IP máy nhận",
+    "find": "Tìm theo IP",
+    "check": "Kiểm tra cập nhật",
+    "upgrade": "Cập nhật ngay",
+    "upgradeNotice": "R-file sẽ tải và kiểm tra bộ cài từ GitHub. Hãy chờ các lượt truyền tệp hoàn tất trước khi tiếp tục vì ứng dụng có thể khởi động lại.",
+    "updating": "Đang tải và kiểm tra bản cập nhật…",
+    "current": "Bạn đang dùng bản R-file mới nhất.",
+    "updateFailed": "Không thể cập nhật R-file. Hãy kiểm tra kết nối và thử lại.",
     "receive": "Nhận tệp qua LocalSend",
     "listening": "Giữ cửa sổ này mở. Trên thiết bị cùng mạng, chọn tên máy ở trên để gửi.",
     "incoming": "Yêu cầu gửi tệp",

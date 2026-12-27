@@ -68,6 +68,7 @@ small {
   max-width: 100%;
 }
 input {
+  min-width: 0;
   padding: var(--space-sm);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);

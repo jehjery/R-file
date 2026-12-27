@@ -6,13 +6,14 @@ InstallDir "$LOCALAPPDATA\Programs\RCloneTree"
 OutFile "${OutputFile}"
 Icon "..\backend\desktop\icons\icon.ico"
 UninstallIcon "..\backend\desktop\icons\icon.ico"
-VIProductVersion "0.3.12.0"
+VIProductVersion "0.3.13.0"
 VIAddVersionKey /LANG=1033 "ProductName" "R-file"
 VIAddVersionKey /LANG=1033 "FileDescription" "R-file Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.12"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.13"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "R-file contributors"
 
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
 !include "x64.nsh"
 !define InstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\R-File"
 !define MUI_ABORTWARNING
@@ -63,7 +64,7 @@ Section "R-file"
   CreateShortCut "$SMPROGRAMS\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   CreateShortCut "$DESKTOP\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   WriteRegStr HKCU "${InstallKey}" "DisplayName" "R-file"
-  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.12"
+  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.13"
   WriteRegStr HKCU "${InstallKey}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "DisplayIcon" "$INSTDIR\RCloneTree.exe,0"
   WriteRegStr HKCU "${InstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
@@ -72,6 +73,11 @@ Section "R-file"
   ; Windows Compact applies to NTFS. Other file systems can keep the extracted files.
   nsExec::Exec '"$SYSDIR\compact.exe" /C /S:"$INSTDIR" /I /Q /EXE:LZX'
   Pop $0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/RFILEUPDATE" $1
+  IfErrors +2
+    ExecShell "open" "$INSTDIR\RCloneTree.exe"
 SectionEnd
 
 Function un.onInit

@@ -470,4 +470,36 @@ describe('AppUpdaterService state restoration', () => {
     expect(invoke).not.toHaveBeenCalled();
     expect(saveSetting).not.toHaveBeenCalled();
   });
+
+  it('offers the GitHub release once and downloads only after consent', async () => {
+    const update = vi
+      .fn()
+      .mockResolvedValue({
+        ...available,
+        version: '1.3.0',
+        installation: { installation: 'nsis', canInstall: true },
+      });
+    const confirm = vi.mocked(TestBed.inject(NotificationService).confirmModal);
+    vi.stubGlobal('treeFiles', { update });
+    try {
+      const native = TestBed.runInInjectionContext(() => new AppUpdaterService());
+      confirm.mockResolvedValueOnce(false);
+      await native.checkForUpdates(true);
+      await native.checkForUpdates(true);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(update.mock.calls.every(([action]) => action === 'check')).toBe(true);
+      update
+        .mockResolvedValueOnce({
+          ...available,
+          version: '1.3.0',
+          installation: { installation: 'nsis', canInstall: true },
+        })
+        .mockResolvedValueOnce(true);
+      await native.checkForUpdates();
+      expect(update).toHaveBeenLastCalledWith('install', '1.3.0');
+      expect(native.updateInProgress()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

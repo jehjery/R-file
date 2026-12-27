@@ -32,7 +32,12 @@ import type { Sender, Peer, Progress } from './lan-bridge';
   styleUrls: ['../../../styles/_shared-modal.scss', './local-send-dialog.component.scss'],
 })
 export class LocalSendDialogComponent implements OnInit, OnDestroy {
+  private retry?: ReturnType<typeof setTimeout>;
+  private closed = false;
+  private rounds = 0;
   ngOnDestroy(): void {
+    this.closed = true;
+    clearTimeout(this.retry);
     this.data.sender.closeScan?.();
   }
   readonly data = inject<{
@@ -55,7 +60,13 @@ export class LocalSendDialogComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.refresh();
   }
-  async refresh(): Promise<void> {
+  pauseSearch(): void {
+    clearTimeout(this.retry);
+    this.rounds = 10;
+  }
+  async refresh(address = '', automatic = false): Promise<void> {
+    clearTimeout(this.retry);
+    if (!automatic) this.rounds = 0;
     if (this.sending() || this.scanning()) return;
     this.scanning.set(true);
     this.status.set('');
@@ -63,7 +74,13 @@ export class LocalSendDialogComponent implements OnInit, OnDestroy {
     this.receiver.set(null);
     this.peers.set([]);
     try {
-      const result = await this.data.sender.localSend();
+      const result = await this.data.sender.localSend(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        address.trim()
+      );
       if (!Array.isArray(result)) throw Error();
       this.peers.set(
         [...result].sort(
@@ -74,6 +91,15 @@ export class LocalSendDialogComponent implements OnInit, OnDestroy {
       this.status.set('treeShare.scanFailed');
     } finally {
       this.scanning.set(false);
+      if (
+        !this.closed &&
+        !address &&
+        !this.peers().length &&
+        !this.status() &&
+        ++this.rounds < 10
+      ) {
+        this.retry = setTimeout(() => void this.refresh('', true), 4000);
+      }
     }
   }
   async send(peer: Peer, pin: string): Promise<void> {

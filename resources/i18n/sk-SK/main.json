@@ -5537,6 +5537,14 @@
     }
   },
   "treeShare": {
+    "ip": "IP adresa príjemcu",
+    "find": "Hľadať podľa IP",
+    "check": "Vyhľadať aktualizácie",
+    "upgrade": "Aktualizovať teraz",
+    "upgradeNotice": "R-file stiahne a overí inštalačný balík z GitHubu. Pred pokračovaním počkajte na dokončenie prenosov, pretože aplikácia sa môže reštartovať.",
+    "updating": "Sťahuje sa a overuje aktualizácia…",
+    "current": "R-file je aktuálny.",
+    "updateFailed": "R-file sa nepodarilo aktualizovať. Skontrolujte pripojenie a skúste to znova.",
     "receive": "Prijať cez LocalSend",
     "listening": "Nechajte toto okno otvorené. Na odosielajúcom zariadení v rovnakej sieti vyberte názov uvedený vyššie.",
     "incoming": "Žiadosť o prenos",

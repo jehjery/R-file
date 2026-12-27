@@ -42,7 +42,7 @@ export class AppMenuComponent {
   private readonly modalService = inject(ModalService);
   private readonly backupRestoreUiService = inject(BackupRestoreUiService);
   private readonly windowService = inject(WindowService);
-  private readonly appUpdaterService = inject(AppUpdaterService);
+  protected readonly appUpdaterService = inject(AppUpdaterService);
   private readonly rcloneUpdateService = inject(RcloneUpdateService);
   private readonly translateService = inject(TranslateService);
   private readonly navigation = inject(AppNavigationService);

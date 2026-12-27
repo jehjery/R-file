@@ -21,14 +21,14 @@ import (
 	"time"
 )
 
-func scan(parent context.Context) ([]peer, error) {
+func scan(parent context.Context, address string) ([]peer, error) {
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	peers := []peer{}
 	me := identity()
 	me.Announce = true
 	seen := make(map[string]bool)
-	err := multicast(ctx, me, func(d device, addr *net.UDPAddr) {
+	err := multicast(ctx, me, address, func(d device, addr *net.UDPAddr) {
 		if d.Announce || len(peers) >= 64 || len(d.Alias) > 128 || d.Port < 1024 || d.Port > 65535 || !strings.HasPrefix(d.Version, "2.") || d.Protocol != "https" {
 			return
 		}

@@ -25,6 +25,9 @@
         ></mat-progress-bar>
       }
       @case ('listening') {
+        @if (s.addresses?.length) {
+          <strong>IP · {{ s.addresses.join(' · ') }}</strong>
+        }
         <span>{{ 'treeShare.listening' | translate }}</span>
       }
       @case ('pending') {

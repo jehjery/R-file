@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"time"
 )
 
 const prefix = "/api/localsend/v2/"
@@ -60,6 +61,7 @@ type peer struct {
 type status struct {
 	Phase       string   `json:"phase"`
 	Alias       string   `json:"alias"`
+	Addresses   []string `json:"addresses"`
 	Sender      string   `json:"sender"`
 	Destination string   `json:"destination"`
 	Names       []string `json:"names"`
@@ -86,8 +88,8 @@ func start() *session {
 }
 
 type command struct {
-	Action, ID, PIN string
-	Paths           []string
+	Action, ID, PIN, Address string
+	Paths                    []string
 }
 
 func main() {
@@ -117,9 +119,9 @@ func main() {
 				}(s)
 			} else {
 				s.state.Phase = "scanning"
-				go func(x *session) {
+				go func(x *session, address string) {
 					defer close(x.finished)
-					peers, err := scan(x.ctx)
+					peers, err := scan(x.ctx, address)
 					x.update(func(st *status) {
 						st.Phase = "ready"
 						st.Peers = peers
@@ -127,7 +129,7 @@ func main() {
 							st.Phase = "failed"
 						}
 					})
-				}(s)
+				}(s, c.Address)
 			}
 		}
 		if s == nil {
@@ -185,8 +187,24 @@ func (m meter) Read(p []byte) (int, error) {
 
 var enableLoopback func(*net.UDPConn)
 
-func multicast(ctx context.Context, announce device, onDevice func(device, *net.UDPAddr)) error {
-	conn, err := net.ListenMulticastUDP("udp4", nil, group)
+func multicast(ctx context.Context, announce device, address string, onDevice func(device, *net.UDPAddr)) error {
+
+	var conn *net.UDPConn
+	var err error
+	var target *net.UDPAddr
+	if address != "" {
+		ip := net.ParseIP(address)
+		if ip.To4() == nil || !ip.IsPrivate() {
+			return invalid
+		}
+		target = &net.UDPAddr{IP: ip, Port: group.Port}
+		conn, err = net.ListenUDP("udp4", nil)
+	} else {
+		conn, err = net.ListenMulticastUDP("udp4", nil, group)
+		if err != nil {
+			conn, err = net.ListenUDP("udp4", &net.UDPAddr{Port: group.Port})
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -197,8 +215,19 @@ func multicast(ctx context.Context, announce device, onDevice func(device, *net.
 		enableLoopback(conn)
 	}
 	packet, _ := json.Marshal(announce)
-	if _, err = conn.WriteToUDP(packet, group); err != nil {
-		return err
+
+	send := func() {
+		if target != nil {
+			conn.WriteToUDP(packet, target)
+			return
+		}
+		conn.WriteToUDP(packet, group)
+		conn.WriteToUDP(packet, &net.UDPAddr{IP: net.IPv4bcast, Port: group.Port})
+	}
+	send()
+	if announce.Announce {
+		retry := time.AfterFunc(time.Second, send)
+		defer retry.Stop()
 	}
 	var buf [8192]byte
 	for {
@@ -209,7 +238,7 @@ func multicast(ctx context.Context, announce device, onDevice func(device, *net.
 			}
 			return err
 		}
-		if !addr.IP.IsPrivate() {
+		if !addr.IP.IsPrivate() || (target != nil && !addr.IP.Equal(target.IP)) {
 			continue
 		}
 		var d device
@@ -217,8 +246,10 @@ func multicast(ctx context.Context, announce device, onDevice func(device, *net.
 			continue
 		}
 		if !announce.Announce && d.Announce {
-			conn.WriteToUDP(packet, group)
 			conn.WriteToUDP(packet, addr)
+			if addr.Port == group.Port {
+				conn.WriteToUDP(packet, group)
+			}
 		}
 		if onDevice != nil {
 			onDevice(d, addr)

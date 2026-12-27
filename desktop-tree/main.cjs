@@ -27,6 +27,12 @@ app.whenReady().then(async()=>{
    ipcMain.handle('tree:open-file', (event, file) =>
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }
+ const {createUpdater}=await import('./tree-update.mjs');
+ const update=createUpdater(app,shell);
+ ipcMain.handle('tree:update',(event,action,version)=>{
+   if(!trusted(event)|| (action==='install'&&transfer))throw Error('Unavailable');
+   return update(action,version);
+ });
  const {localSend} = await import('./tree-localsend.mjs');
  const {createReceiver} = await import('./tree-receive.mjs');
  const receive=createReceiver(app.getPath('downloads'));
@@ -35,9 +41,9 @@ app.whenReady().then(async()=>{
  win.on('closed',()=>void receive('stop'));
  let transfer;
  ipcMain.on('tree:localsend-cancel', event => { if(trusted(event))transfer?.abort() });
- ipcMain.handle('tree:localsend', async(event, id, paths, pin) => {
+ ipcMain.handle('tree:localsend', async(event, id, paths, pin, address) => {
    if(!trusted(event)||transfer)return false;
-   if(!id)return localSend();
+   if(!id)return localSend(undefined,undefined,undefined,undefined,undefined,address);
    transfer=new AbortController();
    try{
      return await localSend(id,paths,pin,progress=>{

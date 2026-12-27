@@ -36,6 +36,14 @@
     }
   },
   "treeShare": {
+    "ip": "Receiver IP",
+    "find": "Find by IP",
+    "check": "Check for updates",
+    "upgrade": "Update now",
+    "upgradeNotice": "R-file will download and verify the installer from GitHub. Wait for transfers to finish before continuing as the app may restart.",
+    "updating": "Downloading and verifying the update…",
+    "current": "R-file is up to date.",
+    "updateFailed": "Unable to update R-file. Check the connection and try again.",
     "receive": "Receive via LocalSend",
     "listening": "Keep this window open. Choose the name above on a sender on the same network.",
     "incoming": "Incoming transfer",

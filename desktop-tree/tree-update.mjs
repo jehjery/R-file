@@ -1,0 +1,120 @@
+import { createHash } from 'node:crypto';
+import { mkdir, rm, rename, open } from 'node:fs/promises';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+
+const repo = 'jehjery/R-file';
+const versions = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+
+export function selectRelease(data, current, os) {
+  if (
+    !versions.test(current) ||
+    data?.draft !== false ||
+    data.prerelease !== false ||
+    !data.tag_name?.startsWith('v')
+  )
+    throw Error('Invalid release');
+  const version = data.tag_name.slice(1);
+  if (!versions.test(version)) throw Error('Invalid version');
+  const installed = current.split('.').map(Number);
+  const difference = version
+    .split('.')
+    .map((x, i) => Number(x) - installed[i])
+    .find(x => x !== 0);
+  if (!(difference > 0)) return null;
+  const suffix = { win32: 'windows-x64-setup.exe', linux: 'ubuntu-amd64.deb' }[os];
+  if (!suffix) throw Error('Unsupported platform');
+  const name = 'R-file-' + version + '-' + suffix;
+  const url = 'https://github.com/' + repo + '/releases/download/v' + version + '/' + name;
+  const asset = data.assets.find(a => a.name === name);
+  if (
+    asset?.browser_download_url !== url ||
+    !/^sha256:[a-f0-9]{64}$/.test(asset.digest) ||
+    !Number.isSafeInteger(asset.size) ||
+    asset.size < 1 ||
+    asset.size > 1024 ** 3
+  )
+    throw Error('Invalid asset');
+  return { version, url, digest: asset.digest, size: asset.size };
+}
+export async function saveInstaller(response, asset, file) {
+  const partial = file + '.part';
+  const hash = createHash('sha256');
+  let bytes = 0;
+  try {
+    if (!response.ok || !response.body) throw Error('No download');
+    await rm(partial, { force: true });
+    const output = await open(partial, 'wx', 0o600);
+    try {
+      for await (const chunk of response.body) {
+        bytes += chunk.length;
+        if (bytes > asset.size) throw Error('File too large');
+        hash.update(chunk);
+        await output.writeFile(chunk);
+      }
+    } finally {
+      await output.close();
+    }
+    if (bytes !== asset.size || 'sha256:' + hash.digest('hex') !== asset.digest)
+      throw Error('Bad checksum');
+    await rename(partial, file);
+  } catch (error) {
+    await rm(partial, { force: true });
+    throw error;
+  }
+}
+export function createUpdater(app, shell) {
+  let busy = false;
+  let offer;
+  return async (action, version) => {
+    if (busy) throw Error('Busy');
+    busy = true;
+    try {
+      const current = app.getVersion();
+      if (action === 'check') {
+        const res = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+          redirect: 'error',
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!res.ok) throw Error('Check failed');
+        offer = selectRelease(await res.json(), current, process.platform);
+        return {
+          version: offer?.version ?? current,
+          currentVersion: current,
+          updateAvailable: !!offer,
+          installation: {
+            installation: process.platform === 'win32' ? 'nsis' : 'deb',
+            canInstall: true,
+          },
+        };
+      }
+      if (action !== 'install' || !offer || version !== offer.version)
+        throw Error('No matching release');
+      const dir = join(app.getPath('userData'), 'updates');
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const file = join(dir, process.platform === 'win32' ? 'R-file-Setup.exe' : 'R-file.deb');
+      const signal = AbortSignal.timeout(20 * 60 * 1000);
+      let res = await fetch(offer.url, { redirect: 'manual', signal });
+      if (res.status === 302) {
+        const next = new URL(res.headers.get('location'));
+        if (next.protocol !== 'https:' || !next.hostname.endsWith('.githubusercontent.com'))
+          throw Error('Invalid host');
+        res = await fetch(next, { redirect: 'error', signal });
+      }
+      await saveInstaller(res, offer, file);
+      if (process.platform === 'win32') {
+        const child = spawn(file, ['/S', '/RFILEUPDATE'], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        await once(child, 'spawn');
+        child.unref();
+      } else if (await shell.openPath(file)) throw Error('Cannot open package');
+      return true;
+    } finally {
+      busy = false;
+    }
+  };
+}

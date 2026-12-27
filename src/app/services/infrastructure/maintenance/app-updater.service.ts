@@ -1,4 +1,4 @@
-import { Injectable, inject, signal, computed } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal, computed } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EventListenersService } from '../system/event-listeners.service';
 import {
@@ -103,13 +103,90 @@ export class AppUpdaterService extends TauriBaseService {
   public readonly updateChannel = this.settings.updateChannel;
   public readonly autoCheckEnabled = this.settings.autoCheckEnabled;
 
-  constructor() {
-    super();
-    this.setupEventListeners();
+  private readonly lifetime = inject(DestroyRef);
+  private readonly nativeHost = globalThis as unknown as {
+    treeFiles?: { update?: (action: string, version?: string) => Promise<UpdateInfo | boolean> };
+    rfileUpdates?: {
+      postMessage: (data: string) => void;
+      onmessage: ((event: { data: string }) => void) | null;
+    };
+  };
+  readonly rfile =
+    !!this.nativeHost.treeFiles?.update || (this.isTauri && !!this.nativeHost.rfileUpdates);
+  private notified = '';
+  private requestRelease(
+    action: 'check' | 'install',
+    version?: string
+  ): Promise<UpdateInfo | boolean> {
+    if (this.nativeHost.treeFiles?.update) return this.nativeHost.treeFiles.update(action, version);
+    const port = this.isTauri && this.nativeHost.rfileUpdates;
+    if (!port) return Promise.reject(Error());
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(
+        () => {
+          port.onmessage = null;
+          reject(Error());
+        },
+        action === 'check' ? 50000 : 1200000
+      );
+      port.onmessage = ({ data }): void => {
+        clearTimeout(timeout);
+        port.onmessage = null;
+        try {
+          resolve(JSON.parse(data));
+        } catch {
+          reject(Error());
+        }
+      };
+      port.postMessage(JSON.stringify({ action, version }));
+    });
   }
 
-  async checkForUpdates(): Promise<UpdateInfo | null> {
+  private async checkRelease(automatic: boolean): Promise<UpdateInfo | null> {
+    this._isChecking.set(true);
+    try {
+      const response = await this.requestRelease('check');
+      if (!response || typeof response === 'boolean') throw Error();
+      const result = { ...response, status: BackendUpdateStatus.Available };
+      this._lastCheckedAt.set(new Date().toISOString());
+      this._policy.set(result.installation ?? null);
+      this.processUpdateResult(result, false);
+      if (!result.updateAvailable) {
+        if (!automatic)
+          this.notificationService.showInfo(this.translate.instant('treeShare.current'));
+      } else if (this.updateAvailable() && (!automatic || this.notified !== result.version)) {
+        this.notified = result.version;
+        if (
+          await this.notificationService.confirmModal(
+            'R-file ' + result.currentVersion + ' → ' + result.version,
+            'treeShare.upgradeNotice',
+            'treeShare.upgrade',
+            'common.cancel',
+            { icon: 'download', color: 'accent' }
+          )
+        ) {
+          this._isChecking.set(false);
+          await this.installUpdate();
+        }
+      }
+      return result;
+    } catch {
+      if (!automatic)
+        this.notificationService.showError(this.translate.instant('treeShare.updateFailed'));
+      return null;
+    } finally {
+      this._isChecking.set(false);
+    }
+  }
+  constructor() {
+    super();
+    if (!this.rfile) this.setupEventListeners();
+  }
+
+  async checkForUpdates(automatic = false): Promise<UpdateInfo | null> {
     if (this.isChecking()) return this._updateState();
+    if (this.rfile)
+      return this.updateInProgress() ? this._updateState() : this.checkRelease(automatic);
     if (this.updateInProgress() || this.readyToRestart()) return this.syncUpdateStatus();
     const checkId = ++this._latestCheckId;
 
@@ -176,6 +253,18 @@ export class AppUpdaterService extends TauriBaseService {
       return;
     }
 
+    if (this.rfile) {
+      this._updateState.set({ ...update, status: BackendUpdateStatus.Installing });
+      this.notificationService.showInfo(this.translate.instant('treeShare.updating'));
+      try {
+        if ((await this.requestRelease('install', update.version)) !== true) throw Error();
+      } catch {
+        this.notificationService.showError(this.translate.instant('treeShare.updateFailed'));
+      } finally {
+        this._updateState.set(update);
+      }
+      return;
+    }
     try {
       ++this._latestCheckId;
       this._updateState.update(u => (u ? { ...u, status: BackendUpdateStatus.Downloading } : null));
@@ -277,6 +366,19 @@ export class AppUpdaterService extends TauriBaseService {
   }
 
   async initialize(): Promise<void> {
+    if (this.rfile) {
+      await this.settings.initialize();
+      const check = (): void => {
+        if (this.autoCheckEnabled()) void this.checkForUpdates(true);
+      };
+      const start = setTimeout(check, 5000);
+      const schedule = setInterval(check, 6 * 60 * 60 * 1000);
+      this.lifetime.onDestroy(() => {
+        clearTimeout(start);
+        clearInterval(schedule);
+      });
+      return;
+    }
     try {
       await this.syncUpdateStatus();
       await this.settings.initialize();
