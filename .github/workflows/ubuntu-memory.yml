@@ -18,11 +18,19 @@ jobs:
           version=$(node -p "require('./package.json').version")
           previous=$(gh release list --exclude-pre-releases --exclude-drafts --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "v$version" | head -1)
           gh release download "$previous" -p '*-ubuntu-amd64.deb' -D old
-          run=$(gh run list -w rfile.yml --branch main --commit "$GITHUB_SHA" -L 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh run list -w rfile.yml --branch main --event push -L 1 --json databaseId --jq '.[0].databaseId')
           test -n "$run"
           gh run download "$run" -n installer-Ubuntu -D new
           for folder in old new; do
-            dpkg-deb -x "$folder"/*.deb "$folder"
+            sudo dpkg-deb -x "$folder"/*.deb "/opt/rfile-bench-$folder"
+            # Ubuntu 24.04 requires a profile for Electron's user namespace sandbox.
+            sudo apparmor_parser -r <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile rfile-bench-$folder /opt/rfile-bench-$folder/opt/rclone-manager-tree/electron flags=(unconfined) {
+            userns,
+          }
+          EOF
           done
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth x11-utils libgtk-3-0t64 libasound2t64 libnss3 python3-psutil
@@ -32,7 +40,7 @@ jobs:
             dpkg-deb -f "$folder"/*.deb Version
             export HOME="$(mktemp -d)"
             mkdir "$HOME/Downloads"
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 - "$folder/opt/rclone-manager-tree/electron" <<'PY'
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 - "/opt/rfile-bench-$folder/opt/rclone-manager-tree/electron" <<'PY'
           import os, signal, statistics, subprocess, sys, time
           import psutil
           child = subprocess.Popen([sys.argv[1]], start_new_session=True)
