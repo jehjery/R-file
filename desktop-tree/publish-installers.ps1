@@ -79,7 +79,7 @@ foreach ($name in 'rclone-manager-0.3.8-android-arm64.apk', 'rclone-manager-0.3.
     }
 }
 
-$hashPaths = @($installers.Keys) + @('RClone-Tree-Source.zip')
+$hashPaths = @($installers.Keys) + @('R-file-Source.zip')
 $hashPaths | ForEach-Object {
     $digest = (Get-FileHash -LiteralPath (Join-Path $output $_)).Hash.ToLowerInvariant()
     "$digest  $_"
