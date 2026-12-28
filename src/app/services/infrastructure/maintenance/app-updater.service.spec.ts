@@ -472,13 +472,11 @@ describe('AppUpdaterService state restoration', () => {
   });
 
   it('offers the GitHub release once and downloads only after consent', async () => {
-    const update = vi
-      .fn()
-      .mockResolvedValue({
-        ...available,
-        version: '1.3.0',
-        installation: { installation: 'nsis', canInstall: true },
-      });
+    const update = vi.fn().mockResolvedValue({
+      ...available,
+      version: '1.3.0',
+      installation: { installation: 'nsis', canInstall: true },
+    });
     const confirm = vi.mocked(TestBed.inject(NotificationService).confirmModal);
     vi.stubGlobal('treeFiles', { update });
     try {
@@ -498,6 +496,32 @@ describe('AppUpdaterService state restoration', () => {
       await native.checkForUpdates();
       expect(update).toHaveBeenLastCalledWith('install', '1.3.0');
       expect(native.updateInProgress()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('clears the Ubuntu badge on handoff, but allows retry after cancellation or failure', async () => {
+    const offer = { ...available, installation: { installation: 'deb', canInstall: true } };
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce(offer)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(offer)
+      .mockResolvedValueOnce({ ...offer, updateAvailable: false });
+    vi.stubGlobal('treeFiles', { ubuntuDeb: true, update });
+    try {
+      const native = TestBed.runInInjectionContext(() => new AppUpdaterService());
+      await native.checkForUpdates();
+      expect(native.hasUpdates()).toBe(true);
+      expect(native.updateInProgress()).toBe(false);
+      await native.installUpdate();
+      expect(native.hasUpdates()).toBe(false);
+      await native.checkForUpdates(true);
+      expect(native.hasUpdates()).toBe(true);
+      await native.checkForUpdates(true);
+      expect(native.hasUpdates()).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

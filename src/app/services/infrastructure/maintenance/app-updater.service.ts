@@ -105,7 +105,10 @@ export class AppUpdaterService extends TauriBaseService {
 
   private readonly lifetime = inject(DestroyRef);
   private readonly nativeHost = globalThis as unknown as {
-    treeFiles?: { update?: (action: string, version?: string) => Promise<UpdateInfo | boolean> };
+    treeFiles?: {
+      ubuntuDeb?: boolean;
+      update?: (action: string, version?: string) => Promise<UpdateInfo | boolean>;
+    };
     rfileUpdates?: {
       postMessage: (data: string) => void;
       onmessage: ((event: { data: string }) => void) | null;
@@ -113,6 +116,7 @@ export class AppUpdaterService extends TauriBaseService {
   };
   readonly rfile =
     !!this.nativeHost.treeFiles?.update || (this.isTauri && !!this.nativeHost.rfileUpdates);
+  readonly ubuntuDeb = this.nativeHost.treeFiles?.ubuntuDeb === true;
   private notified = '';
   private requestRelease(
     action: 'check' | 'install',
@@ -258,10 +262,10 @@ export class AppUpdaterService extends TauriBaseService {
       this.notificationService.showInfo(this.translate.instant('treeShare.updating'));
       try {
         if ((await this.requestRelease('install', update.version)) !== true) throw Error();
+        this._updateState.set(this.ubuntuDeb ? null : update);
       } catch {
-        this.notificationService.showError(this.translate.instant('treeShare.updateFailed'));
-      } finally {
         this._updateState.set(update);
+        this.notificationService.showError(this.translate.instant('treeShare.updateFailed'));
       }
       return;
     }

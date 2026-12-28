@@ -24,7 +24,10 @@ export class RcloneUpdateService extends TauriBaseService {
 
   private _latestCheckId = 0;
 
-  private readonly _isUpdaterEnabled = signal<boolean>(true);
+  private readonly bundled =
+    (globalThis as typeof globalThis & { treeFiles?: { ubuntuDeb?: boolean } }).treeFiles
+      ?.ubuntuDeb === true;
+  private readonly _isUpdaterEnabled = signal<boolean>(!this.bundled);
   /** A check started by this viewer, until the backend reports it. */
   private readonly _isChecking = signal<boolean>(false);
   private readonly _isCancelling = signal<boolean>(false);
@@ -63,10 +66,11 @@ export class RcloneUpdateService extends TauriBaseService {
 
   constructor() {
     super();
-    this.setupEventListeners();
+    if (!this.bundled) this.setupEventListeners();
   }
 
   async checkForUpdates(): Promise<UpdateInfo | null> {
+    if (this.bundled) return null;
     if (this.isChecking()) return this._updateState();
     if (this.downloading() || this.readyToRestart()) return this.restoreUpdateState();
     this._isChecking.set(true);
@@ -84,6 +88,7 @@ export class RcloneUpdateService extends TauriBaseService {
   }
 
   async performUpdate(): Promise<boolean> {
+    if (this.bundled) return false;
     if (this.downloading() || this.readyToRestart() || this.isChecking()) return false;
     ++this._latestCheckId;
     this._snapshot.update(snapshot =>
@@ -137,6 +142,7 @@ export class RcloneUpdateService extends TauriBaseService {
   }
 
   async applyUpdate(): Promise<boolean> {
+    if (this.bundled) return false;
     try {
       await this.invokeWithNotification<void>('apply_rclone_update', undefined, {
         errorKey: 'rcloneUpdate.failed',
@@ -177,6 +183,7 @@ export class RcloneUpdateService extends TauriBaseService {
   }
 
   async initialize(): Promise<void> {
+    if (this.bundled) return;
     try {
       const isLibrclone = await this.invokeCommand<boolean>('is_librclone');
       this._isUpdaterEnabled.set(!isLibrclone);

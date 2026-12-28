@@ -271,4 +271,21 @@ describe('RcloneUpdateService state restoration', () => {
     expect(service.isUpdaterEnabled()).toBe(false);
     expect(invoke).not.toHaveBeenCalledWith('get_rclone_update_info', undefined);
   });
+
+  it('ignores engine notifications and downloads on Ubuntu R-file', async () => {
+    vi.stubGlobal('treeFiles', { ubuntuDeb: true });
+    try {
+      const ubuntu = TestBed.runInInjectionContext(() => new RcloneUpdateService());
+      await ubuntu.initialize();
+      expect(ubuntu.isUpdaterEnabled()).toBe(false);
+      expect(await ubuntu.checkForUpdates()).toBeNull();
+      expect(await ubuntu.performUpdate()).toBe(false);
+      expect(await ubuntu.applyUpdate()).toBe(false);
+      found.next(available);
+      expect(ubuntu.hasUpdates()).toBe(false);
+      expect(ubuntu.readyToRestart()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

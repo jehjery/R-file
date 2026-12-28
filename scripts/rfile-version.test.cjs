@@ -31,7 +31,7 @@ test('R-file release packaging versions', t => {
   run('1.2.3');
   assert.equal(JSON.parse(read('desktop-tree/package.json')).version, '1.2.3');
   assert.equal(JSON.parse(read('backend/desktop/tauri.conf.json')).version, '1.2.3');
-  assert.match(read('desktop-tree/debian-control'), /Version: 1\.2\.3-18/);
+  assert.match(read('desktop-tree/debian-control'), /Version: 1\.2\.3-19/);
   assert.equal(read('desktop-tree/R-File.nsi').match(/"1\.2\.3(\.0)?"/g).length, 3);
   assert.equal(
     read('backend/Cargo.lock').match(/name = "rclone-manager[^"]*"\r?\nversion = "1\.2\.3"/g)

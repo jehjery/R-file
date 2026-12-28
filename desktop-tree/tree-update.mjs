@@ -1,11 +1,40 @@
 import { createHash } from 'node:crypto';
 import { mkdir, rm, rename, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { once } from 'node:events';
 
 const repo = 'jehjery/R-file';
 const versions = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+
+function newer(version, current) {
+  const installed = current.split('.').map(Number);
+  return (
+    version
+      .split('.')
+      .map((x, i) => Number(x) - installed[i])
+      .find(x => x !== 0) > 0
+  );
+}
+
+// Ubuntu can replace the package while the previous Electron process is still open.
+export async function ubuntuVersion(current, query = promisify(execFile)) {
+  try {
+    const { stdout } = await query(
+      '/usr/bin/dpkg-query',
+      ['-W', '-f=${Status} ${Version}', 'rclone-manager-tree'],
+      { timeout: 3000 }
+    );
+    const installed = /^(?:install|hold) ok installed (\d+\.\d+\.\d+)-\d+$/.exec(
+      stdout.trim()
+    )?.[1];
+    if (installed && versions.test(installed) && newer(installed, current)) return installed;
+  } catch {
+    // Portable installations may have no package record.
+  }
+  return current;
+}
 
 export function selectRelease(data, current, os) {
   if (
@@ -17,12 +46,7 @@ export function selectRelease(data, current, os) {
     throw Error('Invalid release');
   const version = data.tag_name.slice(1);
   if (!versions.test(version)) throw Error('Invalid version');
-  const installed = current.split('.').map(Number);
-  const difference = version
-    .split('.')
-    .map((x, i) => Number(x) - installed[i])
-    .find(x => x !== 0);
-  if (!(difference > 0)) return null;
+  if (!newer(version, current)) return null;
   const suffix = { win32: 'windows-x64-setup.exe', linux: 'ubuntu-amd64.deb' }[os];
   if (!suffix) throw Error('Unsupported platform');
   const name = 'R-file-' + version + '-' + suffix;
@@ -71,7 +95,8 @@ export function createUpdater(app, shell) {
     if (busy) throw Error('Busy');
     busy = true;
     try {
-      const current = app.getVersion();
+      const current =
+        process.platform === 'linux' ? await ubuntuVersion(app.getVersion()) : app.getVersion();
       if (action === 'check') {
         const res = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
           redirect: 'error',
@@ -89,7 +114,12 @@ export function createUpdater(app, shell) {
           },
         };
       }
-      if (action !== 'install' || !offer || version !== offer.version)
+      if (
+        action !== 'install' ||
+        !offer ||
+        version !== offer.version ||
+        (process.platform === 'linux' && !newer(version, current))
+      )
         throw Error('No matching release');
       const dir = join(app.getPath('userData'), 'updates');
       await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -111,7 +141,10 @@ export function createUpdater(app, shell) {
         });
         await once(child, 'spawn');
         child.unref();
-      } else if (await shell.openPath(file)) throw Error('Cannot open package');
+      } else {
+        if (await shell.openPath(file)) throw Error('Cannot open package');
+        offer = undefined;
+      }
       return true;
     } finally {
       busy = false;

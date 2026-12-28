@@ -19,7 +19,7 @@ for (const suffix of ['', '-core', '-server']) {
     (_, prefix) => prefix + version + '"'
   );
 }
-update('desktop-tree/debian-control', /^Version: .+$/m, 'Version: ' + version + '-18');
+update('desktop-tree/debian-control', /^Version: .+$/m, 'Version: ' + version + '-19');
 const installer = 'desktop-tree/R-File.nsi';
 update(installer, /^VIProductVersion ".+"$/m, 'VIProductVersion "' + version + '.0"');
 for (const key of ['DisplayVersion', 'FileVersion']) {

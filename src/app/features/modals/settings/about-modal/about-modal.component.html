@@ -290,6 +290,9 @@
                       }}
                     } @else {
                       {{ 'modals.about.installUpdate' | translate }}
+                      @if (appUpdater.ubuntuDeb) {
+                        R-file
+                      }
                     }
                   </button>
                   @if (appUpdater.downloading()) {

@@ -136,7 +136,7 @@ jobs:
           node desktop-tree/build-deb.mjs
           deb="out/R-file-$VERSION-ubuntu-amd64.deb"
           mv dist/debian/*.deb "$deb"
-          test "$(dpkg-deb -f "$deb" Version)" = "$VERSION-18"
+          test "$(dpkg-deb -f "$deb" Version)" = "$VERSION-19"
           dpkg-deb -x "$deb" "$RUNNER_TEMP/check"
           app="$RUNNER_TEMP/check/opt/rclone-manager-tree/resources/app"
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
