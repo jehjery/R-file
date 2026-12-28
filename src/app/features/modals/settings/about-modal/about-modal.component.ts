@@ -380,7 +380,7 @@ export class AboutModalComponent implements OnInit {
 
   readonly updateInstructions = computed(() => {
     if (this.appUpdater.canAutoInstall()) return null;
-    const website = 'https://hakanismail.info/zarestia/rclone-manager/downloads';
+    const website = 'https://github.com/jehjery/R-file/releases/latest';
     // The backend builds the command for the detected installation (AUR helper, Flatpak ID).
     const command = this.appUpdater.installationCommand() || undefined;
     switch (this.buildType()) {
@@ -412,7 +412,7 @@ export class AboutModalComponent implements OnInit {
               label: 'modals.about.viewOnGithub',
               url:
                 this.appUpdater.updateAvailable()?.releaseUrl ||
-                'https://github.com/Zarestia-Dev/rclone-manager/releases/latest',
+                'https://github.com/jehjery/R-file/releases/latest',
             },
           ],
         };

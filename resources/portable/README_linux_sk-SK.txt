@@ -1,4 +1,4 @@
-RClone Manager - Prenosná edícia v${VERSION}
+R-file - Prenosná edícia v${VERSION}
 ==========================================
 Prenosná verzia s lokálnou konfiguráciou.
 Nastavenia môžete tiež importovať/exportovať priamo v aplikácii.

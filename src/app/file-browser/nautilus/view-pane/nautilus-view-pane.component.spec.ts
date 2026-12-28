@@ -142,6 +142,24 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(document.activeElement).toBe(rows[0]);
   });
 
+  it('suspends folder scans while the page is hidden', () => {
+    const observer = vi.fn();
+    vi.stubGlobal('IntersectionObserver', observer);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      const items = generateItems(2);
+      items.forEach(item => (item.entry.IsDir = true));
+      fixture.componentRef.setInput('files', items);
+      fixture.componentRef.setInput('layout', 'list');
+      fixture.detectChanges();
+      expect(observer).not.toHaveBeenCalled();
+    } finally {
+      hidden.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('measures visible folders only after loading and distinguishes empty folders', async () => {
     const op = vi.mocked(TestBed.inject(RemoteFileOperationsService).getSize);
     op.mockResolvedValueOnce({ count: 0, bytes: 0 }).mockResolvedValueOnce({ count: 1, bytes: 42 });

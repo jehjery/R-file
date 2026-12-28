@@ -1,4 +1,4 @@
-RClone Manager - Prenosná edícia v${VERSION}
+R-file - Prenosná edícia v${VERSION}
 ==========================================
 Toto je prenosná verzia.
 Všetky nastavenia sa ukladajú do priečinka 'config'.

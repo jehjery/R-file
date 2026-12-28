@@ -1,3 +1,4 @@
+import { folderSizeVisibility } from '../folder-size-visibility';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
@@ -34,7 +35,7 @@ import {
   ItemOrderVisibilityConfigItem,
   ItemOrderVisibilityResult,
 } from 'src/app/features/modals/item-order-visibility-modal/item-order-visibility-modal.component';
-import { SlideMenuController } from 'src/app/shared/utils';
+import { generatePrefixedId, SlideMenuController } from 'src/app/shared/utils';
 import { MatButtonModule } from '@angular/material/button';
 import { PersistentMenuItemDirective } from 'src/app/shared/directives/persistent-menu-item.directive';
 import { SlidingMenuDirective } from 'src/app/shared/directives/sliding-menu.directive';
@@ -374,6 +375,7 @@ export class NautilusSidebarComponent implements OnDestroy {
       { text: string; detail: string; at: number; capacity?: { percent: number; free: string } }
     >()
   );
+  private activeFolderProbe?: { group: string; key: string };
   private readonly pendingSizes = new Set<string>();
   private readonly visibleSizes = new Set<string>();
   private readonly sizeWorkers = new Set<string>();
@@ -428,8 +430,17 @@ export class NautilusSidebarComponent implements OnDestroy {
               : 'Used / total · Free ' + this.sizeLabel(free);
         } else if (used > 0) text = this.sizeLabel(used);
       } else {
-        const { bytes } = await this.operations.getSize(fs, path, 'filemanager');
-        if (Number.isFinite(bytes) && bytes >= 0) text = this.sizeLabel(bytes);
+        const probe = { group: generatePrefixedId('sidebar-size'), key };
+        this.activeFolderProbe = probe;
+        try {
+          const { bytes } = await this.operations.getSize(fs, path, 'filemanager', probe.group);
+          if (this.activeFolderProbe !== probe) return;
+          if (Number.isFinite(bytes) && bytes >= 0) text = this.sizeLabel(bytes);
+        } catch {
+          if (this.activeFolderProbe !== probe) return;
+        } finally {
+          if (this.activeFolderProbe === probe) this.activeFolderProbe = undefined;
+        }
       }
     } catch {
       /* Inaccessible folders have no reliable size. */
@@ -531,6 +542,7 @@ export class NautilusSidebarComponent implements OnDestroy {
     };
   }
 
+  private readonly pageVisible = folderSizeVisibility();
   constructor() {
     effect(cleanup => {
       const signature = this.driveSignature();
@@ -578,7 +590,12 @@ export class NautilusSidebarComponent implements OnDestroy {
       this.displayCloudRemotes();
       this.branches();
       this.showHidden();
-      if (!this.activeListing() || typeof IntersectionObserver === 'undefined') return;
+      if (
+        !this.pageVisible() ||
+        !this.activeListing() ||
+        typeof IntersectionObserver === 'undefined'
+      )
+        return;
       const observer = new IntersectionObserver(entries => {
         for (const row of entries) {
           const key = row.target.getAttribute('data-size-key');
@@ -593,16 +610,9 @@ export class NautilusSidebarComponent implements OnDestroy {
           const [local, name, path] = JSON.parse(key);
           const ttl = local ? 60000 : 600000;
           if (this.pendingSizes.has(key) || (cached && Date.now() - cached.at < ttl)) continue;
-          const lane = local
-            ? !path && this.isDriveRoot(name)
-              ? 'disk'
-              : !path &&
-                  this.displayLocalDrives().some(
-                    d => d.name === name && d.label === 'titlebar.home'
-                  )
-                ? 'home'
-                : 'folder'
-            : 'cloud';
+          // Keep cheap volume queries independent. Serialize recursive scans, including Home and cloud folders.
+          const lane =
+            !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe') ? 'disk' : 'folder';
           this.sizeQueue.set(key, lane);
           void this.drainSizes(lane);
         }
@@ -619,6 +629,12 @@ export class NautilusSidebarComponent implements OnDestroy {
         observer.disconnect();
         this.visibleSizes.clear();
         this.sizeQueue.clear();
+        if (this.activeFolderProbe && (this.stopped || document.hidden)) {
+          const { group, key } = this.activeFolderProbe;
+          this.activeFolderProbe = undefined;
+          this.pendingSizes.delete(key);
+          void this.jobs.stopJobsByGroup(group).catch(() => undefined);
+        }
       });
     });
 

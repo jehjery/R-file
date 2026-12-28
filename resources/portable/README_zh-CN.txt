@@ -1,4 +1,4 @@
-RClone Manager - 便携版 v${VERSION}
+R-file - 便携版 v${VERSION}
 ==========================================
 这是便携版。
 所有设置均保存在 'config' 文件夹中。

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.zarestia_dev.rclone-manager</id>
-  <name>RClone Manager</name>
+  <name>R-file</name>
   <summary>Browse and sync cloud storage</summary>
   <metadata_license>MIT</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>

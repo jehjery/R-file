@@ -80,6 +80,21 @@ test('lists active, queued and pending files once across connected peers', () =>
   );
 });
 
+test('background refresh leaves an idle engine asleep and does not hydrate history', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'rfile-idle-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sync = createDeviceSync({
+    state: base,
+    root: join(base, 'files'),
+    binary: join(base, 'missing'),
+  });
+  const history = [{ kind: 'local', item: 'file' }];
+  await writeFile(join(base, 'rfile-history.json'), JSON.stringify(history));
+  await sync.resume();
+  assert.deepEqual(await sync.panel(undefined, true), { folders: [], history: [] });
+  assert.deepEqual((await sync.panel()).history, history);
+  await sync.stop();
+});
 test('validates original paths without copying', async t => {
   const d = await mkdtemp(join(tmpdir(), 'rfile-src-'));
   t.after(() => rm(d, { recursive: true, force: true }));

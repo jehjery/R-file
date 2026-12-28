@@ -165,7 +165,7 @@ describe('NautilusSidebarComponent', () => {
     expect(el().textContent).toContain(sidebar.sizeLabel(119637468 * 1024, true));
     const child = sidebar.branchKey(phone, 'DCIM');
     await sidebar['updateSize'](child);
-    expect(getSize).toHaveBeenCalledWith(phone.name, 'DCIM', 'filemanager');
+    expect(getSize).toHaveBeenCalledWith(phone.name, 'DCIM', 'filemanager', expect.any(String));
     expect(sidebar.usage().get(child)?.text).toBe('1 KB');
     getDiskUsage.mockRejectedValueOnce(Error('unavailable'));
     await sidebar['updateSize'](key);

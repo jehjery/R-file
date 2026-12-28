@@ -1,4 +1,4 @@
-RClone Manager - Taşınabilir Sürüm v${VERSION}
+R-file - Taşınabilir Sürüm v${VERSION}
 ==========================================
 Bu taşınabilir sürümdür.
 Tüm ayarlar 'config' klasöründe saklanır.

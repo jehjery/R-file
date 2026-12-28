@@ -1,4 +1,4 @@
-RClone Manager - Edición Portable v${VERSION}
+R-file - Edición Portable v${VERSION}
 ==========================================
 Versión portable con configuración local.
 También se puede importar/exportar ajustes via la aplicación.

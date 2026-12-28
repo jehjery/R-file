@@ -97,7 +97,7 @@ impl PowerInhibitorState {
         // 3. Allows clean desktop shutdown/reboot without black-screen hangs on KDE Plasma 6.
         // 4. Safely allows laptops to suspend when the lid is closed to prevent overheating in bags.
         let fd = match proxy
-            .call::<_, _, zbus::OwnedFd>("Inhibit", &("idle", "RClone Manager", reason, "block"))
+            .call::<_, _, zbus::OwnedFd>("Inhibit", &("idle", "R-file", reason, "block"))
             .await
         {
             Ok(fd) => {

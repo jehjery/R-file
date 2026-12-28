@@ -371,11 +371,16 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
   };
 
   async function startEngine() {
+    const env = {
+      ...process.env,
+      GOMEMLIMIT: process.env.GOMEMLIMIT || '96MiB',
+      STNODEFAULTFOLDER: '1',
+    };
     const configPath = join(state, 'config.xml');
     await mkdir(state, { recursive: true });
     if (!existsSync(configPath)) {
       await run(binary, ['generate', '--home', state], {
-        env: { ...process.env, STNODEFAULTFOLDER: '1' },
+        env,
         windowsHide: true,
         timeout: 10000,
       });
@@ -400,7 +405,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         base,
       ],
       {
-        env: { ...process.env, STNODEFAULTFOLDER: '1' },
+        env,
         stdio: 'ignore',
         windowsHide: true,
       }
@@ -614,9 +619,9 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
   return {
     root,
     paired: () => invitation?.paired === true,
-    async panel(selectedFolder) {
-      const history = await readHistory();
-      if (!engine && !startup) return { folders: [], history };
+    async panel(selectedFolder, background = false) {
+      if (!engine && !startup)
+        return { folders: [], history: background ? [] : await readHistory() };
       const local = await ready();
       const [folders, devices, connections, ...eventStreams] = await Promise.all([
         local.api('config/folders'),
@@ -753,6 +758,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         ];
       });
       const save = saveTail.then(async () => {
+        if (!changes.length) return background ? [] : readHistory();
         const recent = await readHistory();
         const distinct = new Map(
           [...recent, ...changes].map(entry => [
@@ -763,7 +769,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         const merged = [...distinct.values()]
           .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
           .slice(0, historyLimit);
-        if (changes.length && JSON.stringify(merged) !== JSON.stringify(recent)) {
+        if (JSON.stringify(merged) !== JSON.stringify(recent)) {
           await writeHistory(merged).catch(() => {});
         }
         return merged;

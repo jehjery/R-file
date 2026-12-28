@@ -1,7 +1,7 @@
 {
-  "name": "RClone Manager",
-  "short_name": "RClone Manager",
-  "description": "Web-based rclone management interface",
+  "name": "R-file",
+  "short_name": "R-file",
+  "description": "R-file",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

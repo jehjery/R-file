@@ -1,4 +1,4 @@
-RClone Manager - Édition Portable v\${VERSION}
+R-file - Édition Portable v\${VERSION}
 ==========================================
 Ceci est la version portable.
 Tous les paramètres sont stockés dans le dossier 'config'.

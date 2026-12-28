@@ -82,7 +82,7 @@ async fn answer(mut stream: TcpStream, transport: &dyn RcloneTransport) {
         (None, Err(_)) => (
             false,
             "Sign-in failed".to_owned(),
-            "This result is not for the sign-in RClone Manager is waiting for, or rclone has \
+            "This result is not for the sign-in R-file is waiting for, or rclone has \
              finished it already. Start the sign-in again from the app."
                 .to_owned(),
         ),
@@ -341,13 +341,13 @@ mod tests {
     fn the_template_renders_both_pages() {
         let success = render(TEMPLATE, &[("OK", "true")]);
         assert!(success.contains("Authorization Successful"));
-        assert!(success.contains("<title>Success! - RClone Manager</title>"));
+        assert!(success.contains("<title>Success! - R-file</title>"));
         assert!(!success.contains("Error:"));
         let failure = render(
             TEMPLATE,
             &[("Name", "denied"), ("Description", "a & b"), ("Code", "")],
         );
-        assert!(failure.contains("<title>Failure! - RClone Manager</title>"));
+        assert!(failure.contains("<title>Failure! - R-file</title>"));
         assert!(failure.contains("Error: denied"));
         assert!(failure.contains("a &amp; b"));
         assert!(!failure.contains("Code:"));

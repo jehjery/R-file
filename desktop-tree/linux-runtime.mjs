@@ -123,6 +123,10 @@ export function start(){return new Promise((resolve,reject)=>{server.on("error",
     {
       env: {
         ...process.env,
+        GOMEMLIMIT: process.env.GOMEMLIMIT || "128MiB",
+        RCLONE_BUFFER_SIZE: process.env.RCLONE_BUFFER_SIZE || "4MiB",
+        RCLONE_MAX_BUFFER_MEMORY: process.env.RCLONE_MAX_BUFFER_MEMORY || "64MiB",
+        RCLONE_CHECKERS: process.env.RCLONE_CHECKERS || "4",
         RCLONE_MANAGER_USER: "tree",
         RCLONE_MANAGER_PASS: secret,
       },
@@ -131,7 +135,7 @@ export function start(){return new Promise((resolve,reject)=>{server.on("error",
     },
   );
   process.on("exit", () => backend.kill());
-  backend.on("error",reject);backend.on("exit",()=>reject(new Error("RClone Server stopped")));
+  backend.on("error",reject);backend.on("exit",()=>reject(new Error("R-file server stopped")));
   for (let attempt = 0; attempt < 80; attempt++) {
     await delay(250);
     const ready = await fetch("http://" + host + ":" + apiPort + "/health", {
@@ -140,6 +144,6 @@ export function start(){return new Promise((resolve,reject)=>{server.on("error",
     if (!ready?.ok) continue;
     resolve(origin+"/start/"+session);return;
   }
- reject(new Error("RClone Server timeout"));
+ reject(new Error("R-file server timeout"));
 });});}
 export async function stop(){try{await fetch("http://127.0.0.1:"+apiPort+"/api/invoke?command=shutdown_app",{method:"POST",headers:{authorization,"Content-Type":"application/json"},body:JSON.stringify({command:"shutdown_app",args:{}}),signal:AbortSignal.timeout(5000)});await delay(700)}catch{}}

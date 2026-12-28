@@ -2,6 +2,11 @@ const {app,BrowserWindow,Notification,ipcMain,nativeImage,shell,dialog,session}=
 const path=require('node:path'),fs=require('node:fs');
 const origin='http://127.0.0.1:19763';
 let win;
+app.setName('R-file');
+if(process.platform==='linux'){
+ app.commandLine.appendSwitch('js-flags','--optimize-for-size');
+ process.env.MALLOC_ARENA_MAX ||= '2';
+}
 app.setPath('userData', path.join(app.getPath('appData'), 'RClone Manager Tree'));
 if(!app.requestSingleInstanceLock()){app.quit()}else{
 app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}});
@@ -9,7 +14,7 @@ app.whenReady().then(async()=>{
  session.defaultSession.setPermissionRequestHandler((wc,perm,answer)=>answer(false));
  const runtime=await import('./runtime.mjs');
  const url=await runtime.start();
- win=new BrowserWindow({width:1190,height:810,minWidth:680,minHeight:460,autoHideMenuBar:true,icon:path.join(__dirname,'drag.png'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}});
+ win=new BrowserWindow({width:1190,height:810,minWidth:680,minHeight:460,autoHideMenuBar:true,icon:path.join(__dirname,'drag.png'),webPreferences:{spellcheck:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}});
  const wc=win.webContents;
  wc.setWindowOpenHandler(({url})=>{if(/^(https:\/\/|mailto:)/i.test(url))shell.openExternal(url);return {action:'deny'}});
  wc.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault()});
@@ -105,7 +110,17 @@ app.whenReady().then(async()=>{
      : '/usr/bin/syncthing',
  });
  void sync.resume().catch(() => {});
- const syncHistory = setInterval(() => void sync.panel().catch(() => {}), 5000);
+ let activePanel;
+ function readPanel(folder,background=false){
+   if(activePanel){
+     if(background||(!activePanel.background && activePanel.folder===folder))return activePanel.result;
+     return activePanel.result.catch(()=>{}).then(()=>readPanel(folder));
+   }
+   const result=sync.panel(folder,background).finally(()=>{activePanel=undefined});
+   activePanel={folder,background,result};
+   return result;
+ }
+ const syncHistory = setInterval(() => void readPanel(undefined,true).catch(() => {}), 10000);
  syncHistory.unref();
  ipcMain.handle('tree:sync', async (event, action, code) => {
    if (!trusted(event) || !['win32', 'linux'].includes(process.platform)) return null;
@@ -119,7 +134,7 @@ app.whenReady().then(async()=>{
        }
        return await sync.invite(code, 'auto');
      }
-     if (action === 'panel') return await sync.panel(code);
+     if (action === 'panel') return await readPanel(code);
      if (action === 'disconnect') {
        await sync.disconnect(code);
        return true;
@@ -162,8 +177,8 @@ app.whenReady().then(async()=>{
  });
  win.on('closed',()=>scan?.worker.terminate());
  let shuttingDown=false;
- win.on('close',e=>{if(shuttingDown)return;e.preventDefault();shuttingDown=true;win.hide();clearInterval(syncHistory);Promise.allSettled([runtime.stop(),sync.panel().catch(()=>{}).then(()=>sync.stop())]).finally(()=>app.quit())});
+ win.on('close',e=>{if(shuttingDown)return;e.preventDefault();shuttingDown=true;win.hide();clearInterval(syncHistory);Promise.allSettled([runtime.stop(),readPanel(undefined,true).catch(()=>{}).then(()=>sync.stop())]).finally(()=>app.quit())});
  await win.loadURL(url);
-}).catch(err=>{dialog.showErrorBox('RClone Tree',err.message);app.quit()});
+}).catch(err=>{dialog.showErrorBox('R-file',err.message);app.quit()});
 app.on('window-all-closed',()=>app.quit());
 }

@@ -1,4 +1,4 @@
-RClone Manager - Taşınabilir Sürüm v${VERSION}
+R-file - Taşınabilir Sürüm v${VERSION}
 ==========================================
 Yerel yapılandırmaya sahip taşınabilir sürüm.
 Ayarları uygulama üzerinden de içe/dışa aktarabilirsiniz.

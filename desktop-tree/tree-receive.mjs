@@ -29,7 +29,12 @@ export function createReceiver(downloads, instance = '') {
       const child = spawn(binary, [], {
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
-        env: { ...process.env, RFILE_INSTANCE: instance, RFILE_INBOX: join(downloads, 'R-file') },
+        env: {
+          ...process.env,
+          GOMEMLIMIT: process.env.GOMEMLIMIT || '32MiB',
+          RFILE_INSTANCE: instance,
+          RFILE_INBOX: join(downloads, 'R-file'),
+        },
       });
       child.on('error', () => child.stdin.destroy());
       child.stdin.on('error', () => child.kill());

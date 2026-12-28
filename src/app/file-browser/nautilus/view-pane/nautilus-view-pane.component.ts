@@ -1,3 +1,4 @@
+import { folderSizeVisibility } from '../folder-size-visibility';
 import { Injector } from '@angular/core';
 import { RemoteFileOperationsService } from 'src/app/services/remote/remote-file-operations.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
@@ -30,7 +31,7 @@ import { IconService } from 'src/app/services/ui/icon.service';
 import { NautilusService } from 'src/app/services/ui/nautilus.service';
 import { NautilusDragDropService } from 'src/app/services/ui/nautilus-drag-drop.service';
 import { Entry, FileBrowserItem, fileBrowserItemKey } from '@app/types';
-import { getShareInfo } from 'src/app/shared/utils';
+import { generatePrefixedId, getShareInfo } from 'src/app/shared/utils';
 
 import { PillDirective } from '../../../shared/directives/pill.directive';
 export function shouldDragOutside(
@@ -154,10 +155,12 @@ export class NautilusViewPaneComponent implements OnDestroy {
     this.sizeRevision();
     return this.measured.get(item);
   }
+  private readonly pageVisible = folderSizeVisibility();
   constructor() {
     afterRenderEffect(cleanup => {
       const container = this.listContainer()?.nativeElement;
       if (
+        !this.pageVisible() ||
         !container ||
         this.layout() !== 'list' ||
         this.loading() ||
@@ -184,7 +187,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
         if (disposed || running || !item) return;
         visible.delete(item);
         running = true;
-        group = 'folder-size-' + crypto.randomUUID();
+        group = generatePrefixedId('folder-size');
         let bytes: number | null = null;
         try {
           const remote = item.meta.isLocal
