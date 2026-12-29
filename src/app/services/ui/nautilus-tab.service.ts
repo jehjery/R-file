@@ -66,6 +66,14 @@ export interface PaneViewModel {
   starredMode: boolean;
 }
 
+interface CloudListing {
+  path: string;
+  recursive: boolean;
+  expires: number;
+  request: ReturnType<RemoteFileOperationsService['getRemotePaths']>;
+  result?: Awaited<CloudListing['request']>;
+}
+
 @Injectable()
 export class NautilusTabService {
   private readonly destroyRef = inject(DestroyRef);
@@ -372,18 +380,29 @@ export class NautilusTabService {
 
   // -- Tab management --
 
-  private cloudCache = new WeakMap<
-    ExplorerRoot,
-    Map<
-      string,
-      { expires: number; value: ReturnType<RemoteFileOperationsService['getRemotePaths']> }
-    >
-  >();
+  private readonly cloudCache = new Map<ExplorerRoot, Map<string, CloudListing>>();
+  private cloudListing(
+    root: ExplorerRoot,
+    path: string,
+    recursive = false
+  ): CloudListing | undefined {
+    const cache = this.cloudCache.get(root);
+    const key = JSON.stringify([recursive, path]);
+    const listing = cache?.get(key);
+    if (!cache || !listing || listing.expires <= Date.now()) return;
+    // Reuse recent directories before evicting older ones.
+    cache.delete(key);
+    cache.set(key, listing);
+    this.cloudCache.delete(root);
+    this.cloudCache.set(root, cache);
+    return listing;
+  }
+
   resetCloudIndex(roots: ExplorerRoot[]): void {
     for (const root of roots) {
       const cache = this.cloudCache.get(root);
       const key = JSON.stringify([true, '']);
-      if (cache?.get(key)?.expires !== Infinity) cache?.delete(key);
+      if (cache?.get(key)?.result) cache.delete(key);
     }
   }
   cloudList(
@@ -391,14 +410,14 @@ export class NautilusTabService {
     path: string,
     recursive = false
   ): ReturnType<RemoteFileOperationsService['getRemotePaths']> {
-    let cache = this.cloudCache.get(root);
-    if (!cache) {
-      cache = new Map();
-      this.cloudCache.set(root, cache);
-    }
+    const hit = this.cloudListing(root, path, recursive);
+    if (hit) return hit.request;
+    const cache = this.cloudCache.get(root) ?? new Map<string, CloudListing>();
+    this.cloudCache.delete(root);
+    this.cloudCache.set(root, cache);
+    const oldestRoot = this.cloudCache.keys().next();
+    if (this.cloudCache.size > 4 && !oldestRoot.done) this.cloudCache.delete(oldestRoot.value);
     const key = JSON.stringify([recursive, path]);
-    const hit = cache.get(key);
-    if (hit && hit.expires > Date.now()) return hit.value;
     const remote = this.pathService.normalizeRemoteForRclone(root.name);
     const value = this.remoteOps.getRemotePaths(
       remote,
@@ -406,7 +425,8 @@ export class NautilusTabService {
       recursive ? { recurse: true, noMimeType: true, noModTime: true } : {},
       'filemanager'
     );
-    const record = { expires: Infinity, value };
+    const record: CloudListing = { path, recursive, expires: Infinity, request: value };
+    cache.delete(key);
     cache.set(key, record);
     if (cache.size > 12) {
       const oldest = cache.keys().next();
@@ -416,15 +436,15 @@ export class NautilusTabService {
     value.then(
       res => {
         if (cache.get(key) !== record) return;
-        const ttl = recursive ? 120000 : 45000;
-        const expires = Date.now() + ttl;
-        record.expires = expires;
         if ((res.list?.length ?? 0) > (recursive ? 10000 : 2000)) {
           cache.delete(key);
           return;
         }
-        // Expire unused results even when the user leaves the current folder open.
-        // Keep only a weak reference so a refresh can release the previous cache.
+        record.result = res;
+        if (!recursive) return;
+        // Keep visited directories for the session. Only the larger search index expires.
+        const ttl = 120000;
+        record.expires = Date.now() + ttl;
         const recordRef = new WeakRef(record);
         setTimeout(() => {
           const current = cacheRef.deref();
@@ -439,7 +459,13 @@ export class NautilusTabService {
     return value;
   }
   refresh(paneIndex: 0 | 1): void {
-    this.cloudCache = new WeakMap();
+    const ref = this.getPaneRef(paneIndex);
+    const remote = ref.remote();
+    if (remote) this.invalidateCloudListings([{ remote: remote.name, path: ref.path() }]);
+    this.refreshPane(paneIndex);
+  }
+
+  private refreshPane(paneIndex: 0 | 1): void {
     const ref = this.getPaneRef(paneIndex);
     ref.loading.set(true);
     ref.error.set(null);
@@ -462,7 +488,26 @@ export class NautilusTabService {
   }
 
   refreshAffectedPaths(affected: { remote: string; path: string; descendants?: boolean }[]): void {
-    this.cloudCache = new WeakMap();
+    const matches = this.invalidateCloudListings(affected);
+    const activeIndex = this.activeTabIndex();
+    for (const paneIndex of [0, 1] as const) {
+      if (paneIndex === 1 && !this.tabs()[activeIndex]?.right) continue;
+      const ref = this.getPaneRef(paneIndex);
+      if (matches(ref.remote(), ref.path())) this.refreshPane(paneIndex);
+    }
+    for (const [index, tab] of this.tabs().entries()) {
+      if (index === activeIndex) continue;
+      for (const pane of [tab.left, tab.right]) {
+        if (pane && matches(pane.remote, pane.path)) {
+          pane.refreshTrigger.update(value => value + 1);
+        }
+      }
+    }
+  }
+
+  private invalidateCloudListings(
+    affected: { remote: string; path: string; descendants?: boolean }[]
+  ): (remote: ExplorerRoot | null, path: string) => boolean {
     const targets = affected.map(target => ({
       ...this.normalizeRefreshLocation(target.remote, target.path),
       descendants: target.descendants,
@@ -478,20 +523,15 @@ export class NautilusTabService {
       );
     };
 
-    const activeIndex = this.activeTabIndex();
-    for (const paneIndex of [0, 1] as const) {
-      if (paneIndex === 1 && !this.tabs()[activeIndex]?.right) continue;
-      const ref = this.getPaneRef(paneIndex);
-      if (matches(ref.remote(), ref.path())) this.refresh(paneIndex);
-    }
-    for (const [index, tab] of this.tabs().entries()) {
-      if (index === activeIndex) continue;
-      for (const pane of [tab.left, tab.right]) {
-        if (pane && matches(pane.remote, pane.path)) {
-          pane.refreshTrigger.update(value => value + 1);
-        }
+    for (const [remote, cache] of this.cloudCache) {
+      const name = this.pathService.normalizeRemoteName(remote.name);
+      if (!targets.some(target => target.remote === name)) continue;
+      for (const [key, listing] of cache) {
+        if (listing.recursive || matches(remote, listing.path)) cache.delete(key);
       }
+      if (!cache.size) this.cloudCache.delete(remote);
     }
+    return matches;
   }
 
   private normalizeRefreshLocation(remote: string, path: string): { remote: string; path: string } {
@@ -802,7 +842,7 @@ export class NautilusTabService {
       this.pendingPreviewFilePath.set(null);
     }
 
-    if (remote && path) {
+    if (remote && path && (remote.isLocal || !this.cloudListing(remote, path)?.result)) {
       try {
         const fsName = remote.isLocal
           ? remote.name
@@ -865,7 +905,7 @@ export class NautilusTabService {
           ...(isNewLocation ? this.createPaneState(remote, path) : pane),
           remote,
           path,
-          selection: new Set<string>(),
+          selection: isNewLocation ? new Set<string>() : pane.selection,
           history: updatedHistory,
           historyIndex: updatedHistoryIndex,
         };
@@ -878,7 +918,10 @@ export class NautilusTabService {
     const updatedTab = this.tabs()[index];
     const updatedPane = pIdx === 0 ? updatedTab.left : updatedTab.right;
     if (!updatedPane) return;
-    if (isNewLocation) updatedPane.isLoading.set(remote !== null);
+    if (isNewLocation)
+      updatedPane.isLoading.set(
+        remote !== null && (remote.isLocal || !this.cloudListing(remote, path)?.result)
+      );
     this.syncPaneSignals(pIdx, updatedPane);
 
     if (pIdx === 1) {
@@ -1005,9 +1048,10 @@ export class NautilusTabService {
             return EMPTY;
           }
 
-          ref.loading.set(true);
+          const cached = remote.isLocal ? undefined : this.cloudListing(remote, path)?.result;
+          ref.loading.set(!cached);
           ref.error.set(null);
-          pane.isLoading.set(true);
+          pane.isLoading.set(!cached);
           pane.error.set(null);
 
           const fsName = remote.isLocal
@@ -1018,9 +1062,11 @@ export class NautilusTabService {
           const entryRemote = this.pathService.normalizeRemoteName(fsName);
 
           return defer(() =>
-            remote.isLocal
-              ? this.remoteOps.getRemotePaths(fsName, path, {}, 'filemanager', readGroup)
-              : this.cloudList(remote, path)
+            cached
+              ? of(cached)
+              : remote.isLocal
+                ? this.remoteOps.getRemotePaths(fsName, path, {}, 'filemanager', readGroup)
+                : this.cloudList(remote, path)
           ).pipe(
             // The local engine can still be starting when Home first renders.
             retry({

@@ -235,21 +235,34 @@ describe('NautilusTabService navigation', () => {
     await service.cloudList(remote, '', true);
     expect(getRemotePaths).toHaveBeenCalledTimes(2);
     expect(getRemotePaths.mock.calls[1][2].recurse).toBe(true);
+    service.executeNavigate(remote, '', true);
     service.refresh(0);
     await service.cloudList(remote, '');
     expect(getRemotePaths).toHaveBeenCalledTimes(3);
   });
 
-  it('releases expired cloud results while idle', async () => {
+  it('keeps visited cloud folders for the session and expires the search index', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
       const first = service.cloudList(remote, 'a');
-      await first;
-      await vi.advanceTimersByTimeAsync(45000);
-      expect(service.cloudList(remote, 'a')).not.toBe(first);
+      const index = service.cloudList(remote, '', true);
+      await Promise.all([first, index]);
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(service.cloudList(remote, 'a')).toBe(first);
+      expect(service.cloudList(remote, '', true)).not.toBe(index);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('evicts the least recently visited folder when the cloud cache is full', async () => {
+    const root = service.cloudList(remote, '');
+    const leastRecent = service.cloudList(remote, 'old');
+    for (let i = 0; i < 10; i++) await service.cloudList(remote, String(i));
+    expect(service.cloudList(remote, '')).toBe(root);
+    await service.cloudList(remote, 'new');
+    expect(service.cloudList(remote, '')).toBe(root);
+    expect(service.cloudList(remote, 'old')).not.toBe(leastRecent);
   });
 
   it('shares an in-flight search but releases a large result after it settles', async () => {
@@ -271,6 +284,38 @@ describe('NautilusTabService navigation', () => {
     await Promise.resolve();
     await Promise.resolve();
   }
+
+  it('reopens a Drive folder from memory without a stat, loading indicator or network list', async () => {
+    getRemotePaths.mockResolvedValueOnce({ list: [createMinimalEntry('first.txt')] });
+    await service.navigate(remote, 'visited', true);
+    await settleFiles();
+    expect(service.rawFiles()[0]?.entry.Name).toBe('first.txt');
+    service.executeNavigate(null, '', true);
+    await settleFiles();
+    getStat.mockClear();
+    getRemotePaths.mockClear();
+
+    await service.navigate(remote, 'visited', true);
+    expect(service.isLoading()).toBe(false);
+    await settleFiles();
+    expect(service.rawFiles()[0]?.entry.Name).toBe('first.txt');
+    expect(getStat).not.toHaveBeenCalled();
+    expect(getRemotePaths).not.toHaveBeenCalled();
+  });
+
+  it('invalidates changed directories and their search index without dropping sibling listings', async () => {
+    const root = service.cloudList(remote, '');
+    const child = service.cloudList(remote, 'changed/nested');
+    const sibling = service.cloudList(remote, 'sibling');
+    const index = service.cloudList(remote, '', true);
+    await Promise.all([root, child, sibling, index]);
+
+    service.refreshAffectedPaths([{ remote: remote.name, path: 'changed', descendants: true }]);
+    expect(service.cloudList(remote, '')).toBe(root);
+    expect(service.cloudList(remote, 'sibling')).toBe(sibling);
+    expect(service.cloudList(remote, 'changed/nested')).not.toBe(child);
+    expect(service.cloudList(remote, '', true)).not.toBe(index);
+  });
 
   it('keeps the new directory empty and loading through sidebar restoration and tab switching', async () => {
     getRemotePaths.mockResolvedValueOnce({ list: [createMinimalEntry('old.mp3')] });
