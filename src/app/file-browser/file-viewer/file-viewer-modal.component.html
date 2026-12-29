@@ -103,7 +103,17 @@
       </button>
     }
 
-    @if (isDownloadVisible()) {
+    @if (data.streamed) {
+      <a
+        matIconButton
+        [href]="data.url"
+        [attr.download]="fileName()"
+        [attr.title]="'fileBrowser.fileViewer.download' | translate: { name: fileName() }"
+        [attr.aria-label]="'fileBrowser.fileViewer.download' | translate: { name: fileName() }"
+      >
+        <mat-icon svgIcon="download"></mat-icon>
+      </a>
+    } @else if (isDownloadVisible()) {
       <button
         matIconButton
         [attr.title]="'fileBrowser.fileViewer.download' | translate: { name: fileName() }"
@@ -303,19 +313,21 @@
               {{ 'fileBrowser.fileViewer.previewNotAvailable' | translate }}
             </p>
             <p class="unsupported-subtext">{{ fileName() }}</p>
-            <button
-              matButton="outlined"
-              data-tone="accent"
-              [disabled]="isOpeningNative()"
-              (click)="openNativeFile()"
-            >
-              @if (isOpeningNative()) {
-                <mat-icon svgIcon="spinner"></mat-icon>
-              } @else {
-                <mat-icon svgIcon="open-link"></mat-icon>
-              }
-              <span>{{ 'fileBrowser.fileViewer.openNative' | translate }}</span>
-            </button>
+            @if (!data.streamed) {
+              <button
+                matButton="outlined"
+                data-tone="accent"
+                [disabled]="isOpeningNative()"
+                (click)="openNativeFile()"
+              >
+                @if (isOpeningNative()) {
+                  <mat-icon svgIcon="spinner"></mat-icon>
+                } @else {
+                  <mat-icon svgIcon="open-link"></mat-icon>
+                }
+                <span>{{ 'fileBrowser.fileViewer.openNative' | translate }}</span>
+              </button>
+            }
           </div>
         </object>
       }

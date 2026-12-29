@@ -9,7 +9,7 @@ import {
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createGzip, gzipSync } from 'node:zlib';
+import { constants, createZstdCompress, gzipSync } from 'node:zlib';
 const stage = 'dist/debian';
 mkdirSync(stage, { recursive: true });
 const linux = 'Bo-cai/Ubuntu-x64/RCloneTree';
@@ -140,14 +140,19 @@ const ctlArchive = gzipSync(
   Buffer.concat([header('./control', control.length, 0o644), control, pad(control.length), stop]),
   { level: 6 }
 );
-const dataPath = stage + '/data-wan.tar.gz';
-await pipeline(Readable.from(data()), createGzip({ level: 5 }), createWriteStream(dataPath));
+const dataMember = 'data.tar.zst';
+const dataPath = stage + '/' + dataMember;
+await pipeline(
+  Readable.from(data()),
+  createZstdCompress({ params: { [constants.ZSTD_c_compressionLevel]: 9 } }),
+  createWriteStream(dataPath)
+);
 async function* ar() {
   yield Buffer.from('!<arch>\n');
   for (const [name, source] of [
     ['debian-binary', Buffer.from('2.0\n')],
     ['control.tar.gz', ctlArchive],
-    ['data.tar.gz', dataPath],
+    [dataMember, dataPath],
   ]) {
     const size = sizeOf(source);
     yield Buffer.from(

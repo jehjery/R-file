@@ -74,6 +74,7 @@ export class FileViewerModalComponent implements OnInit, OnDestroy {
     isLocal: boolean;
     remoteName: string;
     isDirectUrl?: boolean;
+    streamed?: boolean;
   };
 
   private readonly sanitizer = inject(DomSanitizer);
@@ -825,12 +826,13 @@ export class FileViewerModalComponent implements OnInit, OnDestroy {
         ? this.data.url
         : await this.fileViewerService.generateUrl(item, this.data.remoteName, this.data.isLocal);
       if (!isCurrent()) return;
-      const type = this.fileCategory();
+      const category = this.fileCategory();
+      const type = this.data.streamed && category === 'archive' ? 'binary' : category;
 
       this.currentFileType.set(type);
       this.rawUrl.set(url);
 
-      if (this.data.isDirectUrl) {
+      if (this.data.isDirectUrl && !this.data.streamed) {
         if (type === 'image' || type === 'video' || type === 'audio' || type === 'pdf') {
           this.currentUrl.set(url);
           if (type === 'pdf') {
@@ -870,7 +872,7 @@ export class FileViewerModalComponent implements OnInit, OnDestroy {
   }
 
   async updateContent(): Promise<void> {
-    if (this.data.isDirectUrl) return;
+    if (this.data.isDirectUrl && !this.data.streamed) return;
     const generation = this.loadGeneration;
     const isCurrent = (): boolean => !this.destroyed && generation === this.loadGeneration;
     try {
@@ -901,12 +903,14 @@ export class FileViewerModalComponent implements OnInit, OnDestroy {
       }
 
       // Content-inspectable files: text files or binary files (for hex preview & signature detection)
-      if (this.fileCategory() === 'text' || this.fileCategory() === 'binary') {
-        const isKnownBinary = this.fileCategory() === 'binary';
+      if (this.currentFileType() === 'text' || this.currentFileType() === 'binary') {
+        const isKnownBinary = this.currentFileType() === 'binary';
         // For binary files, request only the first 64KB via Range header to be fast and avoid large downloads
         const headers = isKnownBinary
           ? new HttpHeaders({ Range: 'bytes=0-65535' })
-          : new HttpHeaders();
+          : this.data.streamed && (this.fileSize() ?? 0) > 1048576
+            ? new HttpHeaders({ Range: 'bytes=0-1048575' })
+            : new HttpHeaders();
 
         this.http
           .get(this.rawUrl(), {
@@ -956,7 +960,7 @@ export class FileViewerModalComponent implements OnInit, OnDestroy {
         return;
       }
 
-      if (this.currentFileType() === 'audio') {
+      if (this.currentFileType() === 'audio' && !this.data.streamed) {
         const item = this.currentItem();
         if (item) {
           const targetPath = item.Path;

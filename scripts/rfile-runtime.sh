@@ -20,8 +20,6 @@ elif [[ $1 == Windows ]]; then
   for file in desktop-tree/tree-*.mjs; do
     if [[ $file != *.spec.mjs ]]; then cp "$file" "$app/"; fi
   done
-  mkdir -p "$app/web"
-  cp -r dist/rclone-manager/browser/. "$app/web/"
 fi
 
 case "$1" in

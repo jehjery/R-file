@@ -1,15 +1,15 @@
 Unicode true
 RequestExecutionLevel user
-SetCompressor /SOLID zlib
+SetCompressor /SOLID lzma
 Name "R-file"
 InstallDir "$LOCALAPPDATA\Programs\RCloneTree"
 OutFile "${OutputFile}"
 Icon "..\backend\desktop\icons\icon.ico"
 UninstallIcon "..\backend\desktop\icons\icon.ico"
-VIProductVersion "0.3.26.0"
+VIProductVersion "0.3.27.0"
 VIAddVersionKey /LANG=1033 "ProductName" "R-file"
 VIAddVersionKey /LANG=1033 "FileDescription" "R-file Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.26"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.27"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "R-file contributors"
 
 !include "MUI2.nsh"
@@ -58,13 +58,16 @@ Section "R-file"
   ready:
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File /r /x localsend "${Payload}\*"
+  File /r /x localsend /x web "${Payload}\*"
+  SetOutPath "$INSTDIR\resources\app\web"
+  File /r "${Web}\*"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\Go-cai-R-file.vbs"
   CreateShortCut "$SMPROGRAMS\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   CreateShortCut "$DESKTOP\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   WriteRegStr HKCU "${InstallKey}" "DisplayName" "R-file"
-  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.26"
+  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.27"
   WriteRegStr HKCU "${InstallKey}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "DisplayIcon" "$INSTDIR\RCloneTree.exe,0"
   WriteRegStr HKCU "${InstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'

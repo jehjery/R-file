@@ -183,17 +183,29 @@ export class NautilusService extends TauriBaseService {
     return request;
   }
 
+  private watchDesktopDrives(): void {
+    const checkDrives = this.checkForegroundDrives.bind(this);
+    const hasDeviceEvents =
+      typeof (globalThis as typeof globalThis & { treeFiles?: { onDevicesChanged?: unknown } })
+        .treeFiles?.onDevicesChanged === 'function';
+    if (hasDeviceEvents) {
+      this.eventListenersService
+        .windowsDevicesChanged()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(checkDrives);
+    }
+    // Windows notifies us about USB changes. Poll less often to catch mapped drives.
+    const timer = window.setInterval(checkDrives, hasDeviceEvents ? 30_000 : 2000);
+    window.addEventListener('focus', checkDrives);
+    this.destroyRef.onDestroy(() => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDrives);
+    });
+  }
+
   constructor() {
     super();
-    if (location.origin === 'http://127.0.0.1:19763') {
-      const checkDrives = this.checkForegroundDrives.bind(this);
-      const timer = window.setInterval(checkDrives, 2000);
-      window.addEventListener('focus', checkDrives);
-      this.destroyRef.onDestroy(() => {
-        window.clearInterval(timer);
-        window.removeEventListener('focus', checkDrives);
-      });
-    }
+    if (location.origin === 'http://127.0.0.1:19763') this.watchDesktopDrives();
     effect(() => {
       const accessible = this.vault.isAccessible();
       untracked(() => {

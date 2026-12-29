@@ -165,6 +165,23 @@ describe('FileViewerModalComponent', () => {
   });
 
   describe('Component Initialization & Computed Properties', () => {
+    it('offers a native browser download for streamed phone files', () => {
+      const url = '/tree/phone-preview/token';
+      component.data = {
+        ...component.data,
+        url,
+        isLocal: false,
+        isDirectUrl: true,
+        streamed: true,
+      };
+      fixture.detectChanges();
+      const link = (fixture.nativeElement as HTMLElement).querySelector('a[download]');
+      expect(link?.getAttribute('href')).toBe(url);
+      expect(link?.getAttribute('download')).toBe('document.txt');
+      expect(downloadServiceMock.download).not.toHaveBeenCalled();
+      expect(openerServiceMock.openUrl).not.toHaveBeenCalled();
+    });
+
     it('ignores a late URL from the previous file', async () => {
       component.data.items = [
         mockItems[1],

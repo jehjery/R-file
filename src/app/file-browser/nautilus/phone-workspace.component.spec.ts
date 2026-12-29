@@ -3,6 +3,7 @@ import { batchPhoneNames, editablePhoneFile } from './phone-workspace.component'
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi } from 'vitest';
 import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
+import { FileViewerService } from 'src/app/services/ui/file-viewer.service';
 import { sameCable, screenPoint, PhoneWorkspaceComponent } from './phone-workspace.component';
 
 describe('phone controls', () => {
@@ -140,11 +141,13 @@ it('refreshes the visible USB folder from R-file pushes, without re-reading MTP 
     control: false,
   };
   let listing = { path: 'Download', rows: [row, { ...row, name: 'new.txt' }] };
+  const openDirectUrl = vi.fn();
   const wire = vi.fn(async (action: string): Promise<unknown> => {
     if (action === 'usb') return { usb: true };
     if (action === 'wait') return offer;
     if (action === 'status') return { control: false, listing };
     if (action === 'browse') return [row];
+    if (action === 'preview') return '/tree/phone-preview/token';
     return undefined;
   });
   const portable = vi.fn();
@@ -152,6 +155,7 @@ it('refreshes the visible USB folder from R-file pushes, without re-reading MTP 
   try {
     TestBed.configureTestingModule({
       providers: [
+        { provide: FileViewerService, useValue: { openDirectUrl } },
         { provide: NautilusFileOperationsService, useValue: {} },
         {
           provide: NautilusSettingsService,
@@ -178,14 +182,35 @@ it('refreshes the visible USB folder from R-file pushes, without re-reading MTP 
     await vi.advanceTimersByTimeAsync(1000);
     expect(c.files()).toHaveLength(2);
     expect(c.chosen()[0].entry.Name).toBe(row.name);
+    const selected = c.chosen()[0];
+    c.activate(selected);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wire).toHaveBeenCalledWith('preview', ['Download', row.name], 'phone-a');
+    expect(openDirectUrl).toHaveBeenCalledWith(
+      '/tree/phone-preview/token',
+      row.name,
+      selected.entry
+    );
+    expect(wire.mock.calls.some(([action]) => ['edit', 'download'].includes(action))).toBe(false);
     listing = { path: 'DCIM', rows: [] };
     await vi.advanceTimersByTimeAsync(1000);
     expect(c.files()).toHaveLength(2);
     await c.mutate('rename', 'renamed.txt');
     expect(wire).toHaveBeenCalledWith('rename', ['Download', row.name, 'renamed.txt'], 'phone-a');
-    listing = { path: 'Download', rows: [] };
+    const folders = ['Tệp 10', 'Tệp 2', 'Tệp 1'];
+    const visibleListing = vi.fn();
+    c.listing.subscribe(visibleListing);
+    listing = {
+      path: 'Download',
+      rows: folders.map(name => ({ ...row, name, dir: true })),
+    };
     await vi.advanceTimersByTimeAsync(1000);
     expect(c.selection().size).toBe(0);
+    const sortedFolders = ['Tệp 1', 'Tệp 2', 'Tệp 10'];
+    expect(c.files().map(item => item.entry.Name)).toEqual(sortedFolders);
+    expect(visibleListing).toHaveBeenLastCalledWith(
+      expect.objectContaining({ folders: sortedFolders })
+    );
     expect(portable).not.toHaveBeenCalled();
     expect(wire.mock.calls.filter(([action]) => action === 'browse')).toHaveLength(1);
     wire.mockClear();

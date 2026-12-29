@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { open, lstat, link, rename, unlink, readdir, mkdir } from 'node:fs/promises';
+import { openPhonePreview } from './tree-phone-preview.mjs';
 import { basename, join, dirname } from 'node:path';
 import { createReadStream } from 'node:fs';
 import { cablePhones, openCable } from './tree-usb-link.mjs';
@@ -222,6 +223,7 @@ function wirelessSession(win, dialog) {
       return (await link.file('size', path)).bytes;
     if (action === 'browse') return (await link.file('list', path, { watch: true })).rows;
     if (action === 'list') return (await link.file('list', path)).rows;
+    if (action === 'preview' && value.length) return openPhonePreview(link, value);
     if (busy) throw Error('Busy');
     busy = true;
     try {

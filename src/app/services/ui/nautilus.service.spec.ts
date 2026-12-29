@@ -1,8 +1,52 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Subject } from 'rxjs';
 import { NautilusService } from './nautilus.service';
 
 describe('Nautilus local drive polling', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])(
+    'refreshes on focus and uses native device events when present (%s)',
+    native => {
+      vi.useFakeTimers();
+      vi.stubGlobal('treeFiles', native ? { onDevicesChanged: vi.fn() } : {});
+      const deviceChanges = new Subject<void>();
+      const cleanups = new Set<() => void>();
+      const checkForegroundDrives = vi.fn();
+      const service = {
+        checkForegroundDrives,
+        eventListenersService: { windowsDevicesChanged: (): Subject<void> => deviceChanges },
+        destroyRef: {
+          onDestroy(cleanup: () => void) {
+            cleanups.add(cleanup);
+            return (): void => {
+              cleanups.delete(cleanup);
+            };
+          },
+        },
+      };
+      NautilusService.prototype['watchDesktopDrives'].call(service as unknown as NautilusService);
+      try {
+        window.dispatchEvent(new Event('focus'));
+        deviceChanges.next();
+        expect(checkForegroundDrives).toHaveBeenCalledTimes(native ? 2 : 1);
+        checkForegroundDrives.mockClear();
+        vi.advanceTimersByTime(60_000);
+        expect(checkForegroundDrives).toHaveBeenCalledTimes(native ? 2 : 30);
+      } finally {
+        for (const cleanup of cleanups) cleanup();
+      }
+      checkForegroundDrives.mockClear();
+      window.dispatchEvent(new Event('focus'));
+      deviceChanges.next();
+      vi.advanceTimersByTime(30_000);
+      expect(checkForegroundDrives).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     { hidden: false, focused: true, accessible: true, expected: 1 },

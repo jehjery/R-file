@@ -2,6 +2,7 @@ import {
   Component,
   ChangeDetectionStrategy,
   ElementRef,
+  Injector,
   OnChanges,
   SimpleChanges,
   OnDestroy,
@@ -21,6 +22,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { createMinimalEntry, FileBrowserItem, fileBrowserItemKey } from '@app/types';
 import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
+import { FileViewerService } from 'src/app/services/ui/file-viewer.service';
 import { NautilusViewPaneComponent } from './view-pane/nautilus-view-pane.component';
 import { portable, PortableVolume } from './sidebar/portable.component';
 
@@ -66,6 +68,7 @@ export function batchPhoneNames(
   });
 }
 interface Wire {
+  (action: 'preview', value: string[]): Promise<string>;
   (action: 'edit' | 'save', value: string[]): Promise<boolean>;
   (action: 'devices'): Promise<CablePhone[]>;
   (action: 'screen', enable: boolean): Promise<void>;
@@ -201,6 +204,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   }
   readonly ops = inject(NautilusFileOperationsService);
   readonly settings = inject(NautilusSettingsService);
+  private readonly injector = inject(Injector);
   private readonly nativeBridge = (
     globalThis as typeof globalThis & {
       treeFiles?: {
@@ -319,10 +323,10 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   }
   readonly selectable = (): boolean => true;
   private readonly rows = signal<Row[]>([]);
+  private readonly nameOrder = new Intl.Collator(undefined, { numeric: true });
   readonly files = computed<FileBrowserItem[]>(() => {
     const col = this.settings.sortColumn(),
       sign = this.settings.sortAscending() ? 1 : -1;
-    const order = new Intl.Collator(undefined, { numeric: true });
     return [...this.rows()]
       .sort(
         (a, b) =>
@@ -332,7 +336,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
               ? (a.size ?? 0) - (b.size ?? 0)
               : col === 'modified'
                 ? (a.time ?? 0) - (b.time ?? 0)
-                : order.compare(a.name, b.name))
+                : this.nameOrder.compare(a.name, b.name))
       )
       .map(row => ({
         entry: {
@@ -662,7 +666,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
         folders: rows
           .filter(r => r.dir)
           .map(r => r.name)
-          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+          .sort(this.nameOrder.compare),
       });
     const same = parts.join('/') === this.parts().join('/');
     if (
@@ -705,7 +709,29 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   activate(item: FileBrowserItem): void {
     this.select(item);
     if (item.entry.IsDir) void this.load([...this.parts(), item.entry.Name]);
+    else if (this.offer()?.folder) void this.preview(item);
     else void this.transfer(!this.draft() && this.canEdit() ? 'edit' : 'download');
+  }
+  private async preview(item: FileBrowserItem): Promise<void> {
+    const wire = this.bridge?.wire;
+    if (!wire || this.busy()) return;
+    const ticket = this.generation;
+    const parts = this.parts();
+    this.fileError.set(false);
+    try {
+      const url = await wire('preview', [...parts, item.entry.Name]);
+      const selected = this.selected();
+      if (
+        ticket !== this.generation ||
+        parts.join('/') !== this.parts().join('/') ||
+        !selected ||
+        fileBrowserItemKey(selected) !== fileBrowserItemKey(item)
+      )
+        return;
+      await this.injector.get(FileViewerService).openDirectUrl(url, item.entry.Name, item.entry);
+    } catch {
+      if (ticket === this.generation) this.fileError.set(true);
+    }
   }
   async mutate(action: 'rename' | 'mkdir' | 'delete', name = ''): Promise<void> {
     const wire = this.bridge?.wire;

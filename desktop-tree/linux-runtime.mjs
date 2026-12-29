@@ -1,5 +1,6 @@
 import {devices} from './tree-devices.mjs';
 import {route} from './tree-extra.mjs';
+import { servePhonePreview } from './tree-phone-preview.mjs';
 import { createServer, request } from "node:http";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -76,6 +77,7 @@ const server = createServer((req, res) => {
     return;
   }
   if(req.url==='/tree/home'){res.setHeader('Cache-Control','no-store');return res.end(JSON.stringify(process.env.USERPROFILE || process.env.HOME))}
+  if(req.url.startsWith("/tree/phone-preview/"))return void servePhonePreview(req,res);
   if(req.url.startsWith("/tree/"))return route(req,res);
   if (req.url.startsWith("/api/")) {
     const headers = {

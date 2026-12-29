@@ -77,7 +77,7 @@ export class FileViewerService extends TauriBaseService {
     });
   }
 
-  async openDirectUrl(url: string, fileName?: string): Promise<void> {
+  async openDirectUrl(url: string, fileName?: string, streamedItem?: Entry): Promise<void> {
     const name = fileName || extractFilenameFromUrl(url) || 'file';
     const syntheticItem: Entry = {
       ID: '',
@@ -90,12 +90,13 @@ export class FileViewerService extends TauriBaseService {
     };
 
     await this.attachModalOverlay({
-      items: [syntheticItem],
+      items: [streamedItem ?? syntheticItem],
       currentIndex: 0,
       url,
       isLocal: false,
       remoteName: '',
       isDirectUrl: true,
+      streamed: !!streamedItem,
     });
   }
 
@@ -106,6 +107,7 @@ export class FileViewerService extends TauriBaseService {
     isLocal: boolean;
     remoteName: string;
     isDirectUrl?: boolean;
+    streamed?: boolean;
   }): Promise<void> {
     if (!this.vault.isAccessible()) return;
     this.close();

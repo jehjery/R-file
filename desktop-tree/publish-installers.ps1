@@ -5,9 +5,10 @@ $output = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../Bo-cai')).Path
 $staging = (Resolve-Path -LiteralPath $StagingDirectory).Path
 if ($output -eq $staging) { throw 'Use a separate staging folder.' }
 
+$debPayload = 'data.tar.zst'
 $installers = [ordered]@{
     'R-File-Windows-x64-Setup.exe' = @()
-    'R-File-Ubuntu-x64.deb' = @('control.tar.gz', 'data.tar.gz')
+    'R-File-Ubuntu-x64.deb' = @('control.tar.gz', $debPayload)
     'Android-ARM64/R-File-Android-arm64.apk' = @(
         'AndroidManifest.xml', 'lib/arm64-v8a/librclone_manager_lib.so', 'lib/arm64-v8a/librclone.so'
     )
@@ -30,9 +31,9 @@ foreach ($name in $installers.Keys) {
     }
     if ($name.EndsWith('.deb')) {
         $check = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('rfile-verify-' + [guid]::NewGuid()))
-        $payload = Join-Path $check.FullName 'data.tar.gz'
+        $payload = Join-Path $check.FullName $debPayload
         try {
-            tar -xf $package.FullName -C $check.FullName data.tar.gz
+            tar -xf $package.FullName -C $check.FullName $debPayload
             if ($LASTEXITCODE -ne 0) { throw "Cannot read payload: $name" }
             $files = tar -tf $payload
             if ($LASTEXITCODE -ne 0 -or

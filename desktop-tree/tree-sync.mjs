@@ -920,14 +920,12 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       return id;
     },
     async resume() {
-      if (!existsSync(join(state, 'config.xml'))) return;
-      const folders = await readdir(root, { withFileTypes: true }).catch(() => []);
-      if (
-        folders.some(folder => folder.isDirectory() && folderIdPattern.test(folder.name)) ||
-        /<folder\s+[^>]*\bid="rfile-[a-f0-9]{16}"/.test(
-          await readFile(join(state, 'config.xml'), 'utf8')
-        )
-      ) {
+      const config = await readFile(join(state, 'config.xml'), 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return '';
+        throw error;
+      });
+      // Disconnected folders remain on disk. Only configured pairings need an engine.
+      if (/<folder\s+(?:[^>]*\s)?id="rfile-[a-f0-9]{16}"/.test(config)) {
         await ready();
       }
     },

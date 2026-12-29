@@ -91,8 +91,17 @@ test('background refresh leaves an idle engine asleep and does not hydrate histo
   const history = [{ kind: 'local', item: 'file' }];
   await writeFile(join(base, 'rfile-history.json'), JSON.stringify(history));
   await sync.resume();
+  const leftover = join(sync.root, 'rfile-aaaabbbbccccdddd');
+  await mkdir(leftover, { recursive: true });
+  await writeFile(join(leftover, 'keep.txt'), 'previously synced');
+  await writeFile(
+    join(base, 'config.xml'),
+    '<configuration><folder id="default" label="rfile-aaaabbbbccccdddd"/></configuration>'
+  );
+  await sync.resume();
   assert.deepEqual(await sync.panel(undefined, true), { folders: [], history: [] });
   assert.deepEqual((await sync.panel()).history, history);
+  assert.equal(await readFile(join(leftover, 'keep.txt'), 'utf8'), 'previously synced');
   await sync.stop();
 });
 test('validates original paths without copying', async t => {
