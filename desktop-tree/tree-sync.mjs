@@ -410,6 +410,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         windowsHide: true,
       }
     );
+    const closed = new Promise(resolve => child.once('close', () => resolve(true)));
     let failed = false;
     child.once('error', () => {
       failed = true;
@@ -446,7 +447,7 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
         } catch {
           // A transient configuration failure must not stop existing transfers.
         }
-        engine = { child, api, id: status.myID, port: syncPort, historyCursors: [0, 0] };
+        engine = { child, closed, api, id: status.myID, port: syncPort, historyCursors: [0, 0] };
         return engine;
       }
       await delay(200);
@@ -933,7 +934,13 @@ export function createDeviceSync({ state, root, binary, tunnel = openPairingTunn
       stopping = true;
       await closeInvitation().catch(() => {});
       const local = engine ?? (startup && (await startup.catch(() => undefined)));
-      if (local) await local.api('system/shutdown', 'POST').catch(() => local.child.kill());
+      if (!local) return;
+      await local.api('system/shutdown', 'POST').catch(() => local.child.kill());
+      // The HTTP reply can arrive while Syncthing still has its database open.
+      if (!(await Promise.race([local.closed, delay(8000, false, { ref: false })]))) {
+        local.child.kill();
+        await local.closed;
+      }
     },
     async invite(paths = [], online = false) {
       if (stopping) throw Error('Sync is closing');

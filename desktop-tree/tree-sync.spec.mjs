@@ -224,7 +224,6 @@ test(
     assert.equal(await readFile(target, 'utf8'), 'R-File automatic transfer test');
     assert.equal(await pair[1].openFolder(folder), null);
     await pair[0].stop();
-    await delay(800);
     const config = join(fixture, 'a-state', 'config.xml');
     const fastConfig = await readFile(config, 'utf8');
     assert.match(fastConfig, /fsWatcherDelayS="0\.25"/);
