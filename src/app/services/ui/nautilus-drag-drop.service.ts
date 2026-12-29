@@ -4,7 +4,10 @@ import { isServerMode } from 'src/app/services/infrastructure/platform/api-clien
 import { NotificationService } from 'src/app/services/ui/notification.service';
 import { PathService } from 'src/app/services/infrastructure/platform/path.service';
 import { ExplorerRoot, FileBrowserItem, fileBrowserItemKey } from '@app/types';
-import { NautilusFileOperationsService } from 'src/app/services/ui/nautilus-file-operations.service';
+import {
+  NautilusFileOperationsService,
+  PhoneLocation,
+} from 'src/app/services/ui/nautilus-file-operations.service';
 import { NautilusService } from 'src/app/services/ui/nautilus.service';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
@@ -57,6 +60,7 @@ interface HitResult {
 }
 
 interface InternalPointerDragState {
+  phone?: PhoneLocation;
   items: FileBrowserItem[];
   paneIndex: 0 | 1;
   startPoint: { x: number; y: number };
@@ -166,7 +170,8 @@ export class NautilusDragDropService {
     items: FileBrowserItem[],
     paneIndex: 0 | 1,
     point: { x: number; y: number },
-    svgIcon: SVGElement | null = null
+    svgIcon: SVGElement | null = null,
+    phone?: PhoneLocation
   ): void {
     this._isInternalDragging.set(true);
     this._canBookmarkDrag.set(items.some(item => item.entry.IsDir));
@@ -175,6 +180,7 @@ export class NautilusDragDropService {
     this._lastHitKey = '';
     this._items = items;
     this._internalPointerDrag = {
+      phone,
       items,
       paneIndex,
       startPoint: point,
@@ -299,6 +305,28 @@ export class NautilusDragDropService {
     const ctx = this._cb.getContext();
     const resolved = this._resolveDropHit(point, ctx);
 
+    const drag = this._internalPointerDrag;
+    if (drag.phone || resolved.sidebarItem?.startsWith('phone:')) {
+      this.cancelInternalPointerDrag();
+      if (resolved.sidebarItem?.startsWith('phone:')) {
+        const phone = JSON.parse(resolved.sidebarItem.slice(6)) as PhoneLocation;
+        await this.fileOps.pastePhone({ phone }, drag);
+      } else if (
+        resolved.sidebarItem?.startsWith('remote:') ||
+        resolved.sidebarItem?.startsWith('bookmark:')
+      ) {
+        const { remote, path } = this._resolveDropTargetFromPoint(point.x, point.y);
+        if (
+          remote?.isLocal &&
+          (await this.fileOps.pastePhone(
+            { dir: this.pathService.getFullDisplayPath(remote, path) },
+            drag
+          ))
+        )
+          this._cb.refresh(remote.name, path);
+      }
+      return;
+    }
     if (resolved.sidebarItem === 'starred') {
       this._internalPointerDrag.items.forEach(item => {
         if (!this._cb.isStarred(item)) this._cb.toggleStar(item);
@@ -504,7 +532,7 @@ export class NautilusDragDropService {
       this._cb.switchPane(hit.paneIndex as 0 | 1);
     }
 
-    this._scheduleHoverOpen(hitKey, hit, ctx);
+    if (!this._internalPointerDrag?.phone) this._scheduleHoverOpen(hitKey, hit, ctx);
   }
 
   private _scheduleHoverOpen(hitKey: string, hit: HitResult, ctx: DragDropContext): void {
@@ -700,7 +728,9 @@ export class NautilusDragDropService {
     const tabIndex = tabIdxRaw ? parseInt(tabIdxRaw, 10) : null;
 
     let sidebarItem: string | null = null;
-    if (hasTag('[data-sidebar-starred]')) {
+    const phone = getAttr('[data-sidebar-phone]', 'data-sidebar-phone');
+    if (phone) sidebarItem = 'phone:' + phone;
+    else if (hasTag('[data-sidebar-starred]')) {
       sidebarItem = 'starred';
     } else if (hasTag('[data-sidebar-bookmarks-header]')) {
       sidebarItem = 'bookmarks-header';

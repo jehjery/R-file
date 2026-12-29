@@ -19,7 +19,11 @@ interface Entry {
 interface Portable {
   (action: 'devices'): Promise<PortableVolume[]>;
   (action: 'list', id: string, parts: string[]): Promise<Entry[]>;
-  (action: 'explore', id: string, parts: string[]): Promise<boolean>;
+  (
+    action: 'edit' | 'save' | 'upload' | 'download' | 'rename' | 'delete' | 'mkdir',
+    id: string,
+    parts: string[]
+  ): Promise<boolean>;
 }
 export const portable = (): Portable | undefined =>
   (globalThis as typeof globalThis & { treeFiles?: { portable?: Portable } }).treeFiles?.portable;
@@ -40,7 +44,7 @@ export class PortableComponent implements OnInit {
   ngOnInit(): void {
     void this.load();
   }
-  async load(name?: string, explore = false): Promise<void> {
+  async load(name?: string): Promise<void> {
     const request = portable();
     if (!request || this.busy()) return;
     const parts =
@@ -52,10 +56,6 @@ export class PortableComponent implements OnInit {
     this.busy.set(true);
     this.error.set(false);
     try {
-      if (explore) {
-        await request('explore', this.device.id, parts);
-        return;
-      }
       const rows = await request('list', this.device.id, parts);
       if (!parts.length && !rows.length) throw Error();
       const order = new Intl.Collator(undefined, { numeric: true });

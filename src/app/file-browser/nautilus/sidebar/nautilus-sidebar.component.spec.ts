@@ -99,6 +99,57 @@ describe('NautilusSidebarComponent', () => {
   const remoteItem = (name: string): HTMLElement => one(`[data-sidebar-remote-name="${name}"]`);
   const current = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('[aria-current]')];
 
+  it('expands phone folders lazily and opens the selected branch in the correct session', async () => {
+    const wire = vi.fn().mockResolvedValue([
+      { name: 'DCIM', dir: true },
+      { name: 'file.txt', dir: false },
+    ]);
+    vi.stubGlobal('treeFiles', { wire });
+    try {
+      fixture.componentRef.setInput('linkedPhones', [
+        { id: 'one', transport: 'qr', name: 'Redmi', linked: true },
+      ]);
+      const selected = vi.fn();
+      fixture.componentInstance.phoneSelected.subscribe(selected);
+      fixture.detectChanges();
+      const buttons = (): HTMLButtonElement[] =>
+        Array.from(fixture.nativeElement.querySelectorAll('[data-sidebar-phone]'));
+      expect(buttons()).toHaveLength(1);
+      const toggle = buttons()[0].previousElementSibling as HTMLButtonElement;
+      toggle.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(wire).toHaveBeenCalledWith('list', [], 'one');
+      expect(buttons()).toHaveLength(3);
+      buttons()[2].click();
+      expect(selected).toHaveBeenCalledWith({ session: 'one', parts: ['DCIM'] });
+      toggle.click();
+      fixture.detectChanges();
+      expect(buttons()).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('auto-expands the phone root and shows bytes reported by that session only', async () => {
+    const c = fixture.componentInstance;
+    fixture.componentRef.setInput('linkedPhones', [
+      { id: 'phone-a', name: 'Redmi', transport: 'usb', linked: true, storage: '/', sizes: true },
+    ]);
+    c.updatePhoneBranch({ location: { session: 'phone-a', parts: [] }, folders: ['DCIM'] });
+    fixture.detectChanges();
+    const key = c.phoneSizeKey('phone-a', ['DCIM']);
+    const wire = vi.fn().mockResolvedValue(1024);
+    vi.stubGlobal('treeFiles', { wire });
+    try {
+      await c['updateSize'](key);
+      fixture.detectChanges();
+      expect(wire).toHaveBeenCalledExactlyOnceWith('size', ['DCIM'], 'phone-a');
+      expect(fixture.nativeElement.textContent).toContain('DCIM');
+      expect(fixture.nativeElement.textContent).toContain('1 KB');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('opens the phone connection chooser without calling the USB helper', async () => {
     const selected = vi.fn();
     fixture.componentInstance.phoneSelected.subscribe(selected);

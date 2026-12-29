@@ -7,7 +7,7 @@ import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { MatIconRegistry } from '@angular/material/icon';
 import { NautilusViewPaneComponent, shouldDragOutside } from './nautilus-view-pane.component';
-import { FileBrowserItem } from '@app/types';
+import { FileBrowserItem, fileBrowserItemKey } from '@app/types';
 import { NautilusService } from 'src/app/services/ui/nautilus.service';
 import { NautilusDragDropService } from 'src/app/services/ui/nautilus-drag-drop.service';
 import { IconService } from 'src/app/services/ui/icon.service';
@@ -418,6 +418,36 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(component.selection().size).toBe(0);
   });
 
+  it('drags the entire Redmi selection after the movement threshold and commits on release', () => {
+    const phone = { session: 'p', parts: ['Download'] };
+    const files = ['one.txt', 'two.txt'].map(name => ({
+      ...createMockItem(name),
+      meta: { remote: 'USB/Wireless', isLocal: false },
+    }));
+    fixture.componentRef.setInput('externalVolume', true);
+    fixture.componentRef.setInput('phoneSource', phone);
+    fixture.componentRef.setInput('files', files);
+    fixture.componentRef.setInput('selection', new Set(files.map(fileBrowserItemKey)));
+    fixture.detectChanges();
+    const element = fixture.nativeElement.querySelector('.grid-item') as HTMLElement;
+    const pointer = (type: string, x: number): MouseEvent =>
+      Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 10 }), {
+        pointerId: 8,
+      });
+    element.dispatchEvent(pointer('pointerdown', 10));
+    window.dispatchEvent(pointer('pointermove', 13));
+    expect(mockDragDrop.beginInternalPointerDrag).not.toHaveBeenCalled();
+    window.dispatchEvent(pointer('pointermove', 30));
+    expect(mockDragDrop.beginInternalPointerDrag).toHaveBeenCalledWith(
+      files,
+      0,
+      { x: 30, y: 10 },
+      mockDragDrop.beginInternalPointerDrag.mock.calls[0]?.[3],
+      phone
+    );
+    window.dispatchEvent(pointer('pointerup', 55));
+    expect(mockDragDrop.commitInternalPointerDrag).toHaveBeenCalledWith({ x: 55, y: 10 });
+  });
   it('cancels an active file drag when the pane is destroyed', () => {
     const element = fixture.nativeElement.querySelector('.grid-item') as HTMLElement;
     Object.defineProperty(element, 'setPointerCapture', { value: vi.fn() });

@@ -59,11 +59,12 @@
     [hidden]="selected() !== c.id"
     [visible]="!!request() && selected() === c.id"
     [session]="c.id"
+    [requestedParts]="selected() === c.id ? requestedParts() : undefined"
     [device]="c.device"
     [volumes]="volumes()"
+    (listing)="listing.emit($event)"
     (connection)="update(c.id, $event)"
     (openVolume)="openVolume($event, c.transport === 'new' ? c.id : undefined)"
     (mirror)="mirror.emit($event)"
-    (leave)="c.transport === 'new' ? remove(c.id) : selected.set(null)"
   />
 }

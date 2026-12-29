@@ -1,3 +1,4 @@
+import { pastePhone } from './tree-phone-paste.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
@@ -25,7 +26,7 @@ test('prefers Wi-Fi, ignores public, loopback and IPv6 addresses', () => {
     ['192.168.10.2', '172.16.4.2']
   );
 });
-async function joinDevice(t, peer, control, valid = true) {
+async function joinDevice(t, peer, control, valid = true, liveFiles = false) {
   const [, host, port, pin, secret] = peer.qr.split('|');
 
   const client = connect({ host, port: Number(port), rejectUnauthorized: false });
@@ -39,6 +40,8 @@ async function joinDevice(t, peer, control, valid = true) {
       name: 'Redmi',
       control,
       manual: control,
+      liveFiles,
+      folder: liveFiles ? '/' : '',
     }) + '\n'
   );
   return client;
@@ -188,6 +191,9 @@ function phone() {
           set(path, Buffer.concat(pending));
           pending = null;
           break;
+        case 'delete':
+          rows.delete(path);
+          break;
         case 'abort':
           pending = null;
           break;
@@ -227,4 +233,106 @@ test('two-way missing files, byte boundaries, changed files, conflicting edits a
   await assert.rejects(download(remote, 'Tân.txt', other, '', 'wrong hash'));
   await assert.rejects(upload(remote, local, 'Tân.txt'));
   assert.deepEqual((await readdir(dir)).sort(), ['Tân.txt', 'b.bin', 'zero']);
+});
+
+test('phone clipboard moves verified files only, rejects conflicts and unsafe paths', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-paste-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone();
+  const wire = async () => remote;
+  const target = { dir },
+    source = { phone: { session: 'a', parts: [] }, items: [{ name: 'a.txt' }, { name: 'b.txt' }] };
+  remote.set('a.txt', 'aa');
+  remote.set('b.txt', 'bb');
+  await pastePhone({ source, target }, wire);
+  assert.equal(await readFile(join(dir, 'b.txt'), 'utf8'), 'bb');
+  await assert.rejects(pastePhone({ source, target, move: true }, wire));
+  assert.equal(remote.rows.size, 2);
+  await assert.rejects(
+    pastePhone({ source: { ...source, items: [{ name: '../c' }] }, target }, wire)
+  );
+  const target2 = { dir: await mkdtemp(join(dir, 'out-')) };
+  await pastePhone({ source, target: target2, move: true }, wire);
+  assert.equal(remote.rows.size, 0);
+  const pc = { items: [{ name: 'a.txt', file: join(dir, 'a.txt') }] };
+  await pastePhone({ source: pc, target: source }, wire);
+  assert.equal(remote.rows.get('a.txt').data.toString(), 'aa');
+  await assert.rejects(pastePhone({ source: pc, target: source, move: true }, wire));
+  assert.equal(await readFile(join(dir, 'a.txt'), 'utf8'), 'aa');
+});
+
+test(
+  'accepts snapshots only for the active phone directory, ignores stale or invalid pushes',
+  { skip: process.platform !== 'win32', timeout: 25000 },
+  async t => {
+    const peer = await listenWireless('127.0.0.1');
+    t.after(() => peer.close());
+    const client = await joinDevice(t, peer, false, true, true);
+    const lines = createInterface({ input: client })[Symbol.asyncIterator]();
+    assert.equal((await lines.next()).value, 'OK');
+    assert.equal((await peer.wait()).liveFiles, true);
+    const send = m => client.write(JSON.stringify(m) + '\n');
+    async function list(path, watch) {
+      const result = peer.file('list', path, { watch });
+      const req = JSON.parse((await lines.next()).value);
+      assert.equal(req.path, path);
+      send({ type: 'file', id: req.id, rows: [] });
+      await result;
+      return req.id;
+    }
+    const first = await list('', true);
+    const id = await list('Download', true);
+    const row = { name: 'Tân.txt', time: 10, size: 8, dir: false };
+    send({ type: 'listing', id, rows: [] });
+    send({ type: 'listing', id, rows: [row] });
+    send({ type: 'listing', id: first, rows: [] });
+    send({ type: 'listing', id, rows: [{ ...row, name: '../bad' }] });
+    await list('DCIM', false);
+    assert.deepEqual(peer.takeListing(), { path: 'Download', rows: [row] });
+    assert.equal(peer.takeListing(), undefined);
+    send({ type: 'listing', id, error: true });
+    await list('', false);
+    assert.deepEqual(peer.takeListing(), { path: 'Download', error: true });
+    peer.unwatch();
+    assert.equal(JSON.parse((await lines.next()).value).type, 'unwatch');
+    send({ type: 'listing', id, rows: [row] });
+    await list('DCIM', false);
+    assert.equal(peer.takeListing(), undefined);
+  }
+);
+
+test('on-device pastes only send commands, preserving folder boundaries', async () => {
+  const calls = [];
+  const peer = {
+    wait: async () => ({ localPaste: true }),
+    file: async (...args) => {
+      calls.push(args);
+      if (args[0] === 'list') return { rows: [] };
+      if (!['copy', 'move'].includes(args[0])) throw Error('unexpected transfer');
+    },
+  };
+  const wire = async () => peer;
+  const source = {
+    phone: { session: 'a', parts: ['Download'] },
+    items: [
+      { name: 'A.txt', dir: false },
+      { name: 'B', dir: true },
+    ],
+  };
+  const target = { phone: { session: 'a', parts: ['Test'] } };
+  for (const move of [false, true]) {
+    calls.length = 0;
+    await pastePhone({ source, target, move }, wire);
+    assert.deepEqual(calls, [
+      ['list', 'Test'],
+      [move ? 'move' : 'copy', 'Download/A.txt', { destination: 'Test' }],
+      [move ? 'move' : 'copy', 'Download/B', { destination: 'Test' }],
+    ]);
+  }
+  await assert.rejects(
+    pastePhone(
+      { source, target: { phone: { session: 'a', parts: ['Download', 'B', 'child'] } } },
+      wire
+    )
+  );
 });

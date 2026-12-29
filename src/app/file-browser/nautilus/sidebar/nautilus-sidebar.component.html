@@ -151,29 +151,11 @@
         }
       }
       @if (!isPickerMode()) {
-        @for (c of linkedPhones(); track c.id) {
-          <button
-            class="sidebar-item"
-            [title]="c.name + ' · ' + (c.transport === 'usb' ? 'USB' : 'Wi-Fi')"
-            (click)="phoneSelected.emit({ session: c.id })"
-          >
-            <mat-icon data-tone="purple" svgIcon="smartphone" /><span class="truncate">{{
-              c.name
-            }}</span>
-            <small class="ml-auto">{{ c.transport === 'usb' ? 'USB' : 'Wi-Fi' }}</small>
-          </button>
-        }
-        @for (device of availableVolumes(); track device.id + device.volume) {
-          <button
-            class="sidebar-item"
-            [title]="device.name + ' · ' + device.volume"
-            (click)="openPortable(device)"
-          >
-            <mat-icon data-tone="purple" svgIcon="smartphone" /><span class="truncate">{{
-              device.name
-            }}</span>
-            <small class="ml-auto">USB</small>
-          </button>
+        @for (root of phoneRoots(); track phoneKey(root.session, root.device, [])) {
+          <ng-container
+            [ngTemplateOutlet]="phoneNode"
+            [ngTemplateOutletContext]="{ root, parts: [], label: root.name }"
+          />
         }
       }
 
@@ -454,5 +436,89 @@
         </button>
       </div>
     </div>
+  </div>
+</ng-template>
+
+<ng-template #phoneNode let-root="root" let-parts="parts" let-label="label">
+  @let key = phoneKey(root.session, root.device, parts);
+  @let branch = phoneBranches().get(key);
+  @let sizeKey = parts.length && root.sizes ? phoneSizeKey(root.session, parts) : null;
+  <div class="tree-node">
+    <div class="tree-row" [attr.data-size-key]="sizeKey" (pointerdown)="$event.stopPropagation()">
+      <button
+        class="tree-toggle"
+        [attr.aria-expanded]="!!branch"
+        [attr.aria-label]="((branch ? 'common.hide' : 'common.show') | translate) + ' ' + label"
+        (click)="togglePhone(key)"
+      >
+        {{ branch ? '⌄' : '›' }}
+      </button>
+      <button
+        class="sidebar-item tree-name"
+        [attr.data-sidebar-phone]="key"
+        [class.selected]="activePhoneKey() === key"
+        [class.drag-over]="isDragging() && hoveredSidebarItem() === 'phone:' + key"
+        [title]="[root.name, ...parts].join(' / ')"
+        (click)="
+          phoneSelected.emit(
+            root.session
+              ? { session: root.session, parts: parts.length ? [...parts] : undefined }
+              : { ...root.device, parts: [...parts] }
+          )
+        "
+      >
+        <mat-icon
+          [attr.data-tone]="parts.length ? 'orange' : 'purple'"
+          [svgIcon]="parts.length ? 'folder' : 'smartphone'"
+        /><span class="item-label">{{ label }}</span>
+        @if (!parts.length) {
+          <small class="ml-auto">{{ root.transport }}</small>
+        }
+      </button>
+      @if (parts.length) {
+        <span class="tree-usage">{{ sizeKey ? (usage().get(sizeKey)?.text ?? '…') : '—' }}</span>
+      }
+    </div>
+    @if (branch) {
+      @if (!parts.length) {
+        <div class="tree-node">
+          <div class="tree-row" (pointerdown)="$event.stopPropagation()">
+            <button
+              class="sidebar-item tree-name"
+              [attr.data-sidebar-phone]="key"
+              [class.drag-over]="isDragging() && hoveredSidebarItem() === 'phone:' + key"
+              (click)="
+                phoneSelected.emit(
+                  root.session
+                    ? { session: root.session, parts: [] }
+                    : { ...root.device, parts: [] }
+                )
+              "
+            >
+              <mat-icon data-tone="accent" svgIcon="hard-drive" />
+              <span class="item-label">{{
+                root.storage && root.storage !== '/'
+                  ? root.storage
+                  : ('nautilus.titles.internalStorage' | translate)
+              }}</span>
+            </button>
+          </div>
+        </div>
+      }
+      @if (branch.error) {
+        <small role="alert">{{ 'common.error' | translate }}</small>
+      } @else if (!branch.folders) {
+        <div class="loading-container">{{ 'common.loading' | translate }}</div>
+      } @else {
+        @for (name of branch.folders; track name) {
+          @if (showHidden() || !name.startsWith('.')) {
+            <ng-container
+              [ngTemplateOutlet]="phoneNode"
+              [ngTemplateOutletContext]="{ root, parts: [...parts, name], label: name }"
+            />
+          }
+        }
+      }
+    }
   </div>
 </ng-template>

@@ -58,6 +58,13 @@ function uploadTargets(choices: ConflictChoices): UploadTargets {
 /** The path without the slashes that start or end it, so `/a/` and `a` compare equal. */
 const trimSlashes = (path: string): string => path.replace(/^\/+|\/+$/g, '');
 
+export interface PhoneLocation {
+  session: string;
+  parts: string[];
+  id?: string;
+  volume?: string;
+}
+
 @Injectable()
 export class NautilusFileOperationsService {
   private readonly MAX_UNDO_STACK = 20;
@@ -71,6 +78,72 @@ export class NautilusFileOperationsService {
   private readonly backendTranslation = inject(BackendTranslationService);
   private readonly appSettings = inject(AppSettingsService);
   private readonly remoteMetadata = inject(RemoteManagementService);
+
+  readonly phoneSource = signal<PhoneLocation | null>(null);
+  private readonly localSources = signal<string[]>([]);
+  readonly canPastePhone = computed(
+    () =>
+      !!this.clipboardItems().length &&
+      (!!this.phoneSource() || this.localSources().length === this.clipboardItems().length)
+  );
+  readonly phoneBusy = signal(false);
+  async pastePhone(
+    target: { phone: PhoneLocation } | { dir: string },
+    drag?: { items: FileBrowserItem[]; phone?: PhoneLocation }
+  ): Promise<boolean> {
+    if (
+      this.phoneBusy() ||
+      (!drag && !this.canPastePhone()) ||
+      (drag && (!drag.items.length || (!drag.phone && !drag.items.every(i => i.meta.isLocal))))
+    )
+      return false;
+    const move = !drag && this.clipboardMode() === 'cut';
+    const items = this.clipboardItems();
+    const source = drag
+      ? {
+          phone: drag.phone,
+          items: drag.items.map(i => ({
+            name: i.entry.Name,
+            dir: i.entry.IsDir,
+            file: drag.phone
+              ? undefined
+              : this.pathService.getFullDisplayPath(
+                  { name: i.meta.remote, isLocal: true },
+                  i.entry.Path
+                ),
+          })),
+        }
+      : {
+          phone: this.phoneSource(),
+          items: items.map((item, i) => ({
+            name: item.name,
+            dir: item.isDir,
+            file: this.localSources()[i],
+          })),
+        };
+    const bridge = (
+      globalThis as typeof globalThis & {
+        treeFiles?: { phonePaste?: (job: unknown) => Promise<void> };
+      }
+    ).treeFiles;
+    this.phoneBusy.set(true);
+    try {
+      if (!bridge?.phonePaste) throw Error();
+      await bridge.phonePaste({ source, target, move });
+      if (move && this.clipboardItems() === items) this.clearClipboard();
+      return true;
+    } catch {
+      this.notifications.showError(
+        this.translate.instant(move ? 'nautilus.errors.moveFailed' : 'nautilus.errors.copyFailed', {
+          error: '',
+          count: source.items.length,
+        })
+      );
+      return false;
+    } finally {
+      this.phoneBusy.set(false);
+    }
+  }
 
   readonly clipboardItems = signal<
     { remote: string; path: string; name: string; isDir: boolean }[]
@@ -100,6 +173,8 @@ export class NautilusFileOperationsService {
   }
 
   clearClipboard(): void {
+    this.phoneSource.set(null);
+    this.localSources.set([]);
     this.clipboardItems.set([]);
     this.clipboardMode.set(null);
   }
@@ -109,6 +184,10 @@ export class NautilusFileOperationsService {
     dstPath: string,
     allRemotes: ExplorerRoot[]
   ): Promise<boolean> {
+    if (this.phoneSource()) {
+      if (!dstRemote?.isLocal) return false;
+      return this.pastePhone({ dir: this.pathService.getFullDisplayPath(dstRemote, dstPath) });
+    }
     const clipboardData = this.clipboardItems();
     const mode = this.clipboardMode();
     if (clipboardData.length > 0 && dstRemote && mode) {
@@ -977,6 +1056,17 @@ export class NautilusFileOperationsService {
 
   private _setClipboard(items: FileBrowserItem[], mode: 'copy' | 'cut'): void {
     if (items.length === 0) return;
+    this.phoneSource.set(null);
+    this.localSources.set(
+      items.every(item => item.meta.isLocal)
+        ? items.map(item =>
+            this.pathService.getFullDisplayPath(
+              { name: item.meta.remote, isLocal: true },
+              item.entry.Path
+            )
+          )
+        : []
+    );
     this.clipboardItems.set(
       items.map(item => ({
         remote: item.meta.remote,

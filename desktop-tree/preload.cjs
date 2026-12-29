@@ -12,7 +12,7 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
    try{return await ipcRenderer.invoke('tree:localsend',id,paths,pin,address)}
    finally{if(progress)ipcRenderer.removeListener('tree:localsend-progress',update)}
  },cancelLocalSend:()=>ipcRenderer.send('tree:localsend-cancel')}:{}),
- ...(process.platform==='win32'?{portable:(action,id,parts)=>action!=='explore'||navigator.userActivation.isActive
+ ...(process.platform==='win32'?{phonePaste:job=>navigator.userActivation.isActive?ipcRenderer.invoke('tree:phone-paste',job):Promise.reject(Error('Unavailable')),portable:(action,id,parts)=>['list','devices'].includes(action)||navigator.userActivation.isActive
    ? ipcRenderer.invoke('tree:portable',action,id,parts) : Promise.reject(Error('Unavailable')),
  wire:(action,value,session)=>!['open','edit','save','upload','download','sync','rename','delete','mkdir'].includes(action)&&!(action==='screen'&&value)||navigator.userActivation.isActive
    ?ipcRenderer.invoke('tree:wire',action,value,session):Promise.reject(Error('Unavailable')),

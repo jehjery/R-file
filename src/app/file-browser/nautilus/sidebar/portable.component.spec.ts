@@ -19,7 +19,7 @@ it('browses immutable shell results, handles disconnects and keeps the last fold
     )
     .mockResolvedValueOnce([])
     .mockRejectedValueOnce(Error())
-    .mockResolvedValueOnce(true);
+    .mockResolvedValueOnce([]);
   vi.stubGlobal('treeFiles', { portable: api });
   const ui = TestBed.runInInjectionContext(() => new PortableComponent());
   await ui.load();
@@ -28,6 +28,6 @@ it('browses immutable shell results, handles disconnects and keeps the last fold
   expect(ui.parts()).toEqual(['Internal', 'DCIM']);
   await ui.load('missing');
   expect(ui.error()).toBe(true);
-  await ui.load(undefined, true);
-  expect(api).toHaveBeenLastCalledWith('explore', 'phone', ['Internal', 'DCIM']);
+  await ui.load();
+  expect(api).toHaveBeenLastCalledWith('list', 'phone', ['Internal', 'DCIM']);
 });

@@ -17,6 +17,7 @@ test('pairings have independent lifetimes and closing the window closes all', as
   });
   await wire('open', 'a', 'phone-a');
   await wire('usb', 'b', 'phone-b');
+  win.webContents.emit('did-start-loading');
   await wire('close', undefined, 'phone-a');
   await wire('status', undefined, 'phone-b');
   assert.deepEqual(

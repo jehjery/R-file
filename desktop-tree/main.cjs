@@ -29,15 +29,36 @@ app.whenReady().then(async()=>{
  const trusted=e=>e.sender===wc&&e.senderFrame===wc.mainFrame&&new URL(e.senderFrame.url).origin===origin;
  if (process.platform === 'win32') {
    const {openWindowsFile} = await import('./tree-open-file.mjs');
-   const {portable}=await import('./tree-portable.mjs');
-   ipcMain.handle('tree:portable',(event,action,id,parts)=>{
+   const {portable,portableDocuments}=await import('./tree-portable.mjs');
+   const documents=portableDocuments(win,dialog,shell);
+   ipcMain.handle('tree:portable',async(event,action,id,parts)=>{
      if(!trusted(event))throw Error('Unavailable');
+     if(action==='edit'||action==='save')return documents(action,id,parts);
+     if(action==='delete'){
+       if(!Array.isArray(parts)||parts.length<2)throw Error('Invalid path');
+       const backup=await fs.promises.mkdtemp(path.join(app.getPath('temp'),'rfile-trash-'));
+       await portable(action,id,parts,undefined,backup);
+       await shell.trashItem(backup);
+       return true;
+     }
+     if(action==='download'||action==='upload'){
+       const {filePaths}=await dialog.showOpenDialog(win,{properties:action==='download'?['openDirectory']:['openFile','multiSelections']});
+       for(const file of filePaths) await portable(action,id,parts,undefined,file);
+       return !!filePaths.length;
+     }
      return portable(action,id,parts);
    });
    const {phonePanel}=await import('./tree-phone.mjs');
    const panel=phonePanel(win,portable);
    const {wirelessBridge}=await import('./tree-wireless-transfer.mjs');
    const wire=wirelessBridge(win,dialog);
+   const {pastePhone}=await import('./tree-phone-paste.mjs');
+   let pasting=false;
+   ipcMain.handle('tree:phone-paste',async(event,job)=>{
+     if(!trusted(event)||pasting)throw Error('Unavailable');
+     pasting=true;
+     try{return await pastePhone(job,wire,shell)}finally{pasting=false}
+   });
    ipcMain.handle('tree:wire', (event,action,value,session)=>{
      if(!trusted(event))throw Error('Unavailable');
      return wire(action,value,session);

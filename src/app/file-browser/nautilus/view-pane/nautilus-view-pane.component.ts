@@ -1,3 +1,4 @@
+import type { PhoneLocation } from 'src/app/services/ui/nautilus-file-operations.service';
 import { folderSizeVisibility } from '../folder-size-visibility';
 import { Injector } from '@angular/core';
 import { RemoteFileOperationsService } from 'src/app/services/remote/remote-file-operations.service';
@@ -76,6 +77,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
   protected readonly getShareInfo = getShareInfo;
 
   // --- Inputs ---
+  readonly phoneSource = input<PhoneLocation>();
   readonly externalVolume = input(false);
   public readonly files = input.required<FileBrowserItem[]>();
   public readonly selection = input.required<Set<string>>();
@@ -279,23 +281,6 @@ export class NautilusViewPaneComponent implements OnDestroy {
   protected readonly nativeFiles = (
     window as Window & { treeFiles?: { drag: (paths: string[]) => void } }
   ).treeFiles;
-  protected startFileDrag(event: DragEvent, item: FileBrowserItem): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!this.nativeFiles || !event.isTrusted || !item.meta.isLocal) return;
-    const files = this.selection().has(this.getItemKey(item))
-      ? this.files().filter(i => this.selection().has(this.getItemKey(i)))
-      : [item];
-    if (files.some(i => !i.meta.isLocal)) return;
-    this.nativeFiles.drag(
-      files.map(i =>
-        this.injector
-          .get(PathService)
-          .getFullDisplayPath({ name: i.meta.remote, isLocal: true }, i.entry.Path)
-      )
-    );
-  }
-
   protected readonly _draggedItemPath = signal<string | null>(null);
 
   private _pendingPointerDrag: {
@@ -306,7 +291,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
     startY: number;
     started: boolean;
     svgIcon: SVGElement | null;
-    fromIcon: boolean;
+
     targetEl: HTMLElement;
   } | null = null;
   private _ignoreNextItemClick = false;
@@ -323,8 +308,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
     if (
       bridge &&
       event.isTrusted &&
-      (this._pendingPointerDrag.fromIcon ||
-        shouldDragOutside(event, window.innerWidth, window.innerHeight)) &&
+      shouldDragOutside(event, window.innerWidth, window.innerHeight) &&
       this._pendingPointerDrag.items.every(i => i.meta.isLocal)
     ) {
       const paths = this._pendingPointerDrag.items.map(i =>
@@ -348,7 +332,8 @@ export class NautilusViewPaneComponent implements OnDestroy {
         this._pendingPointerDrag.items,
         this.paneIndex(),
         { x: event.clientX, y: event.clientY },
-        this._pendingPointerDrag.svgIcon
+        this._pendingPointerDrag.svgIcon,
+        this.phoneSource()
       );
       event.preventDefault();
       return;
@@ -409,6 +394,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
   protected onItemPointerDown(event: PointerEvent, item: FileBrowserItem): void {
     if (
       this.isMobile() ||
+      (this.externalVolume() && !this.phoneSource()) ||
       (event.pointerType && event.pointerType !== 'mouse') ||
       event.button !== 0 ||
       !this.isMultiSelectEnabled()
@@ -417,12 +403,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
     }
 
     const target = event.target as HTMLElement;
-    if (
-      target.closest('button') ||
-      target.closest('a') ||
-      target.closest('.entry-icon-wrapper[draggable=true]')
-    )
-      return;
+    if (target.closest('button') || target.closest('a')) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -443,15 +424,6 @@ export class NautilusViewPaneComponent implements OnDestroy {
       startY: event.clientY,
       started: false,
       svgIcon,
-      fromIcon: Array.from(itemEl.querySelectorAll('.entry-icon-wrapper')).some(icon => {
-        const r = icon.getBoundingClientRect();
-        return (
-          event.clientX >= r.left &&
-          event.clientX < r.right &&
-          event.clientY >= r.top &&
-          event.clientY < r.bottom
-        );
-      }),
       targetEl: itemEl,
     };
 

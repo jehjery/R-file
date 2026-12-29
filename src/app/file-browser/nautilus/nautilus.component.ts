@@ -106,7 +106,12 @@ interface SearchMatch {
   styleUrl: './nautilus.component.scss',
 })
 export class NautilusComponent implements OnInit {
-  protected readonly phone = signal<PortableVolume | 'wireless' | { session: string } | null>(null);
+  protected readonly phone = signal<
+    | (PortableVolume & { parts?: string[] })
+    | 'wireless'
+    | { session: string; parts?: string[] }
+    | null
+  >(null);
   // ── Services ─────────────────────────────────────────────────────────────────
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = inject(TranslateService);

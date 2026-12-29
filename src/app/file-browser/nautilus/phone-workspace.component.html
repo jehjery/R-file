@@ -1,4 +1,80 @@
-<main>
+<ng-template #menu let-item>
+  <div class="material-context-menu" cdkMenu>
+    @if (item && chosen().length === 1) {
+      <button class="menu-item" cdkMenuItem (click)="activate(item)">
+        {{ 'nautilus.contextMenu.open' | translate }}
+      </button>
+      @if (!offer()?.folder || !item.entry.IsDir) {
+        <button
+          class="menu-item"
+          cdkMenuItem
+          [cdkMenuItemDisabled]="busy()"
+          (click)="transfer('download')"
+        >
+          {{ 'common.copy' | translate }} → PC
+        </button>
+      }
+      @if (canEdit() && !draft()) {
+        <button class="menu-item" cdkMenuItem (click)="transfer('edit')">
+          {{ 'common.edit' | translate }}
+        </button>
+      }
+    }
+    @if (item) {
+      <button class="menu-item" cdkMenuItem (click)="copy()">
+        {{ 'nautilus.contextMenu.copy' | translate }}<span class="shortcut">Ctrl+C</span>
+      </button>
+      @if (canCut()) {
+        <button class="menu-item" cdkMenuItem (click)="copy(true)">
+          {{ 'nautilus.contextMenu.cut' | translate }}<span class="shortcut">Ctrl+X</span>
+        </button>
+      }
+    }
+    @if (!item || item.entry.IsDir) {
+      <button
+        class="menu-item"
+        cdkMenuItem
+        [cdkMenuItemDisabled]="!ops.canPastePhone()"
+        (click)="paste(item)"
+      >
+        {{ 'nautilus.contextMenu.paste' | translate }}<span class="shortcut">Ctrl+V</span>
+      </button>
+    }
+    @if (!item) {
+      <button class="menu-item" cdkMenuItem (click)="editing.set('mkdir')">
+        {{ 'nautilus.contextMenu.newFolder' | translate }}
+      </button>
+      <button
+        class="menu-item"
+        cdkMenuItem
+        [cdkMenuItemDisabled]="busy()"
+        (click)="transfer('upload')"
+      >
+        {{ 'nautilus.contextMenu.uploadFiles' | translate }}
+      </button>
+      @if (offer()?.folder) {
+        <button
+          class="menu-item"
+          cdkMenuItem
+          [cdkMenuItemDisabled]="busy() && !local()"
+          (click)="transfer(local() ? 'stopSync' : 'sync')"
+        >
+          {{ (local() ? 'treeSync.disconnect' : 'treeSync.title') | translate }}
+        </button>
+      }
+    } @else {
+      @if (chosen().length) {
+        <button class="menu-item" cdkMenuItem (click)="editing.set('rename')">
+          {{ 'nautilus.contextMenu.rename' | translate }}<span class="shortcut">F2</span>
+        </button>
+      }
+      <button class="menu-item" cdkMenuItem (click)="editing.set('delete')">
+        {{ 'nautilus.contextMenu.delete' | translate }}<span class="shortcut">Delete</span>
+      </button>
+    }
+  </div>
+</ng-template>
+<main [cdkContextMenuTriggerFor]="folder() ? menu : null" (cdkContextMenuOpened)="context(null)">
   <header>
     @if (folder()) {
       <button
@@ -60,91 +136,50 @@
     >
       <mat-icon [svgIcon]="panel() ? 'chevron-right' : 'chevron-left'" />
     </button>
-    <button class="action-button" [title]="'common.close' | translate" (click)="leave.emit()">
-      <mat-icon svgIcon="close" />
-    </button>
   </header>
   @if (folder()) {
-    @if (device() === 'wireless' || offer()?.folder) {
-      <section>
-        <button
-          class="action-button"
-          [disabled]="busy()"
-          [title]="'nautilus.contextMenu.uploadFiles' | translate"
-          (click)="transfer('upload')"
-        >
-          <mat-icon svgIcon="file-arrow-up" />
+    @if (draft(); as path) {
+      <div class="edit-file">
+        <button [disabled]="busy()" (click)="transfer('save')" [title]="path.join('/')">
+          {{ 'common.save' | translate }} · {{ path.at(-1) }}
         </button>
-        <button
-          class="action-button"
-          [disabled]="busy() || !selected() || selected()?.entry?.IsDir"
-          [title]="'fileBrowser.fileViewer.download' | translate"
-          (click)="transfer('download')"
-        >
-          <mat-icon svgIcon="download" />
+        <button [disabled]="busy()" (click)="draft.set(null)">
+          {{ 'common.cancel' | translate }}
         </button>
-        @if (draft(); as path) {
-          <button [disabled]="busy()" (click)="transfer('save')" [title]="path.join('/')">
-            {{ 'common.save' | translate }} · {{ path.at(-1) }}
-          </button>
-          <button [disabled]="busy()" (click)="draft.set(null)">
-            {{ 'common.cancel' | translate }}
-          </button>
-        } @else if (canEdit()) {
-          <button [disabled]="busy()" (click)="transfer('edit')">
-            {{ 'common.edit' | translate }}
-          </button>
+      </div>
+    }
+    @if (editing(); as edit) {
+      <form class="edit-file" (submit)="$event.preventDefault(); mutate(edit, field.value)">
+        <label [for]="session() + '-edit-name'">{{
+          (edit === 'mkdir'
+            ? 'nautilus.contextMenu.newFolder'
+            : edit === 'rename'
+              ? 'nautilus.contextMenu.rename'
+              : 'nautilus.contextMenu.delete'
+          ) | translate
+        }}</label>
+        <input
+          #field
+          [id]="session() + '-edit-name'"
+          [attr.aria-label]="'common.name' | translate"
+          [hidden]="edit === 'delete'"
+          [required]="edit !== 'delete'"
+          [value]="edit === 'rename' && chosen().length === 1 ? selected()?.entry?.Name || '' : ''"
+        />
+        @if (edit === 'delete') {
+          <span class="truncate" [title]="selectionNames()">{{ selectionNames() }}</span>
         }
-        <button [disabled]="busy()" (click)="editing.set('mkdir')">
-          {{ 'nautilus.contextMenu.newFolder' | translate }}
+        <button type="submit" [disabled]="busy()">{{ 'common.confirm' | translate }}</button>
+        <button type="button" (click)="editing.set(null)">
+          {{ 'common.cancel' | translate }}
         </button>
-        <button [disabled]="busy() || !selected()" (click)="editing.set('rename')">
-          {{ 'nautilus.contextMenu.rename' | translate }}
-        </button>
-        <button [disabled]="busy() || !selected()" (click)="editing.set('delete')">
-          {{ 'nautilus.contextMenu.delete' | translate }}
-        </button>
-        <button
-          [disabled]="busy() && !local()"
-          [title]="'treeSidebar.phoneSync' | translate"
-          (click)="transfer(local() ? 'stopSync' : 'sync')"
-        >
-          {{ (local() ? 'treeSync.disconnect' : 'treeSync.title') | translate }}
-        </button>
-      </section>
-      @if (editing(); as edit) {
-        <form class="edit-file" (submit)="$event.preventDefault(); mutate(edit, field.value)">
-          <label [for]="session() + '-edit-name'">{{
-            (edit === 'mkdir'
-              ? 'nautilus.contextMenu.newFolder'
-              : edit === 'rename'
-                ? 'nautilus.contextMenu.rename'
-                : 'nautilus.contextMenu.delete'
-            ) | translate
-          }}</label>
-          <input
-            #field
-            [id]="session() + '-edit-name'"
-            [attr.aria-label]="'common.name' | translate"
-            [hidden]="edit === 'delete'"
-            [required]="edit !== 'delete'"
-            [value]="edit === 'rename' ? selected()?.entry?.Name || '' : ''"
-          />
-          @if (edit === 'delete') {
-            <span>{{ selected()?.entry?.Name }}</span>
-          }
-          <button type="submit" [disabled]="busy()">{{ 'common.confirm' | translate }}</button>
-          <button type="button" (click)="editing.set(null)">
-            {{ 'common.cancel' | translate }}
-          </button>
-        </form>
-      }
-      @if (local()) {
-        <small>{{ local() }} · {{ 'treeSidebar.phoneSync' | translate }}</small>
-      }
-      @if (conflict()) {
-        <small>{{ 'treeSidebar.bothKept' | translate }}</small>
-      }
+      </form>
+    }
+    @if (local()) {
+      <small>{{ local() }} · {{ 'treeSidebar.phoneSync' | translate }}</small>
+    }
+    @if (conflict()) {
+      <small>{{ 'treeSidebar.bothKept' | translate }}</small>
     }
     @if (fileError()) {
       <small role="alert">{{
@@ -152,9 +187,11 @@
           | translate
       }}</small>
     }
+
     <div class="phone-files">
       <app-nautilus-view-pane
         [externalVolume]="true"
+        [phoneSource]="dragSource()"
         [files]="files()"
         [selection]="selection()"
         [directoryKey]="parts().join('/')"
@@ -165,18 +202,20 @@
         [iconSize]="settings.iconSize()"
         [listRowHeight]="settings.listRowHeight()"
         [isDragging]="false"
-        [cutItemPaths]="cut"
+        [cutItemPaths]="cut()"
         [starredMode]="false"
         [sortKey]="settings.sortKey()"
         [sortDirection]="settings.sortDirection()"
         [activePaneIndex]="0"
         [isItemSelectable]="selectable"
-        [isMultiSelectEnabled]="false"
-        (itemClick)="select($event.item)"
-        (clearSelection)="selection.set(cut)"
+        [fileMenu]="menu"
+        (setContextItem)="context($event)"
+        (updateSelection)="selection.set($event)"
+        (itemClick)="select($event.item, $event.event)"
+        (clearSelection)="selection.set(empty)"
         (navigateTo)="activate($event)"
-        (itemKeydown)="key($event.item, $event.event)"
-        (itemNavigation)="select($event.item)"
+        (itemKeydown)="activate($event.item)"
+        (itemNavigation)="select($event.item, $event.event)"
         (toggleSort)="settings.toggleSort($event)"
         (refresh)="load()"
       />

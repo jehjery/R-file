@@ -32,6 +32,10 @@ describe('phone connections', () => {
     expect(component.connections().length).toBe(2);
     const first = component.selected();
     if (!first) throw Error('No selected phone');
+    component.update(first, { name: 'Redmi', connected: true, transport: 'usb' });
+    fixture.componentRef.setInput('volumes', [other]);
+    fixture.detectChanges();
+    expect(component.linked().length).toBe(2);
     component.remove(first);
     expect(component.connections().length).toBe(1);
     expect(component.selected()).toBeNull();

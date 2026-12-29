@@ -1,3 +1,4 @@
+import type { PhoneLocation } from 'src/app/services/ui/nautilus-file-operations.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,8 @@ interface Connection {
   transport: 'usb' | 'qr' | 'new';
   serial?: string;
   linked: boolean;
+  storage?: string;
+  sizes?: boolean;
 }
 
 export function samePhone(a: PortableVolume, b: PortableVolume): boolean {
@@ -35,8 +38,18 @@ export function samePhone(a: PortableVolume, b: PortableVolume): boolean {
   styleUrl: './phone-connections.component.scss',
 })
 export class PhoneConnectionsComponent implements OnChanges {
-  readonly request = input<PortableVolume | 'wireless' | { session: string } | null>(null);
+  readonly request = input<
+    | (PortableVolume & { parts?: string[] })
+    | 'wireless'
+    | { session: string; parts?: string[] }
+    | null
+  >(null);
+  readonly requestedParts = computed(() => {
+    const r = this.request();
+    return r && r !== 'wireless' ? r.parts : undefined;
+  });
   readonly volumes = input<PortableVolume[]>([]);
+  readonly listing = output<{ location: PhoneLocation; folders: string[] }>();
   readonly leave = output<void>();
   readonly mirror = output<PortableVolume>();
   readonly connections = signal<Connection[]>([]);
@@ -51,7 +64,7 @@ export class PhoneConnectionsComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['volumes']) {
       for (const c of this.connections())
-        if (c.device !== 'wireless' && !this.connected(c)) this.remove(c.id);
+        if (c.device !== 'wireless' && !c.linked && !this.connected(c)) this.remove(c.id);
     }
     const request = this.request();
     if (!changes['request']) return;
@@ -87,7 +100,14 @@ export class PhoneConnectionsComponent implements OnChanges {
 
   update(
     id: string,
-    event: { name: string; connected: boolean; transport?: 'usb' | 'qr'; serial?: string }
+    event: {
+      name: string;
+      connected: boolean;
+      storage?: string;
+      sizes?: boolean;
+      transport?: 'usb' | 'qr';
+      serial?: string;
+    }
   ): void {
     if (
       this.selected() === id &&
@@ -110,6 +130,8 @@ export class PhoneConnectionsComponent implements OnChanges {
               ...c,
               name: event.name || c.name,
               linked: event.connected,
+              storage: event.storage,
+              sizes: event.sizes,
               transport: event.transport ?? c.transport,
               serial: event.serial ?? c.serial,
             }
@@ -120,7 +142,7 @@ export class PhoneConnectionsComponent implements OnChanges {
 
   connected(c: Connection): boolean {
     const device = c.device;
-    return device === 'wireless' ? c.linked : this.volumes().some(v => samePhone(v, device));
+    return c.linked || (device !== 'wireless' && this.volumes().some(v => samePhone(v, device)));
   }
 
   remove(id: string): void {

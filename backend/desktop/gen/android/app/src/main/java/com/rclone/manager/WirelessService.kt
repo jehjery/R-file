@@ -45,6 +45,9 @@ class WirelessService : Service() {
   }
   private val main = Handler(Looper.getMainLooper())
   private val io = Executors.newSingleThreadExecutor()
+  private val sizes = Executors.newSingleThreadExecutor { work ->
+    Thread(work, "R-file folder size").apply { priority = Thread.MIN_PRIORITY }
+  }
   private val stopped = AtomicBoolean()
   @Volatile private var socket: SSLSocket? = null
   @Volatile internal var connected = false
@@ -71,34 +74,52 @@ class WirelessService : Service() {
             socket = tls
             if (stopped.get()) return@execute
             send(JSONObject().put("type","hello").put("secret",pair.secret).put("name",Settings.Global.getString(contentResolver,Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL)
-              .put("manual",true).put("control",control)
+              .put("liveFiles", root != null).put("localPaste", root != null).put("sizes", root != null).put("manual",true).put("control",control)
               .put("folder",if (root == Environment.getExternalStorageDirectory().canonicalFile) "/" else root?.name ?: ""))
             val reader = tls.inputStream.bufferedReader()
             require(reader.readLine()=="OK")
             connected = true
             main.post { if (!stopped.get()) { foreground(false); promptIfReady() } }
-            WirelessFiles(root).use { files ->
-              while (!stopped.get()) {
-                val line = reader.readLine() ?: break
-                require(line.length < 400000)
-                val msg=JSONObject(line)
-                when (msg.getString("type")) {
-                  "ping" -> send(JSONObject().put("type","pong").put("control",control))
-                  "screen" -> main.post {
-                    val id = msg.optInt("id")
-                    if (stopped.get()) return@post
-                    if (id == 0) stopDisplay()
-                    else if (screen.request(id)) promptIfReady()
+            DirectoryFeed(::send).use { feed ->
+              WirelessFiles(root).use { files ->
+                while (!stopped.get()) {
+                  val line = reader.readLine() ?: break
+                  require(line.length < 400000)
+                  val msg=JSONObject(line)
+                  when (msg.getString("type")) {
+                    "ping" -> send(JSONObject().put("type","pong").put("control",control))
+                    "screen" -> main.post {
+                      val id = msg.optInt("id")
+                      if (stopped.get()) return@post
+                      if (id == 0) stopDisplay()
+                      else if (screen.request(id)) promptIfReady()
+                    }
+                    "tap" -> main.post {
+                      if (display != null && screen.current(msg.optInt("id")) && control && !stopped.get())
+                        dispatchTouch(msg)
+                    }
+                    "unwatch" -> feed.stop()
+                    "file" -> {
+                      if (msg.optString("action") == "size") {
+                        sizes.execute {
+                          val reply = runCatching { files.request(msg) }
+                            .getOrElse { JSONObject().put("error", true) }
+                          if (!stopped.get()) runCatching { send(reply.put("type","file").put("id",msg.getInt("id"))) }
+                        }
+                        continue
+                      }
+                      val watch = msg.optBoolean("watch") && msg.optString("action") == "list"
+                      val reply = runCatching {
+                        if (watch) feed.watch(requireNotNull(root), msg.getString("path"), msg.getInt("id"))
+                        files.request(msg)
+                      }.getOrElse {
+                        if (watch) feed.stop()
+                        JSONObject().put("error", true)
+                      }
+                      send(reply.put("type","file").put("id",msg.getInt("id")))
+                    }
+                    else -> break
                   }
-                  "tap" -> main.post {
-                    if (display != null && screen.current(msg.optInt("id")) && control && !stopped.get())
-                      dispatchTouch(msg)
-                  }
-                  "file" -> {
-                    val reply = runCatching { files.request(msg) }.getOrElse { JSONObject().put("error", true) }
-                    send(reply.put("type","file").put("id",msg.getInt("id")))
-                  }
-                  else -> break
                 }
               }
             }
@@ -237,6 +258,7 @@ class WirelessService : Service() {
     if (active === this) active=null
     main.removeCallbacksAndMessages(null)
     runCatching { socket?.close() }
+    sizes.shutdownNow()
     io.shutdownNow()
     display?.close()
     super.onDestroy()

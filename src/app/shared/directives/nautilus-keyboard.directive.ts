@@ -51,7 +51,7 @@ export class NautilusKeyboardDirective {
 
   @HostListener('window:keydown', ['$event'])
   handleKeyDown(event: KeyboardEvent): void {
-    if (this.elementRef.nativeElement.querySelector('app-phone-workspace')) return;
+    if (this.elementRef.nativeElement.querySelector('app-phone-connections:not([hidden])')) return;
     if (!isKeyboardEventInScope(event, this.elementRef.nativeElement) || !this.callbacks) {
       return;
     }
@@ -97,6 +97,7 @@ export class NautilusKeyboardDirective {
 
   @HostListener('window:paste', ['$event'])
   async handlePasteEvent(event: ClipboardEvent): Promise<void> {
+    if (this.elementRef.nativeElement.querySelector('app-phone-connections:not([hidden])')) return;
     if (!isKeyboardEventInScope(event, this.elementRef.nativeElement) || !this.callbacks) return;
     if (isInputFocused(event)) return;
 

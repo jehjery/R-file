@@ -8,7 +8,7 @@
   (drop)="onContainerDrop($event)"
 >
   <mat-sidenav
-    (pointerdown)="phone.set(null)"
+    (pointerdown)="phone.set(null); sidebar.activePhoneKey.set('')"
     #sidenav
     [mode]="sidenavMode()"
     [opened]="isSidenavOpen()"
@@ -68,6 +68,7 @@
       #hub
       [hidden]="!phone()"
       [request]="phone()"
+      (listing)="sidebar.updatePhoneBranch($event)"
       [volumes]="sidebar.portableVolumes()"
       (mirror)="sidebar.mirror($event)"
       (leave)="phone.set(null)"

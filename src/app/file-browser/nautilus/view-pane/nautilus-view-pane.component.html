@@ -343,9 +343,7 @@
     <div
       class="entry-icon-wrapper"
       [class.list-view]="!sizeBinding"
-      [attr.draggable]="nativeFiles && item.meta.isLocal ? 'true' : null"
       [attr.title]="nativeFiles && item.meta.isLocal ? ('treeSidebar.dragOut' | translate) : null"
-      (dragstart)="startFileDrag($event, item)"
     >
       <mat-icon
         [attr.data-tone]="item.entry.IsDir ? 'accent' : null"

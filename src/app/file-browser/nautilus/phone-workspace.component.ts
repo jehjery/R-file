@@ -12,6 +12,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { CdkMenuModule } from '@angular/cdk/menu';
+import {
+  NautilusFileOperationsService,
+  PhoneLocation,
+} from 'src/app/services/ui/nautilus-file-operations.service';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { createMinimalEntry, FileBrowserItem, fileBrowserItemKey } from '@app/types';
@@ -30,6 +35,9 @@ interface CablePhone {
   name: string;
 }
 interface Offer {
+  liveFiles?: boolean;
+  sizes?: boolean;
+  localPaste?: boolean;
   manual: boolean;
   name: string;
   control: boolean;
@@ -37,6 +45,25 @@ interface Offer {
 }
 export function editablePhoneFile(name: string): boolean {
   return /^[^\\/:*?"<>|]+\.(txt|md|json|csv|log|docx|xlsx|pptx|odt|ods)$/i.test(name);
+}
+export function batchPhoneNames(
+  items: FileBrowserItem[],
+  files: FileBrowserItem[],
+  base: string
+): string[][] {
+  const names = new Set(files.map(f => f.entry.Name.toLowerCase()));
+  let index = 1;
+  return items.map(({ entry }) => {
+    const old = entry.Name;
+    const dot = old.lastIndexOf('.');
+    const ext = !entry.IsDir && dot > 0 ? old.slice(dot) : '';
+    let next: string;
+    do {
+      next = base + ' (' + index++ + ')' + ext;
+    } while (names.has(next.toLowerCase()));
+    names.add(next.toLowerCase());
+    return [old, next];
+  });
 }
 interface Wire {
   (action: 'edit' | 'save', value: string[]): Promise<boolean>;
@@ -46,10 +73,16 @@ interface Wire {
   (action: 'open', value?: string): Promise<{ qr: string; addresses: string[] } | null>;
   (action: 'frame'): Promise<{ time: number; key: boolean; data: Uint8Array<ArrayBuffer> } | null>;
   (action: 'wait'): Promise<Offer | null>;
-  (action: 'list', value: string[]): Promise<Row[]>;
+  (action: 'list' | 'browse', value: string[]): Promise<Row[]>;
   (action: 'rename' | 'delete' | 'mkdir', value: string[]): Promise<void>;
   (action: 'sync' | 'tick', value: string[]): Promise<{ dir: string; conflict: boolean } | null>;
-  (action: 'status'): Promise<false | { control: boolean }>;
+  (
+    action: 'status',
+    consume: boolean
+  ): Promise<
+    false | { control: boolean; listing?: { path: string; rows?: Row[]; error?: boolean } }
+  >;
+  (action: 'unwatch'): Promise<void>;
   (
     action: 'close' | 'gesture' | 'upload' | 'download' | 'stopSync',
     value?: string | string[] | number[]
@@ -74,7 +107,8 @@ export function screenPoint(
 
 @Component({
   selector: 'app-phone-workspace',
-  imports: [MatIconModule, TranslatePipe, NautilusViewPaneComponent],
+  host: { '(window:keydown)': 'shortcut($event)' },
+  imports: [CdkMenuModule, MatIconModule, TranslatePipe, NautilusViewPaneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './phone-workspace.component.html',
   styleUrl: './phone-workspace.component.scss',
@@ -83,10 +117,15 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   readonly device = input.required<PortableVolume | 'wireless'>();
   readonly session = input.required<string>();
   readonly visible = input(true);
-  readonly leave = output<void>();
+  readonly listing = output<{ location: PhoneLocation; folders: string[] }>();
+  readonly requestedParts = input<string[]>();
+  readonly dragSource = computed(() => this.location());
+
   readonly connection = output<{
     name: string;
     connected: boolean;
+    storage?: string;
+    sizes?: boolean;
     transport?: 'usb' | 'qr';
     serial?: string;
   }>();
@@ -109,7 +148,8 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   togglePanel(): void {
     if (this.panel()) {
       if (this.mirroring()) this.toggleMirror();
-      if (this.requesting() || this.active()) this.stopScreen();
+      clearTimeout(this.scrollTimer);
+      this.start = undefined;
     }
     this.panel.update(shown => !shown);
   }
@@ -159,6 +199,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.end();
     this.mode.set('choose');
   }
+  readonly ops = inject(NautilusFileOperationsService);
   readonly settings = inject(NautilusSettingsService);
   private readonly nativeBridge = (
     globalThis as typeof globalThis & {
@@ -193,6 +234,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   readonly folder = signal('');
   readonly local = signal('');
   readonly conflict = signal(false);
+  private usbDraft = false;
   readonly draft = signal<string[] | null>(null);
   readonly canEdit = computed(() => {
     const row = this.selected();
@@ -200,7 +242,81 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   });
   readonly editing = signal<'rename' | 'mkdir' | 'delete' | null>(null);
   readonly selection = signal(new Set<string>());
-  readonly cut = new Set<string>();
+  readonly empty = new Set<string>();
+  readonly selectionNames = computed(() =>
+    this.chosen()
+      .map(i => i.entry.Name)
+      .join(', ')
+  );
+  readonly chosen = computed(() =>
+    this.files().filter(i => this.selection().has(fileBrowserItemKey(i)))
+  );
+  readonly cut = computed(() =>
+    this.ops.phoneSource()?.session === this.session() ? this.ops.cutItemPaths() : new Set<string>()
+  );
+  readonly canCut = computed(
+    () => !!this.offer()?.localPaste || !this.chosen().some(i => i.entry.IsDir)
+  );
+  private anchor = '';
+  private location(parts = this.parts()): PhoneLocation {
+    const volume = this.volume();
+    return {
+      session: this.session(),
+      parts,
+      ...(volume && !this.offer()?.folder ? { id: volume.id, volume: volume.volume } : {}),
+    };
+  }
+  copy(move = false): void {
+    const items = this.chosen();
+    if (!items.length || this.busy() || (move && !this.canCut())) return;
+    if (move) this.ops.cutItems(items);
+    else this.ops.copyItems(items);
+    this.ops.phoneSource.set(this.location());
+  }
+  async paste(folder?: FileBrowserItem): Promise<void> {
+    if (this.busy() || this.ops.phoneBusy()) return;
+    const target = this.location(
+      folder?.entry.IsDir ? [...this.parts(), folder.entry.Name] : this.parts()
+    );
+    this.busy.set(true);
+    try {
+      await this.ops.pastePhone({ phone: target });
+    } finally {
+      this.busy.set(false);
+      await this.afterChange();
+    }
+  }
+  context(item: FileBrowserItem | null): void {
+    if (!item) this.selection.set(new Set());
+    else if (!this.selection().has(fileBrowserItemKey(item))) this.select(item);
+  }
+  shortcut(event: KeyboardEvent): void {
+    if (
+      !this.visible() ||
+      !this.folder() ||
+      this.busy() ||
+      this.editing() ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.target instanceof HTMLInputElement
+    )
+      return;
+    const k = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) {
+      if (k === 'a') this.selection.set(new Set(this.files().map(i => fileBrowserItemKey(i))));
+      else if (k === 'c' || k === 'x') this.copy(k === 'x');
+      else if (k === 'v') void this.paste();
+      else if (k === 'n' && event.shiftKey) this.editing.set('mkdir');
+      else return;
+    } else if (k === 'f2' && this.chosen().length) this.editing.set('rename');
+    else if (k === 'delete' && this.chosen().length) this.editing.set('delete');
+    else if (k === 'backspace') void this.load(this.parts().slice(0, -1));
+    else if (k === 'f5') void this.load();
+    else if (k === 'escape') this.selection.set(new Set());
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
   readonly selectable = (): boolean => true;
   private readonly rows = signal<Row[]>([]);
   readonly files = computed<FileBrowserItem[]>(() => {
@@ -235,11 +351,14 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   );
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && !this.visible()) {
+      if (this.offer()?.liveFiles) void this.bridge?.wire('unwatch').catch(() => undefined);
       if (this.mirroring()) this.toggleMirror();
-      if (this.active() || this.requesting()) this.stopScreen();
+      clearTimeout(this.scrollTimer);
+      this.start = undefined;
     }
     if (!changes['device']) {
-      if (changes['visible'] && this.visible() && this.folder() && !this.busy()) void this.load();
+      if ((changes['visible'] || changes['requestedParts']) && this.visible() && this.folder())
+        void this.load(this.requestedParts() ?? this.parts());
       if (
         changes['volumes'] &&
         !this.volume() &&
@@ -265,7 +384,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.phones.set([]);
     this.folder.set(device.volume || device.name);
     void this.cableDevices();
-    if (this.visible()) void this.load([]);
+    if (this.visible()) void this.load(this.requestedParts() ?? []);
   }
   ngOnDestroy(): void {
     this.end();
@@ -273,6 +392,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   }
   private end(error = false, preserveFiles = false): void {
     this.generation++;
+    this.queuedPath = undefined;
     this.busy.set(false);
     this.scanning.set(false);
     this.waiting.set('');
@@ -347,25 +467,52 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       this.connection.emit({
         name: offer.name,
         connected: true,
+        storage: offer.folder,
+        sizes: offer.sizes,
         transport: phone ? 'usb' : 'qr',
         serial: phone?.serial,
       });
-      this.timer = setInterval(async () => {
-        const live = await wire('status').catch(() => false);
-        if (ticket !== this.generation) return;
-        if (!live) this.end(true, !!this.volume());
-        else if (typeof live === 'object') {
-          const current = this.offer();
-          if (current && live.control !== current.control)
-            this.offer.set({ ...current, control: live.control });
-          if (this.local() && !this.busy()) void this.transfer('tick');
-        }
-      }, 3000);
+      let nextSync = 0;
+      this.timer = setInterval(
+        async () => {
+          const revision = this.listRevision;
+          const live = await wire(
+            'status',
+            !!offer.liveFiles && this.visible() && !this.busy() && !this.editing()
+          ).catch(() => false);
+          if (ticket !== this.generation) return;
+          if (!live) this.end(true, !!this.volume());
+          else if (typeof live === 'object') {
+            const current = this.offer();
+            if (current && live.control !== current.control)
+              this.offer.set({ ...current, control: live.control });
+            const update = live.listing;
+            if (
+              update &&
+              this.visible() &&
+              revision === this.listRevision &&
+              update.path === this.parts().join('/')
+            ) {
+              if (update.error) this.fileError.set(true);
+              else if (update.rows) {
+                this.fileError.set(false);
+                this.showRows(this.parts(), update.rows);
+              }
+            }
+            if (this.local() && !this.busy() && Date.now() >= nextSync) {
+              nextSync = Date.now() + 3000;
+              void this.transfer('tick');
+            }
+          }
+        },
+        offer.liveFiles ? 1000 : 3000
+      );
       if (offer.folder) {
         this.listRevision++;
         this.busy.set(false);
         this.folder.set(offer.folder === '/' ? offer.name : offer.folder);
-        if (this.visible() && this.volume()) void this.load();
+        if (this.visible() && this.volume())
+          void this.load(offer.folder === '/' ? this.parts() : []);
       }
       if (screenOnConnect) await this.showScreen(true);
     } catch {
@@ -470,8 +617,12 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   }
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private listRevision = 0;
-  async load(parts = this.parts(), explore = false): Promise<void> {
-    if (this.busy()) return;
+  private queuedPath?: string[];
+  async load(parts = this.parts()): Promise<void> {
+    if (this.busy()) {
+      this.queuedPath = parts;
+      return;
+    }
     const ticket = this.generation;
     const revision = ++this.listRevision;
     this.busy.set(true);
@@ -481,55 +632,80 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       const device = this.device();
       if (device === 'wireless' || this.offer()?.folder) {
         if (!this.bridge) throw Error();
-        rows = await this.bridge.wire('list', parts);
+        rows = await this.bridge.wire(
+          this.offer()?.liveFiles && this.visible() ? 'browse' : 'list',
+          parts
+        );
       } else {
         const usb = portable();
         if (!usb) throw Error();
         const path = device.volume ? [device.volume, ...parts] : parts;
-        if (explore) {
-          await usb('explore', device.id, path);
-          return;
-        }
         rows = await usb('list', device.id, path);
       }
       if (ticket !== this.generation || revision !== this.listRevision) return;
-      const same = parts.join('/') === this.parts().join('/');
-      if (
-        same &&
-        rows.length === this.rows().length &&
-        rows.every((row, index) => {
-          const old = this.rows()[index];
-          return (
-            old.name === row.name &&
-            old.dir === row.dir &&
-            old.size === row.size &&
-            old.time === row.time
-          );
-        })
-      )
-        return;
-      this.rows.set(rows);
-      this.parts.set(parts);
-      if (!same || !this.selected()) this.selection.set(new Set());
+      this.showRows(parts, rows);
     } catch {
       if (ticket === this.generation && revision === this.listRevision) this.fileError.set(true);
     } finally {
-      if (ticket === this.generation && revision === this.listRevision) this.busy.set(false);
+      if (ticket === this.generation && revision === this.listRevision) {
+        this.busy.set(false);
+        const queued = this.queuedPath;
+        this.queuedPath = undefined;
+        if (queued) void this.load(queued);
+      }
     }
   }
-  select(item: FileBrowserItem): void {
-    this.selection.set(new Set([fileBrowserItemKey(item)]));
+  private showRows(parts: string[], rows: Row[]): void {
+    if (this.visible())
+      this.listing.emit({
+        location: this.location(parts),
+        folders: rows
+          .filter(r => r.dir)
+          .map(r => r.name)
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+      });
+    const same = parts.join('/') === this.parts().join('/');
+    if (
+      same &&
+      rows.length === this.rows().length &&
+      rows.every((row, index) => {
+        const old = this.rows()[index];
+        return (
+          old.name === row.name &&
+          old.dir === row.dir &&
+          old.size === row.size &&
+          old.time === row.time
+        );
+      })
+    )
+      return;
+    this.rows.set(rows);
+    this.parts.set(parts);
+    if (!same) this.selection.set(new Set());
+    else if (this.selection().size)
+      this.selection.set(new Set(this.chosen().map(fileBrowserItemKey)));
+  }
+  select(item: FileBrowserItem, event?: Event): void {
+    const key = fileBrowserItemKey(item);
+    const e = event as MouseEvent | KeyboardEvent | undefined;
+    const toggle = e?.ctrlKey || e?.metaKey;
+    const keys = this.files().map(i => fileBrowserItemKey(i));
+    const start = keys.indexOf(this.anchor),
+      end = keys.indexOf(key);
+    const next = toggle ? new Set(this.selection()) : new Set<string>();
+    if (e?.shiftKey && start >= 0 && end >= 0) {
+      for (const k of keys.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(k);
+    } else {
+      this.anchor = key;
+      if (toggle && next.has(key)) next.delete(key);
+      else next.add(key);
+    }
+    this.selection.set(next);
   }
   activate(item: FileBrowserItem): void {
     this.select(item);
     if (item.entry.IsDir) void this.load([...this.parts(), item.entry.Name]);
-    else if (this.device() === 'wireless' || this.offer()?.folder)
-      void this.transfer(!this.draft() && this.canEdit() ? 'edit' : 'download');
-    else void this.load(this.parts(), true);
-  }
-  key(item: FileBrowserItem, event: KeyboardEvent): void {
-    if (event.key === 'Enter') this.activate(item);
-    else if (event.key === 'Backspace') void this.load(this.parts().slice(0, -1));
+    else void this.transfer(!this.draft() && this.canEdit() ? 'edit' : 'download');
   }
   async mutate(action: 'rename' | 'mkdir' | 'delete', name = ''): Promise<void> {
     const wire = this.bridge?.wire;
@@ -546,7 +722,25 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.busy.set(true);
     this.fileError.set(false);
     try {
-      await wire(action, path);
+      const volume = this.volume();
+      const paths =
+        action === 'delete'
+          ? this.chosen().map(i => [...this.parts(), i.entry.Name])
+          : action === 'rename' && this.chosen().length > 1
+            ? batchPhoneNames(this.chosen(), this.files(), name).map(([old, next]) => [
+                ...this.parts(),
+                old,
+                next,
+              ])
+            : [path];
+      const useUsb = volume && !this.offer()?.folder;
+      for (const target of paths) {
+        if (useUsb && volume) {
+          const usb = portable();
+          if (!usb || !volume.volume) throw Error();
+          await usb(action, volume.id, [volume.volume, ...target]);
+        } else await wire(action, target);
+      }
       this.editing.set(null);
       this.selection.set(new Set());
     } catch {
@@ -555,7 +749,14 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     } finally {
       this.busy.set(false);
     }
-    await this.load();
+    await this.afterChange();
+  }
+  private async afterChange(): Promise<void> {
+    // A live directory already sends one snapshot for a burst of changes.
+    // Navigation queued during a transfer still takes priority.
+    const queued = this.queuedPath;
+    this.queuedPath = undefined;
+    if (queued || !this.offer()?.liveFiles) await this.load(queued ?? this.parts());
   }
   async transfer(
     action: 'edit' | 'save' | 'download' | 'upload' | 'sync' | 'tick' | 'stopSync'
@@ -573,14 +774,35 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.busy.set(true);
     this.fileError.set(false);
     try {
-      if (action === 'edit') {
+      const volume = this.volume();
+      if (volume && !this.offer()?.folder && (action === 'download' || action === 'upload')) {
+        const usb = portable();
+        if (!usb || !volume.volume) throw Error();
+        const path = [volume.volume, ...this.parts()];
+        if (action === 'download') {
+          const row = this.selected();
+          if (!row) return;
+          path.push(row.entry.Name);
+        }
+        await usb(action, volume.id, path);
+      } else if (action === 'edit') {
         const row = this.selected();
         if (!row || !this.canEdit() || this.draft()) return;
         const path = [...this.parts(), row.entry.Name];
-        if ((await wire('edit', path)) && ticket === this.generation) this.draft.set(path);
+        this.usbDraft = !!volume && !this.offer()?.folder;
+        const opened =
+          this.usbDraft && volume
+            ? await portable()?.('edit', volume.id, [volume.volume, ...path])
+            : await wire('edit', path);
+        if (opened && ticket === this.generation) this.draft.set(path);
       } else if (action === 'save') {
         const path = this.draft();
-        if (path && (await wire('save', path)) && ticket === this.generation) this.draft.set(null);
+        if (!path) return;
+        const saved =
+          this.usbDraft && volume
+            ? await portable()?.('save', volume.id, [volume.volume, ...path])
+            : await wire('save', path);
+        if (saved && ticket === this.generation) this.draft.set(null);
       } else if (action === 'sync' || action === 'tick') {
         const result = await wire(action, this.parts());
         if (ticket !== this.generation || !result || (action === 'tick' && !this.local())) return;
@@ -598,6 +820,10 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     } finally {
       this.busy.set(false);
     }
-    if (ticket === this.generation && action !== 'download') await this.load();
+    if (
+      ticket === this.generation &&
+      (this.queuedPath || (action !== 'download' && action !== 'edit'))
+    )
+      await this.afterChange();
   }
 }

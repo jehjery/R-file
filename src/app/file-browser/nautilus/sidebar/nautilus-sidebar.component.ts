@@ -1,3 +1,4 @@
+import type { PhoneLocation } from 'src/app/services/ui/nautilus-file-operations.service';
 import { LocalSendDialogComponent } from '../context-menu/local-send-dialog.component';
 import { localSender } from '../context-menu/lan-bridge';
 import { portable, PortableComponent, PortableVolume } from './portable.component';
@@ -379,7 +380,25 @@ export class NautilusSidebarComponent implements OnDestroy {
   }
 
   private async updateSize(key: string): Promise<void> {
-    const [local, name, path] = JSON.parse(key) as [boolean, string, string];
+    const [local, name, path] = JSON.parse(key) as [boolean | 'phone', string, string];
+    if (local === 'phone') {
+      const bridge = (
+        globalThis as typeof globalThis & {
+          treeFiles?: {
+            wire?: (action: 'size', parts: string[], session: string) => Promise<number>;
+          };
+        }
+      ).treeFiles;
+      const bytes = await bridge?.wire?.('size', path.split('/'), name).catch(() => undefined);
+      if (!this.stopped && this.linkedPhones().some(c => c.id === name)) {
+        const text =
+          typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes >= 0
+            ? this.sizeLabel(bytes)
+            : '—';
+        this.usage.update(m => new Map(m).set(key, { text, detail: '', at: Date.now() }));
+      }
+      return;
+    }
     const fs = local ? name : this.pathService.normalizeRemoteForRclone(name);
     const volume = !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe');
     let capacity: { percent: number; free: string } | undefined;
@@ -527,19 +546,120 @@ export class NautilusSidebarComponent implements OnDestroy {
   private readonly deviceChange = portable()
     ? toSignal(inject(EventListenersService).windowsDevicesChanged(), { equal: () => false })
     : null;
-  readonly linkedPhones = input<{ id: string; name: string; transport: string; serial?: string }[]>(
-    []
-  );
+  readonly linkedPhones = input<
+    {
+      id: string;
+      name: string;
+      transport: string;
+      serial?: string;
+      device?: PortableVolume | 'wireless';
+      linked?: boolean;
+      storage?: string;
+      sizes?: boolean;
+    }[]
+  >([]);
   readonly availableVolumes = computed(() =>
     this.portableVolumes().filter(
       v =>
         !this.linkedPhones().some(
           c =>
-            c.transport === 'usb' && c.serial && v.serial?.toLowerCase() === c.serial.toLowerCase()
+            c.transport === 'usb' &&
+            ((c.device &&
+              c.device !== 'wireless' &&
+              v.id === c.device.id &&
+              v.volume === c.device.volume) ||
+              (c.serial && v.serial?.toLowerCase() === c.serial.toLowerCase()))
         )
     )
   );
-  readonly phoneSelected = output<PortableVolume | 'wireless' | { session: string }>();
+
+  readonly phoneSelected = output<
+    (PortableVolume & { parts?: string[] }) | 'wireless' | { session: string; parts?: string[] }
+  >();
+  readonly phoneRoots = computed(() => [
+    ...this.linkedPhones().map(c => ({
+      name: c.name,
+      transport: c.transport === 'usb' ? 'USB' : 'Wi-Fi',
+      session: c.id,
+      storage: c.storage,
+      sizes: c.sizes,
+      device: !c.linked && c.device && c.device !== 'wireless' ? c.device : null,
+    })),
+    ...this.availableVolumes().map(device => ({
+      name: device.name,
+      transport: 'USB',
+      session: '',
+      storage: undefined,
+      sizes: false,
+      device,
+    })),
+  ]);
+  readonly phoneBranches = signal(new Map<string, { folders?: string[]; error?: boolean }>());
+  phoneKey(session: string, device: PortableVolume | null, parts: string[]): string {
+    const location: PhoneLocation = {
+      session: device ? '' : session,
+      parts,
+      ...(device ? { id: device.id, volume: device.volume } : {}),
+    };
+    return JSON.stringify(location);
+  }
+  readonly activePhoneKey = signal('');
+  updatePhoneBranch({ location, folders }: { location: PhoneLocation; folders: string[] }): void {
+    const key = JSON.stringify({ ...location, session: location.id ? '' : location.session });
+    const opening = this.activePhoneKey() !== key;
+    this.activePhoneKey.set(key);
+    const previous = this.phoneBranches().get(key)?.folders;
+    if (
+      !opening &&
+      (!previous ||
+        (previous.length === folders.length && previous.every((name, i) => name === folders[i])))
+    )
+      return;
+    this.phoneBranches.update(m => new Map(m).set(key, { folders }));
+  }
+  phoneSizeKey(session: string, parts: string[]): string {
+    return JSON.stringify(['phone', session, parts.join('/')]);
+  }
+  async togglePhone(key: string): Promise<void> {
+    const branches = new Map(this.phoneBranches());
+    if (branches.delete(key)) {
+      this.phoneBranches.set(branches);
+      return;
+    }
+    const pending = {};
+    branches.set(key, pending);
+    this.phoneBranches.set(branches);
+    const { id, volume, session, parts } = JSON.parse(key) as PhoneLocation;
+    try {
+      const bridge = (
+        globalThis as typeof globalThis & {
+          treeFiles?: {
+            wire?: (
+              action: 'list',
+              parts: string[],
+              session: string
+            ) => Promise<{ dir: boolean; name: string }[]>;
+          };
+        }
+      ).treeFiles;
+      const rows = id
+        ? await portable()?.('list', id, volume ? [volume, ...parts] : parts)
+        : await bridge?.wire?.('list', parts, session);
+      if (!rows) throw Error();
+      const folders = rows
+        .filter(r => r.dir)
+        .map(r => r.name)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      this.phoneBranches.update(m =>
+        m.get(key) === pending ? new Map(m).set(key, { folders }) : m
+      );
+    } catch {
+      this.phoneBranches.update(m =>
+        m.get(key) === pending ? new Map(m).set(key, { error: true }) : m
+      );
+    }
+  }
+
   readonly mobileWireless = (
     globalThis as typeof globalThis & {
       __rclone__?: { openWireless?: () => void; wirelessStatus?: () => string };
@@ -690,6 +810,8 @@ export class NautilusSidebarComponent implements OnDestroy {
       this.displayLocalDrives();
       this.displayCloudRemotes();
       this.branches();
+      this.phoneBranches();
+      this.phoneRoots();
       this.showHidden();
       if (
         !this.pageVisible() ||
@@ -713,7 +835,11 @@ export class NautilusSidebarComponent implements OnDestroy {
           if (this.pendingSizes.has(key) || (cached && Date.now() - cached.at < ttl)) continue;
           // Keep cheap volume queries independent. Serialize recursive scans, including Home and cloud folders.
           const lane =
-            !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe') ? 'disk' : 'folder';
+            local === 'phone'
+              ? 'phone'
+              : !path && (local ? this.isDriveRoot(name) : name !== 'SharedWithMe')
+                ? 'disk'
+                : 'folder';
           this.sizeQueue.set(key, lane);
           void this.drainSizes(lane);
         }
@@ -741,8 +867,10 @@ export class NautilusSidebarComponent implements OnDestroy {
 
     effect(() => {
       const roots = [...this.displayLocalDrives(), ...this.displayCloudRemotes()];
+      const phones = this.linkedPhones();
       untracked(() => {
         const keys = new Set(roots.map(root => JSON.stringify([root.isLocal, root.name])));
+        for (const phone of phones) keys.add(JSON.stringify(['phone', phone.id]));
         const sizes = this.usage();
         const retained = new Map(
           [...sizes].filter(([key]) => keys.has(JSON.stringify(JSON.parse(key).slice(0, 2))))

@@ -60,6 +60,8 @@ export async function listenWireless(address, ttl = 180000) {
     needsKey = true,
     waiter,
     counter = 0,
+    watch,
+    update,
     closed = false;
   const frames = [];
   const clients = new Set(),
@@ -88,6 +90,7 @@ export async function listenWireless(address, ttl = 180000) {
     frames.length = 0;
     for (const p of pending.values()) p.reject(Error('Disconnected'));
     pending.clear();
+    watch = update = undefined;
   }
   function send(msg) {
     if (closed || !socket || socket.destroyed) throw Error('Disconnected');
@@ -103,11 +106,15 @@ export async function listenWireless(address, ttl = 180000) {
         control: msg.control === true,
         folder: String(msg.folder || '').slice(0, 255),
         manual: msg.manual === true,
+        ...(msg.sizes === true && msg.folder ? { sizes: true } : {}),
+        ...(msg.localPaste === true && msg.folder ? { localPaste: true } : {}),
+        ...(msg.liveFiles === true && msg.folder ? { liveFiles: true } : {}),
       };
       server.close();
       clearTimeout(expiry);
       for (const other of clients) if (other !== peer) other.destroy();
-      socket.setTimeout(30000);
+      socket.setTimeout(0);
+      socket.setKeepAlive(true, 15000);
       socket.write('OK\n');
       waiter?.(hello);
     } else if (peer === socket && msg.type === 'pong' && typeof msg.control === 'boolean') {
@@ -138,6 +145,25 @@ export async function listenWireless(address, ttl = 180000) {
         onFrame(packet);
         onFrame = undefined;
       } else frames.push(packet);
+    } else if (peer === socket && msg.type === 'listing' && watch && msg.id === watch.id) {
+      // Retain only the most recent snapshot for this view. Never use this
+      // cache to decide whether to overwrite, delete or sync files.
+      if (msg.error) update = { path: watch.path, error: true };
+      else if (
+        Array.isArray(msg.rows) &&
+        msg.rows.every(
+          r =>
+            r &&
+            typeof r.name === 'string' &&
+            r.name &&
+            !/[\\/\x00]/.test(r.name) &&
+            !r.name.startsWith('.') &&
+            typeof r.dir === 'boolean' &&
+            Number.isSafeInteger(r.size) &&
+            Number.isSafeInteger(r.time)
+        )
+      )
+        update = { path: watch.path, rows: msg.rows };
     } else if (peer === socket && msg.type === 'file') {
       const p = pending.get(msg.id);
       if (p) msg.error ? p.reject(Error('File transfer failed')) : p.resolve(msg);
@@ -226,9 +252,22 @@ export async function listenWireless(address, ttl = 180000) {
       if ([x, y, u, v].every(n => n >= 0 && n <= 1))
         send({ type: 'tap', id: display, x, y, u, v, ms });
     },
+    takeListing() {
+      const result = update;
+      update = undefined;
+      return result;
+    },
+    unwatch() {
+      if (watch && !closed) send({ type: 'unwatch' });
+      watch = update = undefined;
+    },
     async file(action, path, extra = {}) {
       if (!hello?.folder || pending.size >= 3) throw Error('Files unavailable');
       const id = ++counter;
+      if (action === 'list' && extra.watch && hello.liveFiles) {
+        watch = { id, path };
+        update = undefined;
+      }
       let timer;
       try {
         return await new Promise((resolve, reject) => {

@@ -5,14 +5,14 @@ import { createReadStream } from 'node:fs';
 import { cablePhones, openCable } from './tree-usb-link.mjs';
 import { lanAddresses, listenWireless } from './tree-wireless.mjs';
 
-function safeName(name) {
+export function safeName(name) {
   return (
     typeof name === 'string' &&
     name.length > 0 &&
     !/^[.]|[<>:"/\\|?*\x00-\x1f]|[ .]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)
   );
 }
-async function digest(file) {
+export async function digest(file) {
   const hash = createHash('sha256');
   for await (const part of createReadStream(file)) hash.update(part);
   return hash.digest('hex');
@@ -142,6 +142,7 @@ export async function reconcile(peer, dir, prefix, state) {
   return conflict;
 }
 
+export const activePeer = Symbol();
 function wirelessSession(win, dialog) {
   let draft;
   let peer,
@@ -192,9 +193,13 @@ function wirelessSession(win, dialog) {
     if (action === 'status') {
       if (!link || link.closed) return false;
       const hello = await link.wait();
-      return hello ? { control: hello.control } : false;
+      if (!hello) return false;
+      const listing = value === true ? link.takeListing() : undefined;
+      return { control: hello.control, ...(listing ? { listing } : {}) };
     }
     if (!link || link.closed) throw Error('Disconnected');
+    if (action === activePeer) return link;
+    if (action === 'unwatch') return link.unwatch();
     if (action === 'wait') return link.wait();
     if (action === 'screen') return link.screen(value);
     if (action === 'frame') return link.frame();
@@ -213,6 +218,9 @@ function wirelessSession(win, dialog) {
       return link.file(action, value.join('/'));
     }
     const path = value.join('/');
+    if (action === 'size' && path && (await link.wait())?.sizes)
+      return (await link.file('size', path)).bytes;
+    if (action === 'browse') return (await link.file('list', path, { watch: true })).rows;
     if (action === 'list') return (await link.file('list', path)).rows;
     if (busy) throw Error('Busy');
     busy = true;
@@ -284,7 +292,8 @@ export function wirelessBridge(win, dialog, create = () => wirelessSession(win, 
     sessions.clear();
   };
   win.on('close', close);
-  win.webContents.on('did-start-loading', close);
+  win.webContents.on('render-process-gone', close);
+  win.webContents.on('did-navigate', close);
   return async (action, value, id = 'default') => {
     if (action === 'devices')
       return (await cablePhones()).map(({ name, serial }) => ({ name, serial }));

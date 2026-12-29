@@ -1,4 +1,5 @@
-import { editablePhoneFile } from './phone-workspace.component';
+import { NautilusFileOperationsService } from 'src/app/services/ui/nautilus-file-operations.service';
+import { batchPhoneNames, editablePhoneFile } from './phone-workspace.component';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi } from 'vitest';
 import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
@@ -11,7 +12,10 @@ describe('phone controls', () => {
     vi.stubGlobal('treeFiles', { wire });
     try {
       TestBed.configureTestingModule({
-        providers: [{ provide: NautilusSettingsService, useValue: {} }],
+        providers: [
+          { provide: NautilusFileOperationsService, useValue: {} },
+          { provide: NautilusSettingsService, useValue: {} },
+        ],
       });
       TestBed.overrideComponent(PhoneWorkspaceComponent, { set: { template: '', imports: [] } });
       const fixture = TestBed.createComponent(PhoneWorkspaceComponent);
@@ -79,4 +83,125 @@ it('limits phone editing to documents', () => {
   expect(editablePhoneFile('Tân.XLSX')).toBe(true);
   for (const name of ['', 'file.txt.exe', '../a.txt', 'a:foo.txt'])
     expect(editablePhoneFile(name)).toBe(false);
+});
+
+it('selects a range, toggles a row, preserves a right-click group and clears it', async () => {
+  const wire = vi.fn().mockResolvedValue(['a', 'b', 'c'].map(name => ({ name, dir: false })));
+  vi.stubGlobal('treeFiles', { wire });
+  try {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NautilusFileOperationsService, useValue: {} },
+        {
+          provide: NautilusSettingsService,
+          useValue: { sortColumn: (): string => 'name', sortAscending: (): boolean => true },
+        },
+      ],
+    });
+    TestBed.overrideComponent(PhoneWorkspaceComponent, { set: { template: '', imports: [] } });
+    const fixture = TestBed.createComponent(PhoneWorkspaceComponent);
+    fixture.componentRef.setInput('device', 'wireless');
+    fixture.componentRef.setInput('session', 'pick');
+    const c = fixture.componentInstance;
+    await c.load();
+    const [a, b, d] = c.files();
+    c.select(a);
+    c.select(d, new MouseEvent('click', { shiftKey: true }));
+    expect(c.chosen().length).toBe(3);
+    c.select(b, new MouseEvent('click', { ctrlKey: true }));
+    c.context(a);
+    expect(c.chosen().length).toBe(2);
+    const files = ['a.txt', 'b.TXT', 'Tân (1).txt'].map(Name => ({
+      ...a,
+      entry: { ...a.entry, Name },
+    }));
+    expect(batchPhoneNames(files.slice(0, 2), files, 'Tân')).toEqual([
+      ['a.txt', 'Tân (2).txt'],
+      ['b.TXT', 'Tân (3).TXT'],
+    ]);
+    expect(batchPhoneNames([], files, 'X')).toEqual([]);
+    c.context(null);
+    expect(c.chosen().length).toBe(0);
+    fixture.destroy();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('refreshes the visible USB folder from R-file pushes, without re-reading MTP or interrupting selection', async () => {
+  vi.useFakeTimers();
+  const row = { name: 'Tân.txt', dir: false, size: 12, time: 1 };
+  const offer = {
+    name: 'Redmi',
+    folder: '/',
+    liveFiles: true,
+    localPaste: true,
+    manual: true,
+    control: false,
+  };
+  let listing = { path: 'Download', rows: [row, { ...row, name: 'new.txt' }] };
+  const wire = vi.fn(async (action: string): Promise<unknown> => {
+    if (action === 'usb') return { usb: true };
+    if (action === 'wait') return offer;
+    if (action === 'status') return { control: false, listing };
+    if (action === 'browse') return [row];
+    return undefined;
+  });
+  const portable = vi.fn();
+  vi.stubGlobal('treeFiles', { wire, portable });
+  try {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NautilusFileOperationsService, useValue: {} },
+        {
+          provide: NautilusSettingsService,
+          useValue: { sortColumn: (): string => 'name', sortAscending: (): boolean => true },
+        },
+      ],
+    });
+    TestBed.overrideComponent(PhoneWorkspaceComponent, { set: { template: '', imports: [] } });
+    const fixture = TestBed.createComponent(PhoneWorkspaceComponent);
+    fixture.componentRef.setInput('device', { name: 'Redmi', id: 'mtp', volume: 'Storage' });
+    fixture.componentRef.setInput('session', 'phone-a');
+    const c = fixture.componentInstance;
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    c.parts.set(['Download']);
+    await c.connect(undefined, { name: 'Redmi', serial: '1234' });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wire).toHaveBeenCalledWith('browse', ['Download'], 'phone-a');
+    c.select(c.files()[0]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(c.files()).toHaveLength(2);
+    expect(c.chosen()[0].entry.Name).toBe(row.name);
+    listing = { path: 'DCIM', rows: [] };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(c.files()).toHaveLength(2);
+    await c.mutate('rename', 'renamed.txt');
+    expect(wire).toHaveBeenCalledWith('rename', ['Download', row.name, 'renamed.txt'], 'phone-a');
+    listing = { path: 'Download', rows: [] };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(c.selection().size).toBe(0);
+    expect(portable).not.toHaveBeenCalled();
+    expect(wire.mock.calls.filter(([action]) => action === 'browse')).toHaveLength(1);
+    wire.mockClear();
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    expect(wire).toHaveBeenCalledWith('unwatch', undefined, 'phone-a');
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wire).toHaveBeenCalledWith('browse', ['Download'], 'phone-a');
+    expect(wire.mock.calls.some(([action]) => ['close', 'usb', 'open'].includes(action))).toBe(
+      false
+    );
+    fixture.destroy();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });

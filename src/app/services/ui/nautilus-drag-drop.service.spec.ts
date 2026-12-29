@@ -200,6 +200,7 @@ describe('Nautilus mixed-root drop targets', () => {
     entry: { ID: '', Name: 'shared', Path: path, IsDir: true, Size: -1, ModTime: '', MimeType: '' },
     meta: { remote: root.name, isLocal: root.isLocal },
   });
+  const pastePhone = vi.fn().mockResolvedValue(true);
   const performFileOperations = vi.fn();
   const refresh = vi.fn();
   const navigateTo = vi.fn();
@@ -240,10 +241,11 @@ describe('Nautilus mixed-root drop targets', () => {
               roots.find(root => root.name === name) ?? null,
           },
         },
-        { provide: NautilusFileOperationsService, useValue: { performFileOperations } },
+        { provide: NautilusFileOperationsService, useValue: { performFileOperations, pastePhone } },
         {
           provide: PathService,
           useValue: {
+            getFullDisplayPath: (root: ExplorerRoot, path: string): string => root.name + path,
             normalizeRemoteName: (name: string): string => name,
             getParentPath: (path: string): string =>
               path.slice(0, Math.max(0, path.lastIndexOf('/'))),
@@ -302,6 +304,28 @@ describe('Nautilus mixed-root drop targets', () => {
     expect(service.canBookmarkDrag()).toBe(false);
   });
 
+  it('routes multi-item pointer drops in both directions without treating phones as PC folders', async () => {
+    const point = { x: 1, y: 2 };
+    const phone = { session: 'redmi', parts: ['A B'] };
+    hitElement.dataset['sidebarPhone'] = JSON.stringify(phone);
+    const items = ctx.files.slice(0, 2);
+    service.beginInternalPointerDrag(items, 0, point);
+    await service.commitInternalPointerDrag(point);
+    expect(pastePhone).toHaveBeenCalledWith({ phone }, expect.objectContaining({ items }));
+    delete hitElement.dataset['sidebarPhone'];
+    hitElement.dataset['sidebarRemoteName'] = roots[1].name;
+    service.beginInternalPointerDrag(items, 0, point, null, phone);
+    await service.commitInternalPointerDrag(point);
+    expect(pastePhone).toHaveBeenCalledWith(
+      { dir: roots[1].name },
+      expect.objectContaining({ phone, items })
+    );
+    hitElement.dataset['sidebarRemoteName'] = 'drive';
+    service.beginInternalPointerDrag(items, 0, point, null, phone);
+    await service.commitInternalPointerDrag(point);
+    expect(pastePhone).toHaveBeenCalledTimes(2);
+    expect(performFileOperations).not.toHaveBeenCalled();
+  });
   it('adds dropped folders without removing existing bookmarks or adding files', async () => {
     hitElement.setAttribute('data-sidebar-bookmarks-header', 'true');
     isSaved.mockImplementation((_type?: string, root?: string) => root === roots[0].name);
