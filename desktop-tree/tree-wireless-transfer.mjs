@@ -1,0 +1,306 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { open, lstat, link, rename, unlink, readdir, mkdir } from 'node:fs/promises';
+import { basename, join, dirname } from 'node:path';
+import { createReadStream } from 'node:fs';
+import { cablePhones, openCable } from './tree-usb-link.mjs';
+import { lanAddresses, listenWireless } from './tree-wireless.mjs';
+
+function safeName(name) {
+  return (
+    typeof name === 'string' &&
+    name.length > 0 &&
+    !/^[.]|[<>:"/\\|?*\x00-\x1f]|[ .]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)
+  );
+}
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const part of createReadStream(file)) hash.update(part);
+  return hash.digest('hex');
+}
+
+export async function upload(peer, file, path, expected = '') {
+  const input = await open(file, 'r');
+  try {
+    const stat = await input.stat();
+    if (!stat.isFile()) throw Error('Invalid source');
+    await peer.file('begin', path, { size: stat.size, expected });
+    const hash = createHash('sha256');
+    const bytes = Buffer.alloc(196608);
+    for (let offset = 0; offset < stat.size;) {
+      const { bytesRead: n } = await input.read(
+        bytes,
+        0,
+        Math.min(bytes.length, stat.size - offset),
+        offset
+      );
+      if (!n) throw Error('Changed');
+      hash.update(bytes.subarray(0, n));
+      await peer.file('write', path, { offset, data: bytes.toString('base64', 0, n) });
+      offset += n;
+    }
+    const end = await input.stat();
+    if (stat.size !== end.size || stat.mtimeMs !== end.mtimeMs) throw Error('Changed');
+    const sum = hash.digest('hex');
+    await peer.file('finish', path, { hash: sum });
+    return sum;
+  } catch (err) {
+    await peer.file('abort', path).catch(() => {});
+    throw err;
+  } finally {
+    await input.close();
+  }
+}
+
+export async function download(peer, path, file, expected = '', sum) {
+  sum ??= (await peer.file('hash', path)).hash;
+  const tmp = join(dirname(file), '.rfile-' + randomBytes(12).toString('hex') + '.tmp');
+  const out = await open(tmp, 'wx');
+  try {
+    const hash = createHash('sha256');
+    try {
+      for (let offset = 0; ;) {
+        const data = Buffer.from((await peer.file('read', path, { offset })).data, 'base64');
+        if (data.length > 196608) throw Error('Invalid chunk');
+        await out.writeFile(data);
+        hash.update(data);
+        offset += data.length;
+        if (data.length !== 196608) break;
+      }
+    } finally {
+      await out.close();
+    }
+    if (sum !== hash.digest('hex')) throw Error('Changed');
+    if (!expected) await link(tmp, file);
+    else {
+      if (!(await lstat(file)).isFile() || (await digest(file)) !== expected)
+        throw Error('Changed');
+      await rename(tmp, file);
+    }
+    return sum;
+  } finally {
+    await unlink(tmp).catch(() => {});
+  }
+}
+
+// Only reconcile edits after a common version has been observed in this session.
+export async function reconcile(peer, dir, prefix, state) {
+  let conflict = false;
+  const local = await readdir(dir, { withFileTypes: true });
+  const remote = (await peer.file('list', prefix)).rows;
+  const names = new Map();
+  for (const { name } of [...local, ...remote]) {
+    if (!safeName(name)) continue;
+    const key = name.toLowerCase();
+    names.set(key, names.has(key) && names.get(key) !== name ? null : name);
+  }
+  const locals = new Map(local.map(item => [item.name, item]));
+  const remotes = new Map(remote.map(item => [item.name, item]));
+  for (const name of names.values()) {
+    if (peer.closed) throw Error('Disconnected');
+    if (!name) {
+      conflict = true;
+      continue;
+    }
+    const a = locals.get(name),
+      b = remotes.get(name);
+    const file = join(dir, name),
+      path = prefix ? prefix + '/' + name : name;
+    const info = a ? await lstat(file) : null;
+    if (info && !info.isFile() && !info.isDirectory()) {
+      conflict = true;
+      continue;
+    }
+    if (info?.isDirectory() || b?.dir) {
+      if (info?.isFile() || (b && !b.dir)) {
+        conflict = true;
+        continue;
+      }
+      if (!info) await mkdir(file);
+      if (!b) await peer.file('mkdir', path);
+      if (await reconcile(peer, file, path, state)) conflict = true;
+      continue;
+    }
+    const old = state.get(path);
+    const key = info && b ? [info.size, info.mtimeMs, b.size, b.time].join(':') : null;
+    if (key && old?.key === key) continue;
+    let sum;
+    if (!b) sum = await upload(peer, file, path);
+    else if (!info) sum = await download(peer, path, file);
+    else {
+      const left = await digest(file),
+        right = (await peer.file('hash', path)).hash;
+      if (left === right) sum = left;
+      else if (old?.sum === left) sum = await download(peer, path, file, left, right);
+      else if (old?.sum === right) sum = await upload(peer, file, path, right);
+      else {
+        conflict = true;
+        continue;
+      }
+    }
+    state.set(path, { key, sum });
+  }
+  return conflict;
+}
+
+function wirelessSession(win, dialog) {
+  let draft;
+  let peer,
+    generation = 0,
+    sync,
+    busy = false;
+  const close = () => {
+    generation++;
+    peer?.close();
+    draft = peer = sync = undefined;
+  };
+  return async (action, value) => {
+    if (action === 'close') return close();
+    if (action === 'devices')
+      return (await cablePhones()).map(({ name, serial }) => ({ name, serial }));
+    if (action === 'usb') {
+      close();
+      const ticket = generation;
+      const link = await openCable(
+        typeof value === 'string' ? value : value.serial,
+        () => ticket === generation
+      );
+      if (ticket !== generation) {
+        link.close();
+        return null;
+      }
+      peer = link;
+      if (value.screen === true) {
+        const offer = await link.wait();
+        if (!offer || link !== peer) return null;
+        link.screen(true);
+      }
+      return { usb: true };
+    }
+    if (action === 'open') {
+      close();
+      const ticket = generation;
+      const list = lanAddresses();
+      const next = await listenWireless(list.includes(value) ? value : list[0]);
+      if (ticket !== generation) {
+        next.close();
+        return null;
+      }
+      peer = next;
+      return { qr: peer.qr, addresses: list };
+    }
+    const link = peer;
+    if (action === 'status') {
+      if (!link || link.closed) return false;
+      const hello = await link.wait();
+      return hello ? { control: hello.control } : false;
+    }
+    if (!link || link.closed) throw Error('Disconnected');
+    if (action === 'wait') return link.wait();
+    if (action === 'screen') return link.screen(value);
+    if (action === 'frame') return link.frame();
+    if (action === 'gesture') return link.gesture(value);
+    if (action === 'stopSync') {
+      sync = undefined;
+      return;
+    }
+    if (!Array.isArray(value) || !value.every(safeName)) throw Error('Invalid path');
+    if (action === 'rename') {
+      if (value.length < 2) throw Error('Invalid path');
+      return link.file('rename', value.slice(0, -1).join('/'), { name: value.at(-1) });
+    }
+    if (action === 'delete' || action === 'mkdir') {
+      if (!value.length) throw Error('Invalid path');
+      return link.file(action, value.join('/'));
+    }
+    const path = value.join('/');
+    if (action === 'list') return (await link.file('list', path)).rows;
+    if (busy) throw Error('Busy');
+    busy = true;
+    try {
+      if (action === 'edit' && value.length) {
+        const name = value.at(-1);
+        if (!/\.(txt|md|json|csv|log|docx|xlsx|pptx|odt|ods)$/i.test(name))
+          throw Error('Unsupported document');
+        const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+        if (!filePaths.length || link !== peer) return false;
+        const file = join(filePaths[0], name);
+        const sum = await download(link, path, file);
+        if (link !== peer) return false;
+        const { shell } = await import('electron');
+        if (await shell.openPath(file)) throw Error('Open failed');
+        if (link !== peer) return false;
+        draft = { path, file, sum };
+        return true;
+      } else if (action === 'save') {
+        if (!draft || draft.path !== path || !(await lstat(draft.file)).isFile())
+          throw Error('Invalid document');
+        await upload(link, draft.file, path, draft.sum);
+        draft = undefined;
+        return true;
+      } else if (action === 'upload') {
+        const { filePaths } = await dialog.showOpenDialog(win, {
+          properties: ['openFile', 'multiSelections'],
+        });
+        for (const file of filePaths) {
+          if (!safeName(basename(file))) throw Error('Invalid name');
+          await upload(link, file, [...value, basename(file)].join('/'));
+        }
+      } else if (action === 'download' && value.length) {
+        const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+        if (filePaths.length) await download(link, path, join(filePaths[0], value.at(-1)));
+      } else if (action === 'sync' || action === 'tick') {
+        if (action === 'sync') {
+          const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+          if (!filePaths.length || link !== peer) return null;
+          sync = { dir: filePaths[0], path, state: new Map() };
+        }
+        if (!sync) return null;
+        const current = sync;
+        const conflict = await reconcile(
+          {
+            file: link.file,
+            get closed() {
+              return link.closed || current !== sync;
+            },
+          },
+          current.dir,
+          current.path,
+          current.state
+        );
+        return { conflict, dir: current.dir };
+      } else throw Error('Invalid action');
+    } finally {
+      busy = false;
+    }
+  };
+}
+
+// Each pairing owns its listener, transfer state and screen stream. Closing one
+// phone must never interrupt another phone's connection.
+export function wirelessBridge(win, dialog, create = () => wirelessSession(win, dialog)) {
+  const sessions = new Map();
+  const close = () => {
+    for (const session of sessions.values()) void session('close');
+    sessions.clear();
+  };
+  win.on('close', close);
+  win.webContents.on('did-start-loading', close);
+  return async (action, value, id = 'default') => {
+    if (action === 'devices')
+      return (await cablePhones()).map(({ name, serial }) => ({ name, serial }));
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id))
+      throw Error('Invalid session');
+    if (action === 'close') {
+      const session = sessions.get(id);
+      sessions.delete(id);
+      return session?.('close');
+    }
+    let session = sessions.get(id);
+    if (!session) {
+      if (!['open', 'usb'].includes(action) || sessions.size >= 12) throw Error('Unavailable');
+      session = create();
+      sessions.set(id, session);
+    }
+    return session(action, value);
+  };
+}

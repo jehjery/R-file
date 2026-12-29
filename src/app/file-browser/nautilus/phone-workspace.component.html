@@ -1,0 +1,328 @@
+<main>
+  <header>
+    @if (folder()) {
+      <button
+        type="button"
+        class="action-button"
+        [disabled]="!parts().length || busy()"
+        [title]="'common.back' | translate"
+        (click)="load(parts().slice(0, -1))"
+      >
+        <mat-icon svgIcon="left-arrow" />
+      </button>
+    } @else if (mode() !== 'choose' && !offer()) {
+      <button
+        type="button"
+        class="action-button"
+        [title]="'common.back' | translate"
+        (click)="choose()"
+      >
+        <mat-icon svgIcon="left-arrow" />
+      </button>
+    } @else {
+      <mat-icon svgIcon="smartphone" data-tone="accent" />
+    }
+    <strong class="truncate"
+      >{{ folder() || ('wireless.title' | translate) }}
+      @for (part of parts(); track $index) {
+        / {{ part }}
+      }
+    </strong>
+    @if (folder()) {
+      <button
+        type="button"
+        class="action-button"
+        [disabled]="busy()"
+        [title]="'common.refresh' | translate"
+        (click)="load()"
+      >
+        <mat-icon svgIcon="refresh" />
+      </button>
+      <button
+        type="button"
+        class="action-button"
+        [title]="'common.show' | translate"
+        (click)="settings.setLayout(settings.layout() === 'grid' ? 'list' : 'grid')"
+      >
+        <mat-icon [svgIcon]="settings.layout() === 'grid' ? 'list' : 'grid'" />
+      </button>
+    }
+    <button
+      class="action-button"
+      [hidden]="!folder()"
+      [attr.aria-pressed]="panel()"
+      [title]="
+        ('wireless.screen' | translate) +
+        ' · ' +
+        ((panel() ? 'common.hide' : 'common.show') | translate)
+      "
+      (click)="togglePanel()"
+    >
+      <mat-icon [svgIcon]="panel() ? 'chevron-right' : 'chevron-left'" />
+    </button>
+    <button class="action-button" [title]="'common.close' | translate" (click)="leave.emit()">
+      <mat-icon svgIcon="close" />
+    </button>
+  </header>
+  @if (folder()) {
+    @if (device() === 'wireless' || offer()?.folder) {
+      <section>
+        <button
+          class="action-button"
+          [disabled]="busy()"
+          [title]="'nautilus.contextMenu.uploadFiles' | translate"
+          (click)="transfer('upload')"
+        >
+          <mat-icon svgIcon="file-arrow-up" />
+        </button>
+        <button
+          class="action-button"
+          [disabled]="busy() || !selected() || selected()?.entry?.IsDir"
+          [title]="'fileBrowser.fileViewer.download' | translate"
+          (click)="transfer('download')"
+        >
+          <mat-icon svgIcon="download" />
+        </button>
+        @if (draft(); as path) {
+          <button [disabled]="busy()" (click)="transfer('save')" [title]="path.join('/')">
+            {{ 'common.save' | translate }} · {{ path.at(-1) }}
+          </button>
+          <button [disabled]="busy()" (click)="draft.set(null)">
+            {{ 'common.cancel' | translate }}
+          </button>
+        } @else if (canEdit()) {
+          <button [disabled]="busy()" (click)="transfer('edit')">
+            {{ 'common.edit' | translate }}
+          </button>
+        }
+        <button [disabled]="busy()" (click)="editing.set('mkdir')">
+          {{ 'nautilus.contextMenu.newFolder' | translate }}
+        </button>
+        <button [disabled]="busy() || !selected()" (click)="editing.set('rename')">
+          {{ 'nautilus.contextMenu.rename' | translate }}
+        </button>
+        <button [disabled]="busy() || !selected()" (click)="editing.set('delete')">
+          {{ 'nautilus.contextMenu.delete' | translate }}
+        </button>
+        <button
+          [disabled]="busy() && !local()"
+          [title]="'treeSidebar.phoneSync' | translate"
+          (click)="transfer(local() ? 'stopSync' : 'sync')"
+        >
+          {{ (local() ? 'treeSync.disconnect' : 'treeSync.title') | translate }}
+        </button>
+      </section>
+      @if (editing(); as edit) {
+        <form class="edit-file" (submit)="$event.preventDefault(); mutate(edit, field.value)">
+          <label [for]="session() + '-edit-name'">{{
+            (edit === 'mkdir'
+              ? 'nautilus.contextMenu.newFolder'
+              : edit === 'rename'
+                ? 'nautilus.contextMenu.rename'
+                : 'nautilus.contextMenu.delete'
+            ) | translate
+          }}</label>
+          <input
+            #field
+            [id]="session() + '-edit-name'"
+            [attr.aria-label]="'common.name' | translate"
+            [hidden]="edit === 'delete'"
+            [required]="edit !== 'delete'"
+            [value]="edit === 'rename' ? selected()?.entry?.Name || '' : ''"
+          />
+          @if (edit === 'delete') {
+            <span>{{ selected()?.entry?.Name }}</span>
+          }
+          <button type="submit" [disabled]="busy()">{{ 'common.confirm' | translate }}</button>
+          <button type="button" (click)="editing.set(null)">
+            {{ 'common.cancel' | translate }}
+          </button>
+        </form>
+      }
+      @if (local()) {
+        <small>{{ local() }} · {{ 'treeSidebar.phoneSync' | translate }}</small>
+      }
+      @if (conflict()) {
+        <small>{{ 'treeSidebar.bothKept' | translate }}</small>
+      }
+    }
+    @if (fileError()) {
+      <small role="alert">{{
+        (device() === 'wireless' || offer()?.folder ? 'common.error' : 'treeSidebar.usbHelp')
+          | translate
+      }}</small>
+    }
+    <div class="phone-files">
+      <app-nautilus-view-pane
+        [externalVolume]="true"
+        [files]="files()"
+        [selection]="selection()"
+        [directoryKey]="parts().join('/')"
+        [paneIndex]="0"
+        [isSplitEnabled]="false"
+        [loading]="busy() && !files().length && !local()"
+        [layout]="settings.layout()"
+        [iconSize]="settings.iconSize()"
+        [listRowHeight]="settings.listRowHeight()"
+        [isDragging]="false"
+        [cutItemPaths]="cut"
+        [starredMode]="false"
+        [sortKey]="settings.sortKey()"
+        [sortDirection]="settings.sortDirection()"
+        [activePaneIndex]="0"
+        [isItemSelectable]="selectable"
+        [isMultiSelectEnabled]="false"
+        (itemClick)="select($event.item)"
+        (clearSelection)="selection.set(cut)"
+        (navigateTo)="activate($event)"
+        (itemKeydown)="key($event.item, $event.event)"
+        (itemNavigation)="select($event.item)"
+        (toggleSort)="settings.toggleSort($event)"
+        (refresh)="load()"
+      />
+    </div>
+  } @else {
+    <div class="empty-state">
+      @if (mode() === 'choose') {
+        <div class="connection-options">
+          <button (click)="cableDevices()">
+            <mat-icon svgIcon="smartphone" data-tone="accent" />{{ 'wireless.cable' | translate }}
+          </button>
+          <button (click)="connect()">
+            <mat-icon svgIcon="mobiledata-arrows" data-tone="purple" />{{
+              'wireless.create_qr' | translate
+            }}
+          </button>
+        </div>
+      } @else if (mode() === 'usb' && !offer()) {
+        @if (waiting()) {
+          <strong>{{ waiting() }}</strong>
+          <p>{{ 'wireless.usb_wait' | translate }}</p>
+        } @else {
+          <section>
+            <strong>{{ 'wireless.cable' | translate }}</strong>
+            <button
+              class="action-button"
+              [title]="'common.refresh' | translate"
+              [disabled]="scanning()"
+              (click)="cableDevices()"
+            >
+              <mat-icon svgIcon="refresh" />
+            </button>
+          </section>
+          @if (scanning()) {
+            <span>{{ 'common.loading' | translate }}</span>
+          } @else {
+            @for (phone of standalone(); track phone.serial) {
+              <button class="cable-device" (click)="connect(undefined, phone)">
+                <mat-icon svgIcon="smartphone" data-tone="accent" /><span
+                  >{{ phone.name }} · {{ phone.serial.slice(-4)
+                  }}<small>R-file ↔ R-file</small></span
+                >
+              </button>
+            }
+            @for (usb of volumes(); track usb.id + usb.volume) {
+              <button class="cable-device" (click)="openVolume.emit(usb)">
+                <mat-icon svgIcon="folder" /><span
+                  >{{ usb.name }}<small>{{ usb.volume || 'USB' }} · MTP</small></span
+                >
+              </button>
+            }
+            @if (!phones().length) {
+              <small>{{ 'wireless.usb_help' | translate }}</small>
+            }
+            @if (!volumes().length && !phones().length) {
+              <small>{{ 'treeSidebar.usbHelp' | translate }}</small>
+            }
+            @if (failed()) {
+              <small role="alert">{{ 'common.error' | translate }}</small>
+            }
+          }
+        }
+      } @else if (qr()) {
+        <img [src]="qr()" [alt]="'wireless.create_qr' | translate" />
+        <p>{{ 'wireless.desktop' | translate }}</p>
+        <section>
+          @for (ip of addresses(); track ip) {
+            <button [disabled]="address() === ip" (click)="connect(ip)">{{ ip }}</button>
+          }
+          <button
+            class="action-button"
+            [title]="'common.refresh' | translate"
+            (click)="connect(address())"
+          >
+            <mat-icon svgIcon="refresh" />
+          </button>
+        </section>
+      } @else if (failed()) {
+        <span role="alert">{{ 'wireless.error' | translate }}</span>
+        <button (click)="connect()">{{ 'common.retry' | translate }}</button>
+      } @else if (offer()) {
+        <span>{{ offer()?.name }}</span>
+        <p>{{ 'wireless.linked' | translate }}</p>
+      } @else {
+        <span>{{ 'common.loading' | translate }}</span>
+      }
+    </div>
+  }
+</main>
+<aside [attr.data-usb-screen]="mirroring() ? '' : null" [hidden]="!panel() || !folder()">
+  <header>
+    <mat-icon svgIcon="smartphone" data-tone="accent" />
+    <strong class="truncate">{{
+      offer()?.name || volume()?.name || ('wireless.screen' | translate)
+    }}</strong>
+    @if (active() || requesting() || mirroring()) {
+      <button (click)="mirroring() ? toggleMirror() : stopScreen()">
+        {{ 'wireless.stop' | translate }}
+      </button>
+    }
+    <button class="action-button" [title]="'common.hide' | translate" (click)="togglePanel()">
+      <mat-icon svgIcon="chevron-right" />
+    </button>
+  </header>
+  <canvas
+    #screen
+    [hidden]="!active()"
+    (wheel)="wheel($event)"
+    (pointerdown)="pointer($event)"
+    (pointercancel)="pointer($event)"
+    (pointerup)="pointer($event)"
+  ></canvas>
+  @if (active()) {
+    <small>{{ (offer()?.control ? 'wireless.touch' : 'wireless.view') | translate }}</small>
+  } @else if (!mirroring()) {
+    <div class="empty-state">
+      <mat-icon svgIcon="smartphone" [attr.data-tone]="offer() || matched() ? 'accent' : 'dim'" />
+      @if (waiting() || requesting()) {
+        <p role="status">
+          {{ (waiting() ? 'wireless.usb_wait' : 'wireless.confirm') | translate }}
+        </p>
+      } @else if (volume() || offer()) {
+        <span>{{
+          offer() || matched()
+            ? mode() === 'qr'
+              ? 'R-file · Wi-Fi'
+              : 'R-file · USB'
+            : scanning()
+              ? ('common.loading' | translate)
+              : 'USB · scrcpy'
+        }}</span>
+        <button
+          data-tone="accent"
+          data-variant="solid"
+          [disabled]="scanning()"
+          (click)="connectScreen()"
+        >
+          {{ (offer() || matched() ? 'treeSync.connect' : 'wireless.connect_screen') | translate }}
+        </button>
+        @if (displayError() || failed()) {
+          <small role="alert">{{ 'wireless.error' | translate }}</small>
+        }
+      } @else {
+        <span>{{ 'wireless.title' | translate }}</span>
+        <small>{{ 'wireless.cable' | translate }} · QR Wi-Fi</small>
+      }
+    </div>
+  }
+</aside>

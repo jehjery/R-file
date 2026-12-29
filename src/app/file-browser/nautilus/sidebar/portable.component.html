@@ -1,0 +1,54 @@
+<header>
+  <button
+    class="action-button"
+    [title]="'common.back' | translate"
+    [disabled]="busy() || parts().length <= (device.volume ? 1 : 0)"
+    (click)="load('')"
+  >
+    <mat-icon svgIcon="left-arrow" />
+  </button>
+  <p class="truncate">{{ device.name }}</p>
+  <button
+    class="action-button"
+    [disabled]="busy()"
+    [title]="'common.refresh' | translate"
+    (click)="load()"
+  >
+    <mat-icon svgIcon="refresh" />
+  </button>
+</header>
+<main>
+  <div class="section-label">{{ parts().join(' / ') }}</div>
+  @if (busy()) {
+    <div class="loading-container">{{ 'common.loading' | translate }}</div>
+  } @else if (error()) {
+    <p role="alert">{{ 'treeSidebar.usbHelp' | translate }}</p>
+  } @else {
+    <div class="form-section">
+      @for (entry of entries(); track $index) {
+        @if (entry.dir) {
+          <button matButton="outlined" (click)="load(entry.name)">
+            <mat-icon data-tone="orange" svgIcon="folder" /><span class="truncate">{{
+              entry.name
+            }}</span>
+          </button>
+        } @else {
+          <div class="card-row-item">
+            <mat-icon data-tone="primary" svgIcon="file" /><span class="truncate">{{
+              entry.name
+            }}</span>
+          </div>
+        }
+      } @empty {
+        <div class="empty-state">
+          <span>{{ 'nautilus.empty.folderEmpty' | translate }}</span>
+        </div>
+      }
+    </div>
+  }
+</main>
+<footer>
+  <button matButton="filled" [disabled]="busy()" (click)="load(undefined, true)">
+    File Explorer</button
+  ><button matButton="outlined" mat-dialog-close>{{ 'common.close' | translate }}</button>
+</footer>

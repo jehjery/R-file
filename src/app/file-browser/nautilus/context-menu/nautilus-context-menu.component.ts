@@ -195,6 +195,7 @@ export class NautilusContextMenuComponent {
     this.syncPanel.set({ folders: [], history: [] });
     const dialog = this.dialog.open(this.syncTemplate(), {
       id: 'rfile-device-sync',
+      autoFocus: 'dialog',
       width: '560px',
       maxWidth: '94vw',
     });

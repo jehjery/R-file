@@ -9,6 +9,7 @@ $outputFile = [IO.Path]::GetFullPath($Output)
 if ($payload.LinkType -or !(Test-Path -LiteralPath (Join-Path $payload.FullName 'RCloneTree.exe'))) {
     throw 'The Windows runtime is missing.'
 }
+& (Join-Path $PSScriptRoot 'build-phone.ps1') -AppDir (Join-Path $payload.FullName 'resources/app')
 $entries = @(Get-ChildItem -LiteralPath $payload.FullName -Recurse -Force)
 if ($entries | Where-Object LinkType) { throw 'Installer payload contains a link.' }
 

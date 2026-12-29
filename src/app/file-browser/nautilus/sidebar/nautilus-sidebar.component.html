@@ -12,17 +12,6 @@
       >
         <mat-icon svgIcon="search"></mat-icon>
       </button>
-      @if (showDeviceSync()) {
-        <button
-          type="button"
-          class="action-button"
-          [title]="'treeSync.title' | translate"
-          [attr.aria-label]="'treeSync.title' | translate"
-          (click)="showSyncFolders.emit()"
-        >
-          <mat-icon svgIcon="sync"></mat-icon>
-        </button>
-      }
     </div>
     <div class="header-center">
       <span>{{ title() | translate }}</span>
@@ -46,85 +35,109 @@
 
   <div class="nautilus-scroll-content">
     <div class="sidebar-nav">
-      <!-- Starred -->
-      <button
-        class="sidebar-item"
-        data-sidebar-starred="true"
-        [class.selected]="starredMode()"
-        [attr.aria-current]="starredMode() || null"
-        [class.drag-over]="isDragging() && hoveredSidebarItem() === 'starred'"
-        (click)="starredSelected.emit()"
-        (dragover)="$event.preventDefault()"
-        (drop)="droppedToStarred.emit($event)"
-        [cdkContextMenuTriggerFor]="sidebarStarredMenu"
-        (cdkContextMenuOpened)="menuCtrl.reset()"
-      >
-        <mat-icon svgIcon="star"></mat-icon>
-        <span>{{ 'nautilus.titles.starred' | translate }}</span>
-      </button>
-
-      @if (trash && !isPickerMode()) {
-        <button type="button" class="sidebar-item" (click)="openTrash()">
-          <mat-icon svgIcon="trash"></mat-icon><span>{{ 'rfileBin.title' | translate }}</span>
-        </button>
-      }
-      <hr class="sidebar-rule" />
-
-      <!-- Bookmarks -->
-      <div class="sidebar-section-header">
-        {{ 'nautilus.titles.bookmarks' | translate }}
-      </div>
-
-      <div
-        class="bookmark-drop-reveal"
-        [class.expanded]="canBookmarkDrag() && !isPickerMode()"
-        [attr.aria-hidden]="!canBookmarkDrag() || isPickerMode()"
-      >
-        <div class="bookmark-drop-clip">
-          <div
-            class="bookmark-drop-target"
-            [attr.data-sidebar-bookmarks-header]="
-              canBookmarkDrag() && !isPickerMode() ? 'true' : null
-            "
-            [class.drag-over]="hoveredSidebarItem() === 'bookmarks-header'"
-          >
-            <mat-icon svgIcon="bookmark"></mat-icon>
-            <span>{{ 'nautilus.bookmarks.dropHint' | translate }}</span>
-          </div>
-        </div>
-      </div>
-
-      @for (item of bookmarkViewModels(); track item.key) {
+      <section class="sidebar-shortcuts" [attr.aria-label]="'nautilus.titles.files' | translate">
         <button
-          class="sidebar-item"
-          [attr.data-sidebar-bookmark-key]="getItemKey(item.bm)"
-          [class.selected]="item.key === activeBookmarkKey()"
-          [attr.aria-current]="item.key === activeBookmarkKey() || null"
-          [class.drag-over]="
-            isDragging() && hoveredSidebarItem() === 'bookmark:' + getItemKey(item.bm)
-          "
-          (click)="onOpenBookmark(item.bm)"
+          type="button"
+          class="sidebar-shortcut"
+          data-sidebar-starred="true"
+          [class.selected]="starredMode()"
+          [attr.aria-current]="starredMode() || null"
+          [class.drag-over]="isDragging() && hoveredSidebarItem() === 'starred'"
+          (click)="starredSelected.emit()"
           (dragover)="$event.preventDefault()"
-          (drop)="droppedToBookmark.emit({ event: $event, target: item.bm })"
-          [cdkContextMenuTriggerFor]="sidebarBookmarkMenu"
+          (drop)="droppedToStarred.emit($event)"
+          [cdkContextMenuTriggerFor]="sidebarStarredMenu"
           (cdkContextMenuOpened)="menuCtrl.reset()"
-          [cdkContextMenuTriggerData]="{ $implicit: item.bm }"
+          [title]="'nautilus.titles.starred' | translate"
+          [attr.aria-label]="'nautilus.titles.starred' | translate"
         >
-          <mat-icon
-            [svgIcon]="
-              item.bm.meta.remoteType ? iconService.getIconName(item.bm.meta.remoteType) : 'folder'
-            "
-          ></mat-icon>
-          <span>{{ item.bm.entry.Name }}</span>
+          <mat-icon data-tone="yellow" svgIcon="star"></mat-icon>
+          <span>{{ 'nautilus.titles.starred' | translate }}</span>
         </button>
-      } @empty {
-        <p class="empty-hint">{{ 'nautilus.bookmarks.emptyHint' | translate }}</p>
-      }
 
+        @if (showDeviceSync() && !isPickerMode()) {
+          <button
+            type="button"
+            class="sidebar-shortcut"
+            [title]="
+              (mobileWireless?.openWireless ? 'treeSync.title' : 'treeSync.folders') | translate
+            "
+            [attr.aria-label]="
+              (mobileWireless?.openWireless ? 'treeSync.title' : 'treeSync.folders') | translate
+            "
+            (click)="showSyncFolders.emit()"
+          >
+            <mat-icon data-tone="accent" svgIcon="sync"></mat-icon>
+            <span>{{
+              (mobileWireless?.openWireless ? 'treeSync.title' : 'treeSync.folders') | translate
+            }}</span>
+          </button>
+        }
+
+        @if (!isPickerMode() && (supportsPortable || mobileWireless?.openWireless)) {
+          <button
+            type="button"
+            class="sidebar-shortcut"
+            [title]="
+              (mobileWireless?.openWireless ? 'treeSync.connect' : 'wireless.title') | translate
+            "
+            [attr.aria-label]="
+              (mobileWireless?.openWireless ? 'treeSync.connect' : 'wireless.title') | translate
+            "
+            (click)="openPortable()"
+          >
+            <mat-icon data-tone="accent" svgIcon="smartphone"></mat-icon>
+            <span
+              >{{
+                (mobileWireless?.openWireless ? 'treeSync.connect' : 'wireless.title') | translate
+              }}
+              @if (mobileWireless?.wirelessStatus) {
+                <br /><small
+                  >{{
+                    (mobileLink() === 'offline'
+                      ? 'wireless.offline'
+                      : mobileLink() === 'waiting'
+                        ? 'treeSync.waiting'
+                        : 'treeSync.connected'
+                    ) | translate
+                  }}
+                  @if (mobileLink() === 'USB' || mobileLink() === 'Wi-Fi') {
+                    · {{ mobileLink() }}
+                  }
+                </small>
+              }
+            </span>
+          </button>
+        }
+
+        @if (trash && !isPickerMode()) {
+          <button
+            type="button"
+            class="sidebar-shortcut"
+            [title]="'rfileBin.title' | translate"
+            [attr.aria-label]="'rfileBin.title' | translate"
+            (click)="openTrash()"
+          >
+            <mat-icon data-tone="warn" svgIcon="trash"></mat-icon
+            ><span>{{ 'rfileBin.title' | translate }}</span>
+          </button>
+        }
+      </section>
       @for (group of localGroups(); track group.title) {
         @if (group.entries.length) {
           <hr class="sidebar-rule" />
-          <div class="sidebar-section-header">{{ group.title | translate }}</div>
+          <div class="sidebar-section-header">
+            {{ group.title | translate }}
+            @if (group.disk && supportsPortable && !isPickerMode()) {
+              <button
+                class="action-button ml-auto"
+                [title]="'common.refresh' | translate"
+                (click)="refreshStorage.set(refreshStorage() + 1)"
+              >
+                <mat-icon svgIcon="refresh" />
+              </button>
+            }
+          </div>
           @for (drive of group.entries; track drive.name) {
             <ng-container
               [ngTemplateOutlet]="remoteItem"
@@ -135,6 +148,32 @@
               }"
             ></ng-container>
           }
+        }
+      }
+      @if (!isPickerMode()) {
+        @for (c of linkedPhones(); track c.id) {
+          <button
+            class="sidebar-item"
+            [title]="c.name + ' · ' + (c.transport === 'usb' ? 'USB' : 'Wi-Fi')"
+            (click)="phoneSelected.emit({ session: c.id })"
+          >
+            <mat-icon data-tone="purple" svgIcon="smartphone" /><span class="truncate">{{
+              c.name
+            }}</span>
+            <small class="ml-auto">{{ c.transport === 'usb' ? 'USB' : 'Wi-Fi' }}</small>
+          </button>
+        }
+        @for (device of availableVolumes(); track device.id + device.volume) {
+          <button
+            class="sidebar-item"
+            [title]="device.name + ' · ' + device.volume"
+            (click)="openPortable(device)"
+          >
+            <mat-icon data-tone="purple" svgIcon="smartphone" /><span class="truncate">{{
+              device.name
+            }}</span>
+            <small class="ml-auto">USB</small>
+          </button>
         }
       }
 
@@ -216,11 +255,7 @@
 <ng-template #remoteItem let-folder="folder" let-remote="remote" let-icon="icon" let-label="label">
   @let path = folder?.entry?.Path ?? '';
   @let opened = branch(remote, path);
-  @let current =
-    nautilusRemote()?.name === remote.name &&
-    currentPath() === path &&
-    !starredMode() &&
-    !anyBookmarkSelected();
+  @let current = nautilusRemote()?.name === remote.name && currentPath() === path && !starredMode();
   @let info = usage().get(branchKey(remote, path));
   <div class="tree-node">
     <div class="tree-row" [attr.data-size-key]="branchKey(remote, path)">
@@ -252,7 +287,8 @@
           (click)="selectFolder(remote, path)"
           (auxclick)="$event.button === 1 && bookmarkOpenedInNewTab.emit(folder)"
         >
-          <mat-icon svgIcon="folder"></mat-icon><span class="item-label">{{ label }}</span>
+          <mat-icon data-tone="orange" svgIcon="folder"></mat-icon
+          ><span class="item-label">{{ label }}</span>
         </button>
       } @else {
         <button
@@ -270,7 +306,10 @@
           (cdkContextMenuOpened)="menuCtrl.reset()"
           [cdkContextMenuTriggerData]="{ $implicit: remote }"
         >
-          <mat-icon [svgIcon]="icon"></mat-icon>
+          <mat-icon
+            [attr.data-tone]="!remote.isLocal ? 'accent' : icon === 'folder' ? 'orange' : 'primary'"
+            [svgIcon]="icon"
+          ></mat-icon>
           <span class="item-label">
             {{ label | translate }}
           </span>
@@ -411,66 +450,6 @@
           <span class="item-label">{{ 'nautilus.contextMenu.openNewTab' | translate }}</span>
         </button>
         <button class="menu-item" cdkMenuItem (click)="onOpenRemoteInNewWindow(remote)">
-          <span class="item-label">{{ 'nautilus.contextMenu.openNewWindow' | translate }}</span>
-        </button>
-      </div>
-    </div>
-  </div>
-</ng-template>
-
-<ng-template #sidebarBookmarkMenu let-bookmark>
-  <div
-    class="material-context-menu sliding-container sidebar-sliding-container"
-    cdkMenu
-    [style.height.px]="menuCtrl.contextMenuHeight()"
-    [appSlidingMenu]="menuCtrl.currentMenuView()"
-  >
-    <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
-      <!-- Main Page -->
-      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
-        <button
-          class="menu-item space-between"
-          appPersistentMenuItem
-          data-slide-menu="open"
-          (cdkMenuItemTriggered)="menuCtrl.openSubmenu()"
-        >
-          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
-          <mat-icon svgIcon="chevron-right"></mat-icon>
-        </button>
-        <mat-divider></mat-divider>
-        <button class="menu-item" cdkMenuItem (click)="requestProperties.emit(bookmark)">
-          <span class="item-label">{{ 'nautilus.contextMenu.properties' | translate }}</span>
-        </button>
-        <mat-divider></mat-divider>
-        <button
-          class="menu-item danger-item"
-          cdkMenuItem
-          (click)="requestBookmarkRemoval.emit(bookmark)"
-        >
-          <span class="item-label">{{ 'nautilus.contextMenu.removeBookmark' | translate }}</span>
-        </button>
-      </div>
-
-      <!-- Open Submenu Page -->
-      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
-        <button
-          class="menu-item centered-item"
-          appPersistentMenuItem
-          data-slide-menu="back"
-          (cdkMenuItemTriggered)="menuCtrl.goBack()"
-        >
-          <span class="item-label">{{ 'common.back' | translate }}</span>
-        </button>
-
-        <mat-divider></mat-divider>
-
-        <button class="menu-item" cdkMenuItem (click)="onOpenBookmark(bookmark)">
-          <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
-        </button>
-        <button class="menu-item" cdkMenuItem (click)="onOpenBookmarkInNewTab(bookmark)">
-          <span class="item-label">{{ 'nautilus.contextMenu.openNewTab' | translate }}</span>
-        </button>
-        <button class="menu-item" cdkMenuItem (click)="onOpenBookmarkInNewWindow(bookmark)">
           <span class="item-label">{{ 'nautilus.contextMenu.openNewWindow' | translate }}</span>
         </button>
       </div>

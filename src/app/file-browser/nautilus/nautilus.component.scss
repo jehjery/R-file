@@ -14,7 +14,7 @@
   padding-right: env(safe-area-inset-right);
 
   @media (max-width: 679px) {
-    --sidebar-width: unset;
+    --sidebar-width: min(85vw, 22rem);
   }
 }
 

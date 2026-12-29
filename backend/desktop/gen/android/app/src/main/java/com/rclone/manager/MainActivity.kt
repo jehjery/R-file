@@ -41,6 +41,19 @@ internal fun sharedTextFileName(subject: String?): String {
 }
 
 class MainActivity : TauriActivity() {
+  @JavascriptInterface
+  fun wirelessStatus(): String {
+    val service = WirelessService.active ?: return "offline"
+    return if (!service.connected) "waiting" else if (service.usb) "USB" else "Wi-Fi"
+  }
+
+  @JavascriptInterface
+  fun openWireless() {
+    val host = current?.get() ?: return
+    host.runOnUiThread {
+      if (isInForeground()) host.startActivity(Intent(host, WirelessActivity::class.java))
+    }
+  }
 
   companion object {
     @Volatile
@@ -53,6 +66,10 @@ class MainActivity : TauriActivity() {
     private var current: WeakReference<MainActivity>? = null
 
     /** Whether the user is looking at the app: its activity is in front, with the screen on. */
+    internal fun focusedForInput() = current?.get()?.inputFocused == true
+
+    internal fun foregroundHost(): MainActivity? = current?.get()?.takeIf { isInForeground() }
+
     fun isInForeground(): Boolean =
       current?.get()?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
 
@@ -114,9 +131,8 @@ class MainActivity : TauriActivity() {
 
     RcloneSafBridge.ensureInitialized(applicationContext)
 
-    // Request permissions and clean up temporary cache directories only on clean cold start
+    // Clean up temporary cache directories only on a cold start.
     if (savedInstanceState == null) {
-      requestAppPermissions()
       cleanupTempDirs()
     }
 
@@ -154,7 +170,16 @@ class MainActivity : TauriActivity() {
     return super.isChangingConfigurations()
   }
 
+  @Volatile internal var inputFocused = false
+    private set
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    inputFocused = hasFocus
+  }
+
   override fun onPause() {
+    inputFocused = false
     super.onPause()
     // Hides the page, which fires visibilitychange and slows the status polling, without
     // pausing JavaScript. Wry only does this for the WebView it created, not for one that
@@ -164,6 +189,11 @@ class MainActivity : TauriActivity() {
     if (!RcloneKeepAliveService.isRunning()) {
       appWebView?.pauseTimers()
     }
+  }
+
+  override fun onPostResume() {
+    super.onPostResume()
+    WirelessService.active?.promptIfReady()
   }
 
   override fun onResume() {
@@ -718,34 +748,4 @@ class MainActivity : TauriActivity() {
   // Storage permission & asset helpers (unchanged from original)
   // ---------------------------------------------------------------------------
 
-  private fun requestAppPermissions() {
-    val runtimePermissions = mutableListOf<String>()
-
-    val lanPermission = "android.permission.ACCESS_LOCAL_NETWORK"
-    if (Build.VERSION.SDK_INT >= 37 &&
-        checkSelfPermission(lanPermission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      runtimePermissions.add(lanPermission)
-    }
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-        runtimePermissions.add(android.Manifest.permission.POST_NOTIFICATIONS)
-      }
-    }
-
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-      if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-        runtimePermissions.add(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-      }
-      if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-        runtimePermissions.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-      }
-    }
-
-    if (runtimePermissions.isNotEmpty()) {
-      requestPermissions(runtimePermissions.toTypedArray(), 100)
-    }
-    // All files access on Android 11+ is asked for from a banner (requestAllFilesAccess) instead
-    // of opening the system settings on every start until it is granted.
-  }
 }

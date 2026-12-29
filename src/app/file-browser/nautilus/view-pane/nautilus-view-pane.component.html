@@ -155,7 +155,11 @@
                   @if (!item.entry.IsDir) {
                     {{ item.entry.Size | formatFileSize }} ·
                   }
-                  {{ item.entry.ModTime | formatRelativeDate }}
+                  {{
+                    externalVolume() && !item.entry.ModTime
+                      ? '—'
+                      : (item.entry.ModTime | formatRelativeDate)
+                  }}
                 </span>
               </div>
               @let share = getShareInfo(item);
@@ -223,7 +227,11 @@
             </div>
           </th>
           <td mat-cell *matCellDef="let item">
-            {{ item.entry.ModTime | formatRelativeDate }}
+            {{
+              externalVolume() && !item.entry.ModTime
+                ? '—'
+                : (item.entry.ModTime | formatRelativeDate)
+            }}
           </td>
         </ng-container>
 

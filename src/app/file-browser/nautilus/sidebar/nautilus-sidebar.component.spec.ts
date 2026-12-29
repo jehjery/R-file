@@ -84,7 +84,6 @@ describe('NautilusSidebarComponent', () => {
     fixture.componentRef.setInput('starredMode', false);
     fixture.componentRef.setInput('localDrives', [home]);
     fixture.componentRef.setInput('cloudRemotes', [drive]);
-    fixture.componentRef.setInput('bookmarks', [docs]);
     fixture.componentRef.setInput('title', 'Files');
     fixture.componentRef.setInput('isDragging', false);
     fixture.componentRef.setInput('currentPath', '');
@@ -100,6 +99,45 @@ describe('NautilusSidebarComponent', () => {
   const remoteItem = (name: string): HTMLElement => one(`[data-sidebar-remote-name="${name}"]`);
   const current = (): HTMLElement[] => [...el().querySelectorAll<HTMLElement>('[aria-current]')];
 
+  it('opens the phone connection chooser without calling the USB helper', async () => {
+    const selected = vi.fn();
+    fixture.componentInstance.phoneSelected.subscribe(selected);
+    await fixture.componentInstance.openPortable();
+    expect(selected).toHaveBeenCalledWith('wireless');
+    expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+  });
+
+  it('opens a single USB pane and falls back to browsing when the native helper fails', async () => {
+    const device = { id: 'usb', name: 'Redmi', volume: 'Tệp', total: 100, free: 50 };
+    const dockPhone = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error());
+    const modal = TestBed.inject(MatDialog);
+    vi.stubGlobal('treeFiles', { dockPhone });
+    try {
+      const selection = vi.fn();
+      fixture.componentInstance.phoneSelected.subscribe(selection);
+      await fixture.componentInstance.openPortable(device);
+      expect(selection).toHaveBeenCalledWith(device);
+      expect(dockPhone).not.toHaveBeenCalled();
+      await fixture.componentInstance.mirror(device);
+      expect(dockPhone).toHaveBeenCalledWith(
+        'usb',
+        'Tệp',
+        expect.any(String),
+        expect.any(String),
+        expect.any(String),
+        expect.objectContaining({ syncHelp: expect.any(String) })
+      );
+      expect(modal.open).not.toHaveBeenCalled();
+      await fixture.componentInstance.mirror(device);
+      expect(modal.open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: device })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers quick add even before the first cloud drive, outside picker mode', () => {
     fixture.componentRef.setInput('cloudRemotes', []);
     fixture.detectChanges();
@@ -111,18 +149,58 @@ describe('NautilusSidebarComponent', () => {
     expect(el().querySelector(button)).toBeNull();
   });
 
-  it('places device sync next to search in the upper-left sidebar header', () => {
+  it('places sync in the two-column shortcuts and removes the bookmarks section', () => {
     const open = vi.fn();
     fixture.componentInstance.showSyncFolders.subscribe(open);
-    expect(el().querySelector('[aria-label="treeSync.title"]')).toBeNull();
+    expect(el().querySelector('[aria-label="treeSync.folders"]')).toBeNull();
     fixture.componentRef.setInput('showDeviceSync', true);
     fixture.detectChanges();
-    const sync = one('.header-start button[aria-label="treeSync.title"]');
-    expect(sync.previousElementSibling?.getAttribute('aria-label')).toBe(
-      'nautilus.sidebar.toggleSearch'
-    );
+    const shortcuts = [...el().querySelectorAll<HTMLButtonElement>('.sidebar-shortcuts > button')];
+    expect(shortcuts.map(button => button.getAttribute('aria-label'))).toEqual([
+      'nautilus.titles.starred',
+      'treeSync.folders',
+    ]);
+    expect(el().textContent).not.toMatch(/nautilus\.titles\.bookmarks|Dấu trang|Bookmarks/i);
+    expect(el().querySelector('.header-start button[aria-label="treeSync.folders"]')).toBeNull();
+    const sync = one('.sidebar-shortcuts button[aria-label="treeSync.folders"]');
     sync.click();
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('opens connection and multi-device sync from mobile shortcuts without a separate QR row', () => {
+    const openWireless = vi.fn();
+    vi.stubGlobal('__rclone__', { openWireless });
+    const mobile = TestBed.createComponent(NautilusSidebarComponent);
+    try {
+      mobile.componentRef.setInput('isMobile', true);
+      mobile.componentRef.setInput('nautilusRemote', drive);
+      mobile.componentRef.setInput('starredMode', false);
+      mobile.componentRef.setInput('localDrives', [home]);
+      mobile.componentRef.setInput('cloudRemotes', []);
+      mobile.componentRef.setInput('title', 'Files');
+      mobile.componentRef.setInput('isDragging', false);
+      mobile.componentRef.setInput('showDeviceSync', true);
+      const sync = vi.fn();
+      mobile.componentInstance.showSyncFolders.subscribe(sync);
+      mobile.detectChanges();
+      const root = mobile.nativeElement as HTMLElement;
+      const connect = root.querySelector<HTMLButtonElement>(
+        '.sidebar-shortcut[aria-label="treeSync.connect"]'
+      );
+      const syncButton = root.querySelector<HTMLButtonElement>(
+        '.sidebar-shortcut[aria-label="treeSync.title"]'
+      );
+      expect(connect).not.toBeNull();
+      expect(syncButton).not.toBeNull();
+      connect?.click();
+      syncButton?.click();
+      expect(openWireless).toHaveBeenCalledOnce();
+      expect(sync).toHaveBeenCalledOnce();
+      expect(root.querySelector('[aria-label="wireless.scan"]')).toBeNull();
+    } finally {
+      mobile.destroy();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows live move progress and hides background size probes', () => {
@@ -201,11 +279,11 @@ describe('NautilusSidebarComponent', () => {
     expect(current()).toEqual([one('[data-sidebar-starred]')]);
   });
 
-  it('marks the bookmark of the open folder instead of its remote', () => {
-    fixture.componentRef.setInput('currentPath', 'Documents');
+  it('marks the current drive without displaying a bookmarks section', () => {
     fixture.detectChanges();
 
-    expect(current()).toEqual([one('[data-sidebar-bookmark-key]')]);
+    expect(current()).toEqual([remoteItem('gdrive')]);
+    expect(el().querySelector('.sidebar-shortcut[aria-label*="bookmark"]')).toBeNull();
   });
 
   it('marks nothing as current when no location is open', () => {

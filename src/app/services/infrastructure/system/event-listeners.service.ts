@@ -240,6 +240,17 @@ export class EventListenersService extends TauriBaseService {
     return this.listenToEvent<BandwidthLimitResponse>(BANDWIDTH_LIMIT_CHANGED);
   }
 
+  windowsDevicesChanged(): Observable<void> {
+    return new Observable<void>(subscriber => {
+      const bridge = (
+        globalThis as typeof globalThis & {
+          treeFiles?: { onDevicesChanged?: (notify: () => void) => () => void };
+        }
+      ).treeFiles;
+      return bridge?.onDevicesChanged?.(() => subscriber.next());
+    });
+  }
+
   listenToBrowse(): Observable<string> {
     return this.listenToEvent<string>(BROWSE);
   }

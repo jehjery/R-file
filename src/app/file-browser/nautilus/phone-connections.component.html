@@ -1,0 +1,69 @@
+<header>
+  <mat-icon svgIcon="smartphone" />
+  <span>{{ 'wireless.title' | translate }}</span>
+  <button
+    class="action-button"
+    [title]="('common.create' | translate) + ' · ' + ('wireless.title' | translate)"
+    (click)="add()"
+  >
+    <mat-icon svgIcon="plus" />
+  </button>
+  <button class="action-button" [title]="'common.close' | translate" (click)="leave.emit()">
+    <mat-icon svgIcon="close" />
+  </button>
+</header>
+@if (!selected()) {
+  <nav [attr.aria-label]="'wireless.title' | translate">
+    @for (c of connections(); track c.id) {
+      <div class="phone-row">
+        <mat-icon svgIcon="smartphone" [attr.data-tone]="connected(c) ? 'accent' : 'dim'" />
+        <span class="truncate">{{ c.name || ('common.create' | translate) }}</span>
+        <small>{{
+          c.transport === 'usb' ? 'USB' : c.transport === 'qr' ? 'Wi-Fi' : 'QR / USB'
+        }}</small>
+        <small>{{
+          (connected(c)
+            ? 'treeSync.connected'
+            : c.transport === 'new'
+              ? 'treeSync.waiting'
+              : 'wireless.offline'
+          ) | translate
+        }}</small>
+        @if (c.transport === 'new') {
+          <button (click)="selected.set(c.id)">{{ 'treeSync.connect' | translate }}</button>
+        }
+        <button class="ml-auto" [title]="c.name" (click)="remove(c.id)">
+          {{ (c.transport === 'new' ? 'common.cancel' : 'wireless.disconnect') | translate }}
+        </button>
+      </div>
+    }
+    @for (v of available(); track v.id + v.volume) {
+      <div class="phone-row">
+        <mat-icon svgIcon="smartphone" /><span class="truncate">{{ v.name }}</span
+        ><small>USB · MTP</small>
+        <button class="ml-auto" (click)="openVolume(v); selected.set(null)">
+          {{ 'treeSync.connect' | translate }}
+        </button>
+      </div>
+    }
+    @if (!connections().length && !available().length) {
+      <div class="empty-state">
+        <mat-icon svgIcon="smartphone" /><span>{{ 'wireless.offline' | translate }}</span
+        ><button (click)="add()">+ {{ 'wireless.cable' | translate }} · QR Wi-Fi</button>
+      </div>
+    }
+  </nav>
+}
+@for (c of connections(); track c.id) {
+  <app-phone-workspace
+    [hidden]="selected() !== c.id"
+    [visible]="!!request() && selected() === c.id"
+    [session]="c.id"
+    [device]="c.device"
+    [volumes]="volumes()"
+    (connection)="update(c.id, $event)"
+    (openVolume)="openVolume($event, c.transport === 'new' ? c.id : undefined)"
+    (mirror)="mirror.emit($event)"
+    (leave)="c.transport === 'new' ? remove(c.id) : selected.set(null)"
+  />
+}

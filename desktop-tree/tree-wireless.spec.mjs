@@ -1,0 +1,230 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { connect } from 'node:tls';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { lanAddresses, listenWireless } from './tree-wireless.mjs';
+import { upload, download, reconcile } from './tree-wireless-transfer.mjs';
+
+test('prefers Wi-Fi, ignores public, loopback and IPv6 addresses', () => {
+  const addr = address => ({ address, family: 'IPv4' });
+  assert.deepEqual(
+    lanAddresses({
+      Ethernet: [addr('172.16.4.2'), addr('8.8.8.8')],
+      'Wi-Fi': [
+        addr('192.168.10.2'),
+        addr('127.0.0.1'),
+        { ...addr('10.0.0.1'), internal: true },
+        { family: 'IPv6', address: '::1' },
+      ],
+    }),
+    ['192.168.10.2', '172.16.4.2']
+  );
+});
+async function joinDevice(t, peer, control, valid = true) {
+  const [, host, port, pin, secret] = peer.qr.split('|');
+
+  const client = connect({ host, port: Number(port), rejectUnauthorized: false });
+  t.after(() => client.destroy());
+  await once(client, 'secureConnect');
+  assert.equal(client.getPeerCertificate().fingerprint256.replaceAll(':', '').toLowerCase(), pin);
+  client.write(
+    JSON.stringify({
+      type: 'hello',
+      secret: valid ? secret : 'bad',
+      name: 'Redmi',
+      control,
+      manual: control,
+    }) + '\n'
+  );
+  return client;
+}
+
+test(
+  'USB forwards taps and swipes only within the display and ends pending waits',
+  { skip: process.platform !== 'win32', timeout: 25000 },
+  async t => {
+    const peer = await listenWireless('127.0.0.1');
+    t.after(() => peer.close());
+    const offer = peer.wait();
+    const client = await joinDevice(t, peer, true);
+    const lines = createInterface({ input: client })[Symbol.asyncIterator]();
+    assert.equal((await lines.next()).value, 'OK');
+    assert.equal((await offer).control, true);
+    assert.equal(peer.frame(), null);
+    peer.gesture([0, 0, 1, 1, 80]);
+    peer.screen(true);
+    assert.deepEqual(JSON.parse((await lines.next()).value), { type: 'screen', id: 1 });
+    const frame = peer.frame();
+    for (const id of [0, 1])
+      client.write(JSON.stringify({ type: 'frame', id, key: true, time: id, data: 'YWJj' }) + '\n');
+    assert.equal((await frame).time, 1);
+    for (const invalid of [
+      null,
+      [],
+      [0, 0, 1, 1],
+      [-0.1, 0, 0, 0, 250],
+      [1, 1, 1.2, 0, 100],
+      [0, 0, 1, 1, NaN],
+    ])
+      peer.gesture(invalid);
+    for (const data of [
+      [0.4, 0.5, 0.4, 0.5, 50],
+      [0, 1, 1, 0, 387],
+    ]) {
+      peer.gesture(data);
+      const [x, y, u, v, ms] = data;
+      assert.deepEqual(JSON.parse((await lines.next()).value), {
+        type: 'tap',
+        id: 1,
+        x,
+        y,
+        u,
+        v,
+        ms,
+      });
+    }
+    client.write(JSON.stringify({ type: 'pong', control: false }) + '\n');
+    const ack = peer.frame();
+    client.write(JSON.stringify({ type: 'frame', id: 1, key: true, time: 2, data: 'YWJj' }) + '\n');
+    await ack;
+    assert.equal((await peer.wait()).control, false);
+    peer.gesture([0, 0, 1, 1, 100]);
+    const pending = peer.frame();
+    peer.screen(false);
+    assert.equal(await pending, null);
+    assert.deepEqual(JSON.parse((await lines.next()).value), { type: 'screen', id: 0 });
+    assert.equal(peer.closed, false);
+    peer.gesture([0, 0, 1, 1, 80]);
+    peer.screen(true);
+    assert.deepEqual(JSON.parse((await lines.next()).value), { type: 'screen', id: 2 });
+    const denied = peer.frame();
+    client.write(JSON.stringify({ type: 'screen', id: 2 }) + '\n');
+    assert.equal(await denied, null);
+    assert.equal(peer.closed, false);
+    peer.screen(true);
+    const last = peer.frame();
+    peer.close();
+    assert.equal(await last, null);
+    assert.equal(await peer.wait(), null);
+  }
+);
+
+test(
+  'single use QR, invalid secret, viewing without control, channel cleanup and expiry',
+  { skip: process.platform !== 'win32' || !lanAddresses().length, timeout: 25000 },
+  async t => {
+    const peer = await listenWireless(lanAddresses()[0]);
+    t.after(() => peer.close());
+    const host = lanAddresses()[0];
+    const fail = await joinDevice(t, peer, false, false);
+    await once(fail, 'close');
+    const client = await joinDevice(t, peer, false);
+    const lines = createInterface({ input: client })[Symbol.asyncIterator]();
+    assert.equal((await lines.next()).value, 'OK');
+    assert.deepEqual(await peer.wait(), {
+      name: 'Redmi',
+      control: false,
+      folder: '',
+      manual: false,
+    });
+    peer.screen(true);
+    await assert.rejects(peer.file('list', ''));
+    peer.gesture([0, 0, 1, 1, 100]);
+    const next = peer.frame();
+    for (const key of [false, true])
+      client.write(JSON.stringify({ type: 'frame', time: 100, data: 'YWJj', key }) + '\n');
+    assert.deepEqual(await next, { key: true, time: 100, data: Buffer.from('abc') });
+    const last = peer.frame();
+    client.end();
+    await once(client, 'close');
+    assert.equal(await last, null);
+    peer.close();
+    assert.equal(await peer.wait(), null);
+    const exp = await listenWireless(host, 150);
+    assert.equal(await exp.wait(), null);
+    assert.equal(exp.closed, true);
+  }
+);
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+function phone() {
+  const rows = new Map();
+  let pending = null,
+    version = 0;
+  const set = (key, data) => rows.set(key, { data: Buffer.from(data), time: ++version });
+  return {
+    set,
+    rows,
+    async file(action, path, value) {
+      const current = rows.get(path)?.data;
+      switch (action) {
+        case 'list':
+          return {
+            rows: [...rows].map(([name, row]) => ({
+              name,
+              size: row.data.length,
+              time: row.time,
+              dir: false,
+            })),
+          };
+        case 'hash':
+          return { hash: digest(current) };
+        case 'read':
+          return { data: current.subarray(value.offset, value.offset + 196608).toString('base64') };
+        case 'begin':
+          assert.equal(value.expected, current ? digest(current) : '');
+          pending = [];
+          break;
+        case 'write':
+          pending.push(Buffer.from(value.data, 'base64'));
+          break;
+        case 'finish':
+          assert.equal(value.hash, digest(Buffer.concat(pending)));
+          set(path, Buffer.concat(pending));
+          pending = null;
+          break;
+        case 'abort':
+          pending = null;
+          break;
+        default:
+          assert.fail(action);
+      }
+    },
+  };
+}
+test('two-way missing files, byte boundaries, changed files, conflicting edits and traversal', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-transfer-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone(),
+    state = new Map();
+  const local = join(dir, 'Tân.txt');
+  const other = join(dir, 'b.bin');
+  await writeFile(local, 'Windows');
+  remote.set('b.bin', Buffer.alloc(196608, 42));
+  remote.set('zero', '');
+  remote.set('../bad.txt', 'ignored');
+  remote.set('nul.txt', 'ignored');
+  assert.equal(await reconcile(remote, dir, '', state), false);
+  assert.deepEqual((await readdir(dir)).sort(), ['Tân.txt', 'b.bin', 'zero']);
+  assert.equal(remote.rows.get('Tân.txt').data.toString(), 'Windows');
+  assert.equal((await readFile(other)).length, 196608);
+  await writeFile(other, Buffer.alloc(450000, 1));
+  remote.set('Tân.txt', 'Android');
+  assert.equal(await reconcile(remote, dir, '', state), false);
+  assert.equal(await readFile(local, 'utf8'), 'Android');
+  assert.equal(remote.rows.get('b.bin').data.length, 450000);
+  await writeFile(local, 'edit 1');
+  remote.set('Tân.txt', 'edit 2');
+  assert.equal(await reconcile(remote, dir, '', state), true);
+  assert.equal(await readFile(local, 'utf8'), 'edit 1');
+  assert.equal(remote.rows.get('Tân.txt').data.toString(), 'edit 2');
+  await assert.rejects(download(remote, 'Tân.txt', local));
+  await assert.rejects(download(remote, 'Tân.txt', other, '', 'wrong hash'));
+  await assert.rejects(upload(remote, local, 'Tân.txt'));
+  assert.deepEqual((await readdir(dir)).sort(), ['Tân.txt', 'b.bin', 'zero']);
+});

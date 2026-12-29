@@ -651,6 +651,9 @@
       <div class="share-options">
         <input
           id="rfile-sync-invite"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
           type="text"
           [value]="syncInput()"
           (input)="syncInput.set($any($event.target).value)"

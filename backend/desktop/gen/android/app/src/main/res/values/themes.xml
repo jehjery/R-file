@@ -1,7 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.rclone_manager" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/rfile_accent</item>
+        <item name="colorPrimaryVariant">@color/rfile_accent_dark</item>
+        <item name="colorSecondary">@color/rfile_accent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 

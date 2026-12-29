@@ -53,6 +53,8 @@ import { NautilusActionsService } from 'src/app/services/ui/nautilus-actions.ser
 import { NautilusSelectionService } from 'src/app/services/ui/nautilus-selection.service';
 import { FileViewerService } from 'src/app/services/ui/file-viewer.service';
 
+import { PhoneConnectionsComponent } from './phone-connections.component';
+import type { PortableVolume } from './sidebar/portable.component';
 import { NautilusSidebarComponent } from './sidebar/nautilus-sidebar.component';
 import { NautilusToolbarComponent } from './toolbar/nautilus-toolbar.component';
 import { OperationsPanelComponent } from '../operations-panel/operations-panel.component';
@@ -80,6 +82,7 @@ interface SearchMatch {
     NautilusTabsComponent,
     NautilusTabOverviewComponent,
     NautilusViewPaneComponent,
+    PhoneConnectionsComponent,
     NautilusBottomBarComponent,
     TranslatePipe,
     MatIconModule,
@@ -103,6 +106,7 @@ interface SearchMatch {
   styleUrl: './nautilus.component.scss',
 })
 export class NautilusComponent implements OnInit {
+  protected readonly phone = signal<PortableVolume | 'wireless' | { session: string } | null>(null);
   // ── Services ─────────────────────────────────────────────────────────────────
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
@@ -209,22 +213,6 @@ export class NautilusComponent implements OnInit {
   );
 
   // ── Sidebar data (filtered for picker mode) ──────────────────────────────────
-  protected readonly filteredBookmarks = computed(() => {
-    const marks = this.nautilusService.bookmarks();
-    if (!this.isPickerMode()) return marks;
-    const cfg = this.pickerOptions();
-    return marks.filter(b => {
-      if (cfg.mode === 'local' && !b.meta.isLocal) return false;
-      if (cfg.mode === 'remote' && b.meta.isLocal) return false;
-      if (cfg.allowedRemotes?.length && !b.meta.isLocal) {
-        return cfg.allowedRemotes.includes(
-          this.pathService.normalizeRemoteName(b.meta.remote ?? '')
-        );
-      }
-      return true;
-    });
-  });
-
   protected readonly localDrives = computed<ExplorerRoot[]>(() => {
     const drives = this.nautilusService.localDrives();
     if (this.isPickerMode() && this.pickerOptions().mode === 'remote') return [];
@@ -1259,9 +1247,6 @@ export class NautilusComponent implements OnInit {
   }
   onDropToStarred(event: DragEvent): void {
     this.dragDrop.dropToStarred(event);
-  }
-  async onDropToBookmark(e: DragEvent, bm: FileBrowserItem): Promise<void> {
-    await this.dragDrop.dropToBookmark(e, bm);
   }
   async onDropToRemote(e: DragEvent, remote: ExplorerRoot): Promise<void> {
     await this.dragDrop.dropToRemote(e, remote);

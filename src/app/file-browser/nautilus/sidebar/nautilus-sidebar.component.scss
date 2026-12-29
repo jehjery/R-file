@@ -62,9 +62,57 @@ mat-toolbar {
 }
 
 .sidebar-nav {
-  padding: 6px;
+  padding: var(--space-xs);
   display: flex;
   flex-direction: column;
+}
+
+.sidebar-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.sidebar-shortcut {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  min-height: calc(var(--space-2xl) * 2);
+  padding: var(--space-sm);
+  border: thin solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--window-fg-color);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition: var(--transition-fast);
+
+  mat-icon {
+    width: var(--space-lg);
+    height: var(--space-lg);
+    flex: 0 0 var(--space-lg);
+  }
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &:hover {
+    background: var(--hover-bg-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
+
+  &[aria-current="true"] {
+    background: var(--selected-bg-color);
+    border-color: var(--accent-color);
+  }
 }
 
 // ── Section header ─────────────────────────────────────────────────────────
@@ -107,6 +155,25 @@ mat-toolbar {
   gap: var(--space-xs);
   width: 100%;
   height: 34px;
+  &:has(small) {
+    .portable-label {
+      display: block;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      small {
+        display: block;
+      }
+      br {
+        display: none;
+      }
+    }
+    small {
+      color: var(--dim-color);
+      font-size: var(--font-size-xs);
+    }
+    height: auto;
+    padding-block: var(--space-xs);
+  }
   padding: 0 var(--space-xs);
   margin-bottom: 2px;
   border-radius: var(--radius-xs);
@@ -123,7 +190,9 @@ mat-toolbar {
     width: 20px;
     height: 20px;
     font-size: 20px;
-    color: var(--dim-color);
+    &:not([data-tone]) {
+      color: var(--dim-color);
+    }
   }
 
   span,
@@ -145,7 +214,7 @@ mat-toolbar {
   &.selected {
     background: var(--selected-bg-color);
 
-    mat-icon {
+    mat-icon:not([data-tone]) {
       color: var(--window-fg-color);
     }
   }
@@ -158,58 +227,6 @@ mat-toolbar {
 }
 
 // ── Empty hint ─────────────────────────────────────────────────────────────
-
-.bookmark-drop-reveal {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  transition: var(--transition-standard);
-
-  &.expanded {
-    grid-template-rows: 1fr;
-    opacity: 1;
-    visibility: visible;
-  }
-}
-
-.bookmark-drop-clip {
-  min-height: 0;
-  overflow: hidden;
-}
-
-.bookmark-drop-target {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-xs);
-  margin-block: var(--space-xxs);
-  border: thin dashed var(--accent-color);
-  border-radius: var(--radius-xs);
-  color: var(--accent-color);
-  font-size: var(--font-size-sm);
-
-  &.drag-over {
-    background: var(--selected-bg-color);
-    border-style: solid;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bookmark-drop-reveal {
-    transition: none;
-  }
-}
-
-.empty-hint {
-  margin: 0;
-  padding: var(--space-xs);
-  border: 1.5px dashed var(--border-color);
-  border-radius: var(--radius-xs);
-  color: var(--dim-color);
-  text-align: center;
-  font-size: var(--font-size-sm);
-}
 
 .tree-node {
   min-width: 145px;

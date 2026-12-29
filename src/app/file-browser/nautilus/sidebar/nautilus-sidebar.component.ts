@@ -1,3 +1,8 @@
+import { LocalSendDialogComponent } from '../context-menu/local-send-dialog.component';
+import { localSender } from '../context-menu/lan-bridge';
+import { portable, PortableComponent, PortableVolume } from './portable.component';
+import { EventListenersService } from 'src/app/services/infrastructure/system/event-listeners.service';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { folderSizeVisibility } from '../folder-size-visibility';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
@@ -62,11 +67,6 @@ interface TransferRow {
 interface Branch {
   folders: FileBrowserItem[];
   state: 'loading' | 'ready' | 'error';
-}
-
-interface BookmarkViewModel {
-  bm: FileBrowserItem;
-  key: string;
 }
 
 function sortAndFilterRoots(
@@ -257,10 +257,8 @@ export class NautilusSidebarComponent implements OnDestroy {
   readonly starredMode = input.required<boolean>();
   readonly localDrives = input.required<ExplorerRoot[]>();
   readonly cloudRemotes = input.required<ExplorerRoot[]>();
-  readonly bookmarks = input.required<FileBrowserItem[]>();
   readonly title = input.required<string>();
   readonly isDragging = input.required<boolean>();
-  readonly canBookmarkDrag = input(false);
 
   readonly currentPath = input('');
   readonly isPickerMode = input(false);
@@ -270,11 +268,9 @@ export class NautilusSidebarComponent implements OnDestroy {
 
   // Outputs
   readonly remoteSelected = output<ExplorerRoot>();
-  readonly bookmarkOpened = output<FileBrowserItem>();
   readonly remoteOpenedInNewTab = output<ExplorerRoot>();
   readonly remoteOpenedInNewWindow = output<ExplorerRoot>();
   readonly bookmarkOpenedInNewTab = output<FileBrowserItem>();
-  readonly bookmarkOpenedInNewWindow = output<FileBrowserItem>();
   readonly starredSelected = output<void>();
   readonly toggleSearch = output<void>();
   protected readonly modals = inject(ModalService);
@@ -299,11 +295,9 @@ export class NautilusSidebarComponent implements OnDestroy {
   readonly requestAbout = output<ExplorerRoot>();
   readonly requestCleanup = output<ExplorerRoot>();
   readonly requestIndex = output<ExplorerRoot>();
-  readonly requestBookmarkRemoval = output<FileBrowserItem>();
   readonly requestProperties = output<FileBrowserItem>();
 
   readonly droppedToStarred = output<DragEvent>();
-  readonly droppedToBookmark = output<{ event: DragEvent; target: FileBrowserItem }>();
   readonly droppedToRemote = output<{ event: DragEvent; target: ExplorerRoot }>();
 
   // Context menu sliding controller
@@ -313,22 +307,7 @@ export class NautilusSidebarComponent implements OnDestroy {
   );
 
   // Computed
-  readonly activeBookmarkKey = computed<string | null>(() => {
-    const remote = this.nautilusRemote();
-    if (this.starredMode() || !remote) return null;
-    return `${this.pathService.normalizeRemoteName(remote.name)}::${this.currentPath()}`;
-  });
-
   protected readonly getItemKey = fileBrowserItemKey;
-
-  readonly anyBookmarkSelected = computed(() => {
-    const active = this.activeBookmarkKey();
-    return active !== null && this.bookmarks().some(bm => this._bookmarkKey(bm) === active);
-  });
-
-  readonly bookmarkViewModels = computed<BookmarkViewModel[]>(() =>
-    this.bookmarks().map(bm => ({ bm, key: this._bookmarkKey(bm) }))
-  );
 
   private readonly _orderMap = computed(
     () => new Map<string, number>(this.settings.sidebarDriveOrder().map((name, i) => [name, i]))
@@ -542,9 +521,131 @@ export class NautilusSidebarComponent implements OnDestroy {
     };
   }
 
+  readonly portableVolumes = signal<PortableVolume[]>([]);
+  readonly supportsPortable = !!portable();
+  readonly refreshStorage = signal(0);
+  private readonly deviceChange = portable()
+    ? toSignal(inject(EventListenersService).windowsDevicesChanged(), { equal: () => false })
+    : null;
+  readonly linkedPhones = input<{ id: string; name: string; transport: string; serial?: string }[]>(
+    []
+  );
+  readonly availableVolumes = computed(() =>
+    this.portableVolumes().filter(
+      v =>
+        !this.linkedPhones().some(
+          c =>
+            c.transport === 'usb' && c.serial && v.serial?.toLowerCase() === c.serial.toLowerCase()
+        )
+    )
+  );
+  readonly phoneSelected = output<PortableVolume | 'wireless' | { session: string }>();
+  readonly mobileWireless = (
+    globalThis as typeof globalThis & {
+      __rclone__?: { openWireless?: () => void; wirelessStatus?: () => string };
+    }
+  ).__rclone__;
+  async openPortable(device?: PortableVolume): Promise<void> {
+    if (!device && this.mobileWireless?.openWireless) {
+      this.mobileWireless.openWireless();
+      return;
+    }
+    this.phoneSelected.emit(device ?? 'wireless');
+  }
+  async mirror(device: PortableVolume): Promise<void> {
+    const labels = {
+      syncHelp: 'treeSidebar.phoneSync',
+      conflict: 'treeSidebar.bothKept',
+      sync: 'treeSync.title',
+      stop: 'treeSync.disconnect',
+      connected: 'treeSync.connected',
+      connect: 'treeSync.connect',
+      waiting: 'treeSync.waiting',
+      upload: 'nautilus.contextMenu.uploadFiles',
+      download: 'fileBrowser.fileViewer.download',
+      error: 'common.error',
+      loading: 'common.loading',
+      done: 'treeSync.upToDate',
+      refresh: 'common.refresh',
+    };
+    const ui = Object.fromEntries(
+      Object.entries(labels).map(([key, value]) => [key, this.language.instant(value)])
+    );
+    const bridge = (
+      globalThis as typeof globalThis & {
+        treeFiles?: {
+          dockPhone?: (
+            id: string,
+            volume: string,
+            help: string,
+            open: string,
+            send: string,
+            labels: Record<string, string>
+          ) => Promise<boolean | { name: string; path: string; size: number; folder: boolean }[]>;
+        };
+      }
+    ).treeFiles;
+    const result = await bridge
+      ?.dockPhone?.(
+        device.id,
+        device.volume,
+        'ADB · USB — ' + this.language.instant('treeSidebar.usbHelp'),
+        this.language.instant('nautilus.contextMenu.open') + ' R-file',
+        this.language.instant('treeShare.localSend'),
+        ui
+      )
+      .catch(() => false);
+    if (Array.isArray(result) && result.length && localSender) {
+      this.dialog.open(LocalSendDialogComponent, {
+        id: 'rfile-local-send',
+        width: '36rem',
+        maxWidth: '94vw',
+        maxHeight: '90vh',
+        autoFocus: 'dialog',
+        ariaLabelledBy: 'rfile-local-title',
+        data: { sender: localSender, files: result },
+      });
+    }
+    if (result) return;
+    this.dialog.open(PortableComponent, {
+      data: device,
+      width: '40rem',
+      maxWidth: '94vw',
+      maxHeight: '85vh',
+      ariaLabel: device.name,
+    });
+  }
   private readonly pageVisible = folderSizeVisibility();
+  readonly mobileLink = signal('offline');
   constructor() {
     effect(cleanup => {
+      const bridge = this.mobileWireless;
+      if (!bridge?.wirelessStatus || !this.pageVisible()) return;
+      const update = (): void => this.mobileLink.set(bridge.wirelessStatus?.() ?? 'offline');
+      update();
+      const timer = setInterval(update, 1500);
+      cleanup(() => clearInterval(timer));
+    });
+    effect(cleanup => {
+      this.deviceChange?.();
+      this.refreshStorage();
+      const request = portable();
+      if (!request || this.isPickerMode() || !this.pageVisible()) return;
+      let live = true;
+      void request('devices')
+        .then(volumes => {
+          if (live) this.portableVolumes.set(volumes);
+        })
+        .catch(() => {
+          if (live) this.portableVolumes.set([]);
+        });
+      cleanup(() => {
+        live = false;
+      });
+    });
+    effect(cleanup => {
+      this.deviceChange?.();
+      this.refreshStorage();
       const signature = this.driveSignature();
       if (
         this.isPickerMode() ||
@@ -739,11 +840,6 @@ export class NautilusSidebarComponent implements OnDestroy {
     this._closeSidenavOnMobile();
   }
 
-  onOpenBookmark(bm: FileBrowserItem): void {
-    this.bookmarkOpened.emit(bm);
-    this._closeSidenavOnMobile();
-  }
-
   onOpenRemoteInNewTab(remote: ExplorerRoot): void {
     this.remoteOpenedInNewTab.emit(remote);
     this._closeSidenavOnMobile();
@@ -752,21 +848,6 @@ export class NautilusSidebarComponent implements OnDestroy {
   onOpenRemoteInNewWindow(remote: ExplorerRoot): void {
     this.remoteOpenedInNewWindow.emit(remote);
     this._closeSidenavOnMobile();
-  }
-
-  onOpenBookmarkInNewTab(bm: FileBrowserItem): void {
-    this.bookmarkOpenedInNewTab.emit(bm);
-    this._closeSidenavOnMobile();
-  }
-
-  onOpenBookmarkInNewWindow(bm: FileBrowserItem): void {
-    this.bookmarkOpenedInNewWindow.emit(bm);
-    this._closeSidenavOnMobile();
-  }
-
-  private _bookmarkKey(bm: FileBrowserItem): string {
-    const remote = this.pathService.normalizeRemoteName(bm.meta.remote ?? '');
-    return `${remote}::${bm.entry.Path}`;
   }
 
   private _toConfigItem(root: ExplorerRoot, isVisible: boolean): ItemOrderVisibilityConfigItem {

@@ -29,6 +29,38 @@ app.whenReady().then(async()=>{
  const trusted=e=>e.sender===wc&&e.senderFrame===wc.mainFrame&&new URL(e.senderFrame.url).origin===origin;
  if (process.platform === 'win32') {
    const {openWindowsFile} = await import('./tree-open-file.mjs');
+   const {portable}=await import('./tree-portable.mjs');
+   ipcMain.handle('tree:portable',(event,action,id,parts)=>{
+     if(!trusted(event))throw Error('Unavailable');
+     return portable(action,id,parts);
+   });
+   const {phonePanel}=await import('./tree-phone.mjs');
+   const panel=phonePanel(win,portable);
+   const {wirelessBridge}=await import('./tree-wireless-transfer.mjs');
+   const wire=wirelessBridge(win,dialog);
+   ipcMain.handle('tree:wire', (event,action,value,session)=>{
+     if(!trusted(event))throw Error('Unavailable');
+     return wire(action,value,session);
+   });
+   ipcMain.on('tree:phone-width',(event,width)=>{if(trusted(event))panel.resize(width)});
+   ipcMain.handle('tree:phone',async(event,...args)=>{
+     if(!trusted(event))return false;
+     const result=await panel.open(...args);
+     if(result!=='send')return result;
+     const choice=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections']});
+     if(choice.canceled)return true;
+     return Promise.all(choice.filePaths.map(async file=>({
+       name:path.basename(file),path:file,size:(await fs.promises.stat(file)).size,folder:false
+     })));
+   });
+   ipcMain.on('tree:phone-close',event=>{if(trusted(event))panel.close()});
+   win.on('close',panel.close);
+   wc.on('did-start-loading',panel.close);
+   let deviceTimer;
+   win.hookWindowMessage(0x0219,()=>{
+     clearTimeout(deviceTimer);
+     deviceTimer=setTimeout(()=>{if(!wc.isDestroyed())wc.send('tree:devices-changed')},1200);
+   });
    ipcMain.handle('tree:open-file', (event, file) =>
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }

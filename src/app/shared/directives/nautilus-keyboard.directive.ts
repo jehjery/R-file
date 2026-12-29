@@ -51,6 +51,7 @@ export class NautilusKeyboardDirective {
 
   @HostListener('window:keydown', ['$event'])
   handleKeyDown(event: KeyboardEvent): void {
+    if (this.elementRef.nativeElement.querySelector('app-phone-workspace')) return;
     if (!isKeyboardEventInScope(event, this.elementRef.nativeElement) || !this.callbacks) {
       return;
     }

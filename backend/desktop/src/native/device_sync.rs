@@ -82,13 +82,13 @@ fn invitation(code: &str) -> Option<(String, Aes256Gcm)> {
     ))
 }
 
-async fn redeem(client: &Client, code: &str, device: &str) -> Option<Value> {
+async fn redeem(client: &Client, code: &str, device: &str, phase: &str) -> Option<Value> {
     let (url, cipher) = invitation(code)?;
     let mut nonce = [0; 16];
     OsRng.fill_bytes(&mut nonce);
     let nonce = hex(&nonce);
     let iv = Aes256Gcm::generate_nonce(&mut OsRng);
-    let body = json!({"nonce":nonce,"deviceID":device}).to_string();
+    let body = json!({"nonce":nonce,"deviceID":device,"phase":phase}).to_string();
     let mut sealed = cipher
         .encrypt(
             &iv,
@@ -111,7 +111,7 @@ async fn redeem(client: &Client, code: &str, device: &str) -> Option<Value> {
         .ok()?;
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.ok()? {
-        if body.len() + chunk.len() > 4096 {
+        if body.len() + chunk.len() > 65536 {
             return None;
         }
         body.extend_from_slice(&chunk);
@@ -132,6 +132,30 @@ async fn redeem(client: &Client, code: &str, device: &str) -> Option<Value> {
         )
         .ok()?;
     serde_json::from_slice(&data).ok()
+}
+
+fn commit_phase(preview: &Value, local: &str) -> Option<&'static str> {
+    let peer = preview["deviceID"].as_str()?;
+    if peer == local || !device_id(peer) || !folder_id(preview["folderID"].as_str()?) {
+        return None;
+    }
+    Some(if preview["wholeFolder"] == true {
+        "commit-folder"
+    } else {
+        "commit"
+    })
+}
+
+// Match the desktop watcher and pull delays, in seconds.
+fn fast_sync_settings() -> Value {
+    json!({"fsWatcherDelayS": 0.25, "pullerDelayS": 0.25})
+}
+
+fn needs_fast_sync(folder: &Value) -> bool {
+    folder["fsWatcherEnabled"] == true
+        && fast_sync_settings()
+            .as_object()
+            .is_some_and(|fields| fields.iter().any(|(name, value)| folder[name] != *value))
 }
 
 impl Engine {
@@ -189,6 +213,18 @@ impl Engine {
                 && let Some(id) = status["myID"].as_str().filter(|id| device_id(id))
             {
                 engine.device = id.into();
+                if let Some(Value::Array(folders)) =
+                    engine.api("config/folders", Method::GET, None).await
+                {
+                    for folder in folders {
+                        if engine.owns(&folder) && needs_fast_sync(&folder) {
+                            let path = format!("config/folders/{}", folder["id"].as_str()?);
+                            let _ = engine
+                                .api(&path, Method::PATCH, Some(fast_sync_settings()))
+                                .await;
+                        }
+                    }
+                }
                 return Some(engine);
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
@@ -265,6 +301,10 @@ impl Engine {
         folder["path"] = json!(path);
         folder["type"] = json!("sendreceive");
         folder["ignorePerms"] = json!(true);
+        folder["fsWatcherEnabled"] = json!(true);
+        folder
+            .as_object_mut()?
+            .extend(fast_sync_settings().as_object()?.clone());
         folder["devices"] = json!([{"deviceID":self.device},{"deviceID":device}]);
         folder["versioning"]["type"] = json!("simple");
         folder["versioning"]["params"] = json!({"keep":"5"});
@@ -374,7 +414,15 @@ pub async fn rfile_sync(app: AppHandle, action: String, payload: Option<String>)
     match action.as_str() {
         "resume" => Some(json!(true)),
         "join" => {
-            let reply = redeem(&engine.client, value, &engine.device).await?;
+            let preview = redeem(&engine.client, value, &engine.device, "preview").await?;
+            let phase = commit_phase(&preview, &engine.device)?;
+            let reply = redeem(&engine.client, value, &engine.device, phase).await?;
+            if ["deviceID", "folderID", "names", "wholeFolder"]
+                .iter()
+                .any(|&key| preview[key] != reply[key])
+            {
+                return None;
+            }
             let folder = engine.attach(reply).await?;
             history.push(
                 json!({"kind":"paired","folder":folder,"time":chrono::Utc::now().to_rfc3339()}),
@@ -404,6 +452,34 @@ pub async fn rfile_sync(app: AppHandle, action: String, payload: Option<String>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watcher_tuning_preserves_disabled_watchers_and_skips_current_settings() {
+        assert!(!needs_fast_sync(&Value::Null));
+        assert!(!needs_fast_sync(&json!({"fsWatcherEnabled":false})));
+        let mut folder = json!({"fsWatcherEnabled":true,"fsWatcherDelayS":10,"pullerDelayS":1});
+        assert!(needs_fast_sync(&folder));
+        folder
+            .as_object_mut()
+            .unwrap()
+            .extend(fast_sync_settings().as_object().unwrap().clone());
+        assert!(!needs_fast_sync(&folder));
+        folder["pullerDelayS"] = json!(1);
+        assert!(needs_fast_sync(&folder));
+    }
+
+    #[test]
+    fn selects_the_desktop_commit_phase_only_for_valid_remote_previews() {
+        let peer = ["AAAAAAA"; 8].join("-");
+        let mut preview = json!({"deviceID":peer,"folderID":"rfile-1234567890abcdef"});
+        assert_eq!(commit_phase(&preview, "other"), Some("commit"));
+        preview["wholeFolder"] = json!(true);
+        assert_eq!(commit_phase(&preview, "other"), Some("commit-folder"));
+        assert_eq!(commit_phase(&preview, &peer), None);
+        preview["folderID"] = json!("../other");
+        assert_eq!(commit_phase(&preview, "other"), None);
+        assert_eq!(commit_phase(&Value::Null, "other"), None);
+    }
 
     #[test]
     fn rejects_non_cloudflare_urls_and_invalid_folder_ids() {

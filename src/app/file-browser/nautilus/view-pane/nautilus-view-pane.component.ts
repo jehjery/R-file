@@ -76,6 +76,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
   protected readonly getShareInfo = getShareInfo;
 
   // --- Inputs ---
+  readonly externalVolume = input(false);
   public readonly files = input.required<FileBrowserItem[]>();
   public readonly selection = input.required<Set<string>>();
   public readonly paneIndex = input.required<0 | 1>();
@@ -152,6 +153,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
   private readonly measured = new WeakMap<FileBrowserItem, number | null>();
   protected readonly sizeRevision = signal(0);
   protected folderBytes(item: FileBrowserItem): number | null | undefined {
+    if (this.externalVolume()) return null;
     this.sizeRevision();
     return this.measured.get(item);
   }
@@ -160,6 +162,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
     afterRenderEffect(cleanup => {
       const container = this.listContainer()?.nativeElement;
       if (
+        this.externalVolume() ||
         !this.pageVisible() ||
         !container ||
         this.layout() !== 'list' ||
@@ -492,12 +495,13 @@ export class NautilusViewPaneComponent implements OnDestroy {
     const target = event.target;
     const key = target.dataset['itemKey'];
     if (!key && target !== container) return;
-    const direction =
-      event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-        ? -1
-        : event.key === 'ArrowDown' || event.key === 'ArrowRight'
-          ? 1
-          : 0;
+    const page = event.key === 'PageUp' || event.key === 'PageDown';
+    const boundary = event.key === 'Home' || event.key === 'End';
+    const direction = ['ArrowUp', 'ArrowLeft', 'PageUp', 'End'].includes(event.key)
+      ? -1
+      : ['ArrowDown', 'ArrowRight', 'PageDown', 'Home'].includes(event.key)
+        ? 1
+        : 0;
     if (!direction) return;
     const files = this.files();
     const selected = this.selection();
@@ -505,11 +509,19 @@ export class NautilusViewPaneComponent implements OnDestroy {
       key === undefined ? selected.has(fileBrowserItemKey(item)) : fileBrowserItemKey(item) === key
     );
     const grid = this.layout() === 'grid' && container.querySelector<HTMLElement>('.grid');
-    const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+    const vertical = page || event.key === 'ArrowUp' || event.key === 'ArrowDown';
     const columns =
       grid && vertical ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length : 1;
     const stride = direction * columns;
-    let index = current < 0 ? (direction > 0 ? 0 : files.length - 1) : current + stride;
+    let index = boundary || current < 0 ? (direction > 0 ? 0 : files.length - 1) : current + stride;
+    if (page && current >= 0) {
+      const height =
+        container.querySelector<HTMLElement>('[data-item-key]')?.offsetHeight ||
+        container.clientHeight ||
+        1;
+      const count = Math.max(1, Math.floor(container.clientHeight / height));
+      index = Math.min(files.length - 1, Math.max(0, current + stride * count));
+    }
     while (files[index] && !this.isItemSelectable()(files[index].entry)) index += stride;
     const item = files[index];
     event.preventDefault();

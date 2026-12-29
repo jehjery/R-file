@@ -1,5 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 if(location.origin==='http://127.0.0.1:19763' && window.top===window){
+
  let pressed=false;
  addEventListener('pointerdown',e=>{pressed=e.isTrusted&&e.button===0&&e.composedPath().some(node=>node.matches?.('[data-item-key], .grid-item, .entry-icon-wrapper'))},true);
  addEventListener('dragstart',e=>{if(e.isTrusted&&e.target.matches?.('.entry-icon-wrapper[draggable=true]'))pressed=true},true);
@@ -11,7 +12,27 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
    try{return await ipcRenderer.invoke('tree:localsend',id,paths,pin,address)}
    finally{if(progress)ipcRenderer.removeListener('tree:localsend-progress',update)}
  },cancelLocalSend:()=>ipcRenderer.send('tree:localsend-cancel')}:{}),
- ...(process.platform==='win32'?{openFile:file=>navigator.userActivation.isActive
+ ...(process.platform==='win32'?{portable:(action,id,parts)=>action!=='explore'||navigator.userActivation.isActive
+   ? ipcRenderer.invoke('tree:portable',action,id,parts) : Promise.reject(Error('Unavailable')),
+ wire:(action,value,session)=>!['open','edit','save','upload','download','sync','rename','delete','mkdir'].includes(action)&&!(action==='screen'&&value)||navigator.userActivation.isActive
+   ?ipcRenderer.invoke('tree:wire',action,value,session):Promise.reject(Error('Unavailable')),
+ closePhone:()=>ipcRenderer.send('tree:phone-close'),
+ dockPhone:async(id,volume,help,open,send,labels)=>{
+   if(!navigator.userActivation.isActive)return false;
+   await new Promise(requestAnimationFrame);
+   const slot=document.querySelector('[data-usb-screen]');
+   if(!slot)return false;
+   const width=()=>Math.floor(slot.getBoundingClientRect().width*devicePixelRatio);
+   const observer=new ResizeObserver(()=>ipcRenderer.send('tree:phone-width',width()));
+   observer.observe(slot);
+   try{return await ipcRenderer.invoke('tree:phone',id,volume,help,width(),open,send,labels)}
+   finally{observer.disconnect()}
+ },
+ onDevicesChanged:callback=>{
+   const notify=()=>callback();
+   ipcRenderer.on('tree:devices-changed',notify);
+   return ()=>ipcRenderer.removeListener('tree:devices-changed',notify);
+ },openFile:file=>navigator.userActivation.isActive
    ? ipcRenderer.invoke('tree:open-file',file) : Promise.resolve(false)}:{}),
  search(query,callback){
    const id=++seq;

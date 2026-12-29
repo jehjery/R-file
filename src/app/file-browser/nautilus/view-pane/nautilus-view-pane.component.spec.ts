@@ -140,6 +140,15 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(document.activeElement).toBe(rows[next]);
     rows[next].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     expect(document.activeElement).toBe(rows[0]);
+    for (const [key, index] of [
+      ['End', 6],
+      ['Home', 0],
+      ['PageDown', next],
+      ['PageUp', 0],
+    ] as const) {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      expect(document.activeElement).toBe(rows[index]);
+    }
   });
 
   it('suspends folder scans while the page is hidden', () => {

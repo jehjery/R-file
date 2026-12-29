@@ -13,8 +13,37 @@ val tauriProperties = Properties().apply {
         propFile.inputStream().use { load(it) }
     }
 }
+// Generate native strings from the same translations as the desktop pairing panel.
+val wirelessStrings = layout.buildDirectory.dir("generated/res/wireless")
+val generateWirelessStrings by tasks.registering {
+    val locales = rootProject.file("../../../../resources/i18n")
+    inputs.files(fileTree(locales) { include("*/main.json") })
+    outputs.dir(wirelessStrings)
+    doLast {
+        locales.listFiles()!!.filter { it.isDirectory }.forEach { dir ->
+            val locale = JsonSlurper().parse(dir.resolve("main.json"), "UTF-8") as Map<*, *>
+            val common = locale["common"] as Map<*, *>
+            val strings = (locale["wireless"] as Map<*, *>).entries.associate { it.key.toString() to it.value } +
+                mapOf("copy" to common["copy"], "cancel" to common["cancel"],
+                    "waiting" to (locale["treeSync"] as Map<*, *>)["waiting"])
+            val suffix = when(dir.name) {
+                "en-US" -> ""
+                "pt-BR", "zh-CN", "zh-TW" -> "-" + dir.name.replace("-", "-r")
+                else -> "-" + dir.name.substringBefore("-")
+            }
+            val xml = wirelessStrings.get().file("values$suffix/wireless.xml").asFile
+            xml.parentFile.mkdirs()
+            xml.writeText(strings.entries.joinToString("\n", "<resources>\n", "\n</resources>") {
+                val safe = it.value.toString().replace("&","&amp;").replace("<","&lt;").replace("'","\\'")
+                """<string name="wire_${it.key}">$safe</string>"""
+            })
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(generateWirelessStrings) }
 
 android {
+    sourceSets["main"].res.srcDir(wirelessStrings)
     compileSdk = 36
     packaging {
         jniLibs.useLegacyPackaging = true
@@ -24,6 +53,7 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.rclone.manager"
+        manifestPlaceholders["wirelessTitle"] = if(project.hasProperty("rfileWirelessTest")) "R-file Test" else "@string/main_activity_title"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -58,6 +88,13 @@ android {
     }
 }
 
+// The Tauri CLI rewrites the debug applicationIdSuffix on every build.
+if (project.hasProperty("rfileWirelessTest")) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) {
+        it.applicationId.set("com.rclone.manager.wireless")
+    }
+}
+
 rust {
     rootDirRel = "../../../"
 }
@@ -82,6 +119,7 @@ repositories {
 }
 
 dependencies {
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("org.rustls:rustls-platform-verifier:${rustlsAndroidPackage.get()["version"]}")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")

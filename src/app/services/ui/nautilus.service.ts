@@ -183,71 +183,9 @@ export class NautilusService extends TauriBaseService {
     return request;
   }
 
-  readonly attachmentApp = signal('');
-  private watchOpenDialogs(): void {
-    const base = 'http://127.0.0.1:19765';
-    const events = new EventSource(base + '/listen');
-    let active = '';
-    const answer = (id: string, path = ''): Promise<Response | undefined> =>
-      fetch(base + '/choice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, path }),
-      }).catch(() => undefined);
-    const result = this.filePickerResult$.subscribe(r => {
-      if (!active || r.requestId !== active) return;
-      const id = active;
-      active = '';
-      this.attachmentApp.set('');
-      void answer(
-        id,
-        !r.cancelled && r.items.length === 1 && r.items[0].meta.isLocal && !r.items[0].entry.IsDir
-          ? r.paths[0]
-          : ''
-      );
-    });
-    events.onmessage = async (e): Promise<void> => {
-      const { id, app, cancel } = JSON.parse(e.data);
-      if (cancel) {
-        if (active === cancel) {
-          active = '';
-          this.attachmentApp.set('');
-          if (this.filePickerState().options?.requestId === cancel) this.closeFilePicker(null);
-        }
-        return;
-      }
-      if (!id || id === active) return;
-      for (let i = 0; i < 40 && !this.vault.isAccessible(); i++)
-        await new Promise(r => setTimeout(r, 100));
-      if (!this.vault.isAccessible() || this.filePickerState().isOpen || this.isPickerOpening) {
-        void answer(id);
-        return;
-      }
-      active = id;
-      this.attachmentApp.set(app);
-      await this.openFilePicker({
-        mode: 'local',
-        selection: 'files',
-        multi: false,
-        minSelection: 1,
-        requestId: id,
-      });
-      if (!this.pickerOverlayRef && active === id) {
-        active = '';
-        this.attachmentApp.set('');
-        void answer(id);
-      }
-    };
-    this.destroyRef.onDestroy(() => {
-      events.close();
-      result.unsubscribe();
-    });
-  }
-
   constructor() {
     super();
     if (location.origin === 'http://127.0.0.1:19763') {
-      if (!navigator.userAgent.includes('Linux')) this.watchOpenDialogs();
       const checkDrives = this.checkForegroundDrives.bind(this);
       const timer = window.setInterval(checkDrives, 2000);
       window.addEventListener('focus', checkDrives);
