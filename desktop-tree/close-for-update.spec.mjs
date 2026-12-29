@@ -14,6 +14,11 @@ test('Windows setup waits before extracting and never uninstalls during upgrade'
     /nsExec::Exec .*close-for-update\.ps1.*\r?\n\s+Pop \$0[^]*StrCmp \$0 "0" ready[^]*Abort\s+ready:\s+SetOutPath[^]*File \/r/
   );
   assert.doesNotMatch(code, /Exec.*Uninstall|RMDir|DeleteRegKey/i);
+  assert.match(code, /File \/r "\$\{Web\}\\\*"\s+IfErrors[^]*?Abort/);
+  assert.match(
+    code,
+    /WriteRegStr HKCU[^\n]*"DisplayVersion"[^]*?\$EXEPATH == "\$APPDATA\\RClone Manager Tree\\updates\\R-file-Setup\.exe"[^]*?FileWrite \$2 "\$1"[^]*?ExecShell/
+  );
 });
 test(
   'update permits absent and unlocked binaries and refuses an exclusive lock without altering data',

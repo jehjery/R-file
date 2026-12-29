@@ -85,7 +85,9 @@ export async function pastePhone({ source, target, move }, wire, shell) {
     const tmp = src && dst ? await mkdtemp(join(tmpdir(), 'rfile-copy-')) : null;
     try {
       const file = src ? join(tmp || to, name) : from;
-      const sum = src ? await src.pull(from, tmp || to) : await digest(file);
+      // Upload already reads and verifies the bytes it sends. Only a move needs
+      // a separate source digest to validate the file before removing it.
+      const sum = src ? await src.pull(from, tmp || to) : move ? await digest(file) : undefined;
       if (dst) await dst.push(file, dest);
       if (move) {
         const actual = dst ? await verify(dst, dest) : await digest(dest);

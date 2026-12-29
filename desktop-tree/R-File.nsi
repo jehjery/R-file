@@ -6,10 +6,10 @@ InstallDir "$LOCALAPPDATA\Programs\RCloneTree"
 OutFile "${OutputFile}"
 Icon "..\backend\desktop\icons\icon.ico"
 UninstallIcon "..\backend\desktop\icons\icon.ico"
-VIProductVersion "0.3.28.0"
+VIProductVersion "0.3.29.0"
 VIAddVersionKey /LANG=1033 "ProductName" "R-file"
 VIAddVersionKey /LANG=1033 "FileDescription" "R-file Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.28"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.29"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "R-file contributors"
 
 !include "MUI2.nsh"
@@ -61,13 +61,16 @@ Section "R-file"
   File /r /x localsend /x web "${Payload}\*"
   SetOutPath "$INSTDIR\resources\app\web"
   File /r "${Web}\*"
+  IfErrors 0 +3
+  SetErrorLevel 2
+  Abort
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\Go-cai-R-file.vbs"
   CreateShortCut "$SMPROGRAMS\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   CreateShortCut "$DESKTOP\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   WriteRegStr HKCU "${InstallKey}" "DisplayName" "R-file"
-  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.28"
+  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.29"
   WriteRegStr HKCU "${InstallKey}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "DisplayIcon" "$INSTDIR\RCloneTree.exe,0"
   WriteRegStr HKCU "${InstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
@@ -79,8 +82,18 @@ Section "R-file"
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/RFILEUPDATE" $1
-  IfErrors +2
+  ${IfNot} ${Errors}
+    ${If} $EXEPATH == "$APPDATA\RClone Manager Tree\updates\R-file-Setup.exe"
+      ReadRegStr $1 HKCU "${InstallKey}" "DisplayVersion"
+      ClearErrors
+      FileOpen $2 "$EXEPATH.version" w
+      ${IfNot} ${Errors}
+        FileWrite $2 "$1"
+        FileClose $2
+      ${EndIf}
+    ${EndIf}
     ExecShell "open" "$INSTDIR\RCloneTree.exe"
+  ${EndIf}
 SectionEnd
 
 Function un.onInit

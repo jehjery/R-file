@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ubuntuVersion, selectRelease, saveInstaller, createUpdater } from './tree-update.mjs';
+import {
+  cleanInstalledUpdate,
+  ubuntuVersion,
+  selectRelease,
+  saveInstaller,
+  createUpdater,
+} from './tree-update.mjs';
 
 const name = 'R-file-0.3.13-windows-x64-setup.exe';
 const asset = {
@@ -28,7 +34,9 @@ test('only official, stable, newer platform-specific release assets are accepted
   ])
     assert.throws(() => selectRelease({ ...release, ...patch }, '0.3.12', 'win32'));
   assert.throws(() => selectRelease(release, '0.3.12', 'linux'));
-  await assert.rejects(createUpdater({ getVersion: () => '0.3.12' })('install', '0.3.13'));
+  await assert.rejects(
+    createUpdater({ getPath: tmpdir, getVersion: () => '0.3.12' })('install', '0.3.13')
+  );
 });
 test('checks file size and digest before replacing installer; cleans partial data', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'rf-release-'));
@@ -40,6 +48,36 @@ test('checks file size and digest before replacing installer; cleans partial dat
   assert.deepEqual(await readdir(dir), ['update']);
   assert.equal(await readFile(file, 'utf8'), 'abc');
 });
+
+for (const [os, name] of [
+  ['win32', 'R-file-Setup.exe'],
+  ['linux', 'R-file.deb'],
+]) {
+  test(`cleans only the confirmed ${os} installer and handles repeated starts`, async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'rf-cleanup-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const installer = join(dir, name);
+    const marker = installer + '.version';
+    const other = 'keep.txt';
+    await writeFile(join(dir, other), 'keep');
+    await writeFile(installer, 'download');
+    await cleanInstalledUpdate(dir, '0.3.28', os);
+    assert.equal(await readFile(installer, 'utf8'), 'download');
+    for (const version of ['0.3.29', 'broken']) {
+      await writeFile(marker, version);
+      await cleanInstalledUpdate(dir, '0.3.28', os);
+      assert.equal(await readFile(installer, 'utf8'), 'download');
+    }
+    await writeFile(marker, '0.3.29');
+    await cleanInstalledUpdate(dir, '0.3.29', os);
+    await cleanInstalledUpdate(dir, '0.3.29', os);
+    assert.deepEqual(await readdir(dir), [other]);
+    await mkdir(installer);
+    await writeFile(marker, '0.3.29');
+    await assert.rejects(cleanInstalledUpdate(dir, '0.3.29', os));
+    assert.equal(await readFile(marker, 'utf8'), '0.3.29');
+  });
+}
 
 test('Ubuntu uses only the official DEB and recognizes upgrades before restart', async () => {
   const debName = 'R-file-0.3.13-ubuntu-amd64.deb';

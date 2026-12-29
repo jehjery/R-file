@@ -1,12 +1,39 @@
 import { createHash } from 'node:crypto';
-import { mkdir, rm, rename, open } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rm, rename, open, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const repo = 'jehjery/R-file';
 const versions = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
+
+export async function cleanInstalledUpdate(dir, current, os) {
+  const name = { win32: 'R-file-Setup.exe', linux: 'R-file.deb' }[os];
+  if (!name || !versions.test(current)) return;
+  const directory = await lstat(dir).catch(() => null);
+  if (!directory?.isDirectory() || directory.isSymbolicLink()) return;
+  const receipt = join(dir, name + '.version');
+  const marker = await lstat(receipt).catch(() => null);
+  if (!marker?.isFile() || marker.isSymbolicLink() || marker.size > 32) return;
+  const version = (await readFile(receipt, 'utf8')).trim();
+  if (!versions.test(version) || newer(version, current)) return;
+  const installer = join(dir, name);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await unlink(installer);
+      break;
+    } catch (error) {
+      if (error.code === 'ENOENT') break;
+      if (attempt >= 4 || !['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      await delay(500, undefined, { ref: false });
+    }
+  }
+  await unlink(receipt).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
 
 function newer(version, current) {
   const installed = current.split('.').map(Number);
@@ -91,13 +118,21 @@ export async function saveInstaller(response, asset, file) {
 export function createUpdater(app, shell) {
   let busy = false;
   let offer;
+  const dir = join(app.getPath('userData'), 'updates');
+  const installedVersion = () =>
+    process.platform === 'linux' ? ubuntuVersion(app.getVersion()) : app.getVersion();
+  // Serialize startup cleanup with the first update action.
+  const startup = Promise.resolve(installedVersion())
+    .then(version => cleanInstalledUpdate(dir, version, process.platform))
+    .catch(() => {});
   return async (action, version) => {
     if (busy) throw Error('Busy');
     busy = true;
     try {
-      const current =
-        process.platform === 'linux' ? await ubuntuVersion(app.getVersion()) : app.getVersion();
+      await startup;
+      const current = await installedVersion();
       if (action === 'check') {
+        await cleanInstalledUpdate(dir, current, process.platform).catch(() => {});
         const res = await fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
           redirect: 'error',
           signal: AbortSignal.timeout(20000),
@@ -121,7 +156,6 @@ export function createUpdater(app, shell) {
         (process.platform === 'linux' && !newer(version, current))
       )
         throw Error('No matching release');
-      const dir = join(app.getPath('userData'), 'updates');
       await mkdir(dir, { recursive: true, mode: 0o700 });
       const file = join(dir, process.platform === 'win32' ? 'R-file-Setup.exe' : 'R-file.deb');
       const signal = AbortSignal.timeout(20 * 60 * 1000);
@@ -142,6 +176,7 @@ export function createUpdater(app, shell) {
         await once(child, 'spawn');
         child.unref();
       } else {
+        await writeFile(file + '.version', offer.version, { mode: 0o600 });
         if (await shell.openPath(file)) throw Error('Cannot open package');
         offer = undefined;
       }
