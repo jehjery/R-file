@@ -35,7 +35,8 @@
 
   <div class="nautilus-scroll-content">
     <div class="sidebar-nav">
-      <section class="sidebar-shortcuts" [attr.aria-label]="'nautilus.titles.files' | translate">
+      @let showLibrary = !!mobileWireless?.browseStorage && !isPickerMode();
+      <ng-template #starredShortcut>
         <button
           type="button"
           class="sidebar-shortcut"
@@ -54,6 +55,12 @@
           <mat-icon data-tone="yellow" svgIcon="star"></mat-icon>
           <span>{{ 'nautilus.titles.starred' | translate }}</span>
         </button>
+      </ng-template>
+
+      <section class="sidebar-shortcuts" [attr.aria-label]="'nautilus.titles.files' | translate">
+        @if (!showLibrary) {
+          <ng-container [ngTemplateOutlet]="starredShortcut" />
+        }
 
         @if (showDeviceSync() && !isPickerMode()) {
           <button
@@ -110,18 +117,6 @@
           </button>
         }
 
-        @if (mobileWireless?.browseStorage && !isPickerMode()) {
-          <button
-            type="button"
-            class="sidebar-shortcut"
-            (click)="openLibrary()"
-            [title]="'mobileLibrary.title' | translate"
-            [attr.aria-label]="'mobileLibrary.title' | translate"
-          >
-            <mat-icon data-tone="purple" svgIcon="grid" />
-            <span>{{ 'mobileLibrary.title' | translate }}</span>
-          </button>
-        }
         @if (trash && !isPickerMode()) {
           <button
             type="button"
@@ -206,6 +201,36 @@
             }"
           ></ng-container>
         }
+      }
+      @if (showLibrary) {
+        <hr class="sidebar-rule" />
+        <div class="sidebar-section-header">{{ 'mobileLibrary.title' | translate }}</div>
+        <section class="sidebar-shortcuts" [attr.aria-label]="'mobileLibrary.title' | translate">
+          @for (item of libraryItems; track item[0]) {
+            @let label = 'mobileLibrary.' + item[0] | translate;
+            <button
+              type="button"
+              class="sidebar-shortcut"
+              [title]="label"
+              [attr.aria-label]="label"
+              (click)="openLibrary(item[0])"
+            >
+              <mat-icon [attr.data-tone]="item[2]" [svgIcon]="item[1]" />
+              <span>{{ label }}</span>
+            </button>
+          }
+          <ng-container [ngTemplateOutlet]="starredShortcut" />
+          <button
+            type="button"
+            class="sidebar-shortcut"
+            [title]="'mobileLibrary.clean' | translate"
+            [attr.aria-label]="'mobileLibrary.clean' | translate"
+            (click)="openLibrary('clean')"
+          >
+            <mat-icon data-tone="primary" svgIcon="broom" />
+            <span>{{ 'mobileLibrary.clean' | translate }}</span>
+          </button>
+        </section>
       }
     </div>
   </div>

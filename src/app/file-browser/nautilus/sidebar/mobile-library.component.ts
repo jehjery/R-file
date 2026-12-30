@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   OnDestroy,
+  OnInit,
   output,
   signal,
 } from '@angular/core';
@@ -37,37 +38,25 @@ interface Page {
   templateUrl: './mobile-library.component.html',
   styleUrls: ['../../../styles/_shared-modal.scss', './mobile-library.component.scss'],
 })
-export class MobileLibraryComponent implements OnDestroy {
-  readonly dialog = inject(MatDialogRef<MobileLibraryComponent, string>);
-  private readonly bridge = inject<MobileLibrary>(MAT_DIALOG_DATA);
-  readonly categories = [
-    ['documents', 'file-lines', 'yellow'],
-    ['photos', 'library-photo', 'purple'],
-    ['videos', 'library-video', 'purple'],
-    ['music', 'library-music', 'warn'],
-    ['archives', 'folder_zip', 'accent'],
-    ['apk', 'library-android', 'primary'],
-  ] as const;
-  readonly links = [
-    ['downloads', 'download', 'mobileLibrary.downloads'],
-    ['recent', 'clock', 'mobileLibrary.recent'],
-    ['starred', 'star', 'nautilus.titles.starred'],
-    ['clean', 'broom', 'mobileLibrary.clean'],
-  ] as const;
-  readonly kind = signal('');
+export class MobileLibraryComponent implements OnInit, OnDestroy {
+  readonly dialog = inject(MatDialogRef<MobileLibraryComponent>);
+  readonly data = inject<{ bridge: MobileLibrary; kind: string }>(MAT_DIALOG_DATA);
   readonly result = signal<Page | null>(null);
   readonly error = signal(false);
   readonly cleared = signal<number | null>(null);
   readonly applying = signal(false);
   readonly openFile = output<string>();
+  readonly cleaned = output<void>();
   readonly selected = signal(new Set<number>());
   readonly previews = signal(false);
   readonly filter = signal('');
+  private readonly indexedRows = computed(() =>
+    (this.result()?.rows ?? []).map((row, index) => ({ row, index }))
+  );
   readonly matches = computed(() => {
     const query = this.filter().trim().toLowerCase();
-    return (this.result()?.rows ?? [])
-      .map((row, index) => ({ row, index }))
-      .filter(({ row }) => row.path.toLowerCase().includes(query));
+    const rows = this.indexedRows();
+    return query ? rows.filter(({ row }) => row.path.toLowerCase().includes(query)) : rows;
   });
   readonly allSelected = computed(
     () =>
@@ -92,24 +81,22 @@ export class MobileLibraryComponent implements OnDestroy {
   private ticket = -1;
   private timer?: ReturnType<typeof setTimeout>;
 
-  show(kind: string, page = 0): void {
+  ngOnInit(): void {
+    this.show();
+  }
+
+  show(page = 0): void {
     if (this.applying()) return;
-    if (kind === 'downloads' || kind === 'starred') {
-      this.dialog.close(kind);
-      return;
-    }
     this.stop();
     this.filter.set('');
     this.selected.set(new Set());
     this.previews.set(false);
-    this.kind.set(kind);
     this.result.set(null);
     this.error.set(false);
     this.cleared.set(null);
     this.page = page;
-    if (!kind) return;
     try {
-      this.ticket = this.bridge.browseStorage(kind, page);
+      this.ticket = this.data.bridge.browseStorage(this.data.kind, page);
       this.poll();
     } catch {
       this.error.set(true);
@@ -117,24 +104,25 @@ export class MobileLibraryComponent implements OnDestroy {
   }
 
   clean(): void {
-    if (this.kind() !== 'clean' || !this.result() || this.applying()) return;
+    if (this.data.kind !== 'clean' || !this.result() || this.applying()) return;
     if (!this.previews() && !this.selected().size) return;
     this.dialog.disableClose = true;
     this.applying.set(true);
     this.result.set(null);
     try {
-      this.bridge.cleanSelection(this.ticket, [...this.selected()].join(','), this.previews());
+      this.data.bridge.cleanSelection(this.ticket, [...this.selected()].join(','), this.previews());
       this.poll();
     } catch {
       this.fail();
     }
   }
 
-  private poll(): void {
+  private poll(delay = 40): void {
     try {
-      const value = this.bridge.storageResult(this.ticket);
+      const value = this.data.bridge.storageResult(this.ticket);
       if (!value) {
-        this.timer = setTimeout(() => this.poll(), 200);
+        // Show fast MediaStore results promptly, then back off during scans or confirmation.
+        this.timer = setTimeout(() => this.poll(Math.min(delay * 2, 500)), delay);
         return;
       }
       const response = JSON.parse(value);
@@ -142,6 +130,7 @@ export class MobileLibraryComponent implements OnDestroy {
         this.cleared.set(response.cleared);
         this.dialog.disableClose = false;
         this.applying.set(false);
+        this.cleaned.emit();
       } else if (!this.applying() && Array.isArray(response.rows)) {
         this.result.set(response);
       } else this.fail();
@@ -158,7 +147,7 @@ export class MobileLibraryComponent implements OnDestroy {
 
   private stop(): void {
     clearTimeout(this.timer);
-    if (this.ticket >= 0) this.bridge.cancelStorage();
+    if (this.ticket >= 0) this.data.bridge.cancelStorage();
     this.ticket = -1;
   }
 

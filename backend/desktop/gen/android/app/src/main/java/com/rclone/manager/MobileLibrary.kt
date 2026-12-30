@@ -23,6 +23,16 @@ private val groups = mapOf(
 
 internal fun mobileCategory(file: File) = groups[file.extension.lowercase()]
 
+private val publicFolders = setOf("Download", "Documents", "DCIM", "Pictures", "Movies", "Music")
+private val incompleteExtensions = setOf("part", "tmp", "crdownload")
+
+internal fun cleanupPath(prefix: String, path: String): Boolean {
+  if (!path.startsWith(prefix) || path.contains("/.")) return false
+  val end = path.indexOf('/', prefix.length)
+  return end > prefix.length && path.substring(prefix.length, end) in publicFolders &&
+    path.substringAfterLast('.', "").lowercase() !in incompleteExtensions
+}
+
 internal data class LibraryItem(val id: Long, val file: File, val size: Long, val changed: Long) {
   fun current(root: File): Boolean {
     if (!file.path.startsWith(root.path + File.separator) || !file.isFile || file.canonicalFile != file ||
@@ -61,17 +71,17 @@ internal data class CleanItem(val item: LibraryItem, val keep: LibraryItem?) {
 // Only public user folders. Never include app data, hidden files or active sync roots.
 internal fun cleanupPlan(root: File, items: List<LibraryItem>): List<CleanItem> {
   val result = mutableListOf<CleanItem>()
-  val public = setOf("Download", "Documents", "DCIM", "Pictures", "Movies", "Music")
-  val sizes = items.filter {
-    it.file.relativeTo(root).invariantSeparatorsPath.substringBefore('/') in public &&
-      it.file.name.substringAfterLast('.').lowercase() !in setOf("part", "tmp", "crdownload") &&
-      it.changed > 0 && it.current(root)
-  }.distinctBy { it.file }.groupBy { it.size }
+  val prefix = root.invariantSeparatorsPath + "/"
+  val sizes = items.asSequence()
+    .filter { it.changed > 0 && cleanupPath(prefix, it.file.invariantSeparatorsPath) }
+    .distinctBy { it.file }.groupBy { it.size }
   for ((size, group) in sizes) {
     if (size > 0 && group.size == 1) continue
     val originals = mutableMapOf<String, LibraryItem>()
     for (item in group) {
       check(!Thread.currentThread().isInterrupted)
+      // Only empty files and potential duplicates need canonical path and sync marker checks.
+      if (!item.current(root)) continue
       if (size == 0L) result.add(CleanItem(item, null))
       else {
         val hash = try { item.hash() } catch (_: java.io.IOException) { continue }
@@ -152,8 +162,10 @@ internal class MobileLibrary(private val context: Context) {
         require(page in 0..100000 && (kind in groups.values || kind == "recent" || kind == "clean"))
         if (Build.VERSION.SDK_INT >= 30) require(Environment.isExternalStorageManager())
         val items = mutableListOf<LibraryItem>()
-        val columns = arrayOf("_id", "_data", "_size", "date_modified")
+        val columns = arrayOf("_id", "_data")
         val prefix = root.path + "/"
+        val cleaning = kind == "clean"
+        val cutoff = System.currentTimeMillis() - 3600000L
         val filter = "_data LIKE ? AND _size IS NOT NULL" +
           (if (Build.VERSION.SDK_INT >= 29) " AND is_pending=0" else "") +
           (if (Build.VERSION.SDK_INT >= 30) " AND is_trashed=0" else "")
@@ -163,29 +175,36 @@ internal class MobileLibrary(private val context: Context) {
           while (cursor.moveToNext()) {
             if (Thread.currentThread().isInterrupted) return@submit
             val path = cursor.getString(1) ?: continue
+            if (cleaning) {
+              if (!cleanupPath(prefix, path)) continue
+              val file = File(path)
+              val modified = file.lastModified()
+              if (modified in 1L..cutoff) {
+                items.add(LibraryItem(cursor.getLong(0), file, file.length(), modified))
+              }
+              continue
+            }
             if (!path.startsWith(prefix) || path.contains("/.") || path.startsWith(prefix+"Android/")) continue
             val file = File(path)
-            if (kind != "clean" && kind != "recent" && mobileCategory(file) != kind) continue
+            if (kind != "recent" && mobileCategory(file) != kind) continue
             if (!file.isFile || file.canonicalFile != file) continue
-            if (kind != "clean" && skip-- > 0) continue
-            val modified = file.lastModified()
-            if (kind == "clean" && modified > System.currentTimeMillis() - 3600000L) continue
-            items.add(LibraryItem(cursor.getLong(0), file, file.length(), modified))
-            if (kind != "clean" && items.size == 65) break
+            if (skip-- > 0) continue
+            items.add(LibraryItem(cursor.getLong(0), file, file.length(), 0))
+            if (items.size == 65) break
           }
         }
-        val candidates = if (kind == "clean") cleanupPlan(root, items) else emptyList()
+        val candidates = if (cleaning) cleanupPlan(root, items) else emptyList()
         val rows = JSONArray()
-        val visible = if (kind == "clean") candidates.map { it.item } else items.take(64)
+        val visible = if (cleaning) candidates.map { it.item } else items.take(64)
         visible.forEachIndexed { index, item ->
           rows.put(JSONObject().put("path", item.file.path.removePrefix(prefix)).put("size", item.size)
             .put("keep", candidates.getOrNull(index)?.keep?.file?.path?.removePrefix(prefix)))
         }
-        val response = JSONObject().put("rows", rows).put("more", kind != "clean" && items.size > 64).toString()
+        val response = JSONObject().put("rows", rows).put("more", !cleaning && items.size > 64).toString()
         synchronized(this) {
           if (generation == ticket) {
             plan = candidates
-            reviewReady = kind == "clean"
+            reviewReady = cleaning
             output = response
           }
         }

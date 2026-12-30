@@ -336,9 +336,8 @@ describe('NautilusSidebarComponent', () => {
         '.sidebar-shortcut[aria-label="treeSync.title"]'
       );
       expect(connect).not.toBeNull();
-      expect(
-        root.querySelector('.sidebar-shortcut[aria-label="mobileLibrary.title"]')
-      ).not.toBeNull();
+      expect(root.querySelector('button[aria-label="mobileLibrary.title"]')).toBeNull();
+      expect(root.querySelector('section[aria-label="mobileLibrary.title"]')).not.toBeNull();
       expect(syncButton).not.toBeNull();
       connect?.click();
       syncButton?.click();
@@ -351,31 +350,86 @@ describe('NautilusSidebarComponent', () => {
     }
   });
 
-  it('keeps the mobile library selected across launches until Files is explicitly chosen', async () => {
-    vi.stubGlobal('__rclone__', { browseStorage: vi.fn() });
-    const modal = vi.mocked(TestBed.inject(MatDialog).open);
+  it('lists the mobile shortcuts below cloud drives without restoring or scanning a library', () => {
+    const bridge = { browseStorage: vi.fn() };
+    const section = 'section[aria-label="mobileLibrary.title"]';
+    expect(el().querySelector(section)).toBeNull();
+    vi.stubGlobal('__rclone__', bridge);
     const key = 'rcman.nautilus.mobileLibrary';
-    const result = (value: string): ReturnType<MatDialog['open']> =>
-      ({
-        componentInstance: { openFile: { subscribe: vi.fn() } },
-        afterClosed: () => of(value),
-      }) as unknown as ReturnType<MatDialog['open']>;
     try {
-      localStorage.removeItem(key);
-      const first = createSidebar();
-      expect(first.componentInstance.libraryMode()).toBe(false);
-      modal.mockReturnValue(result('starred'));
-      await first.componentInstance.openLibrary();
-      first.destroy();
-      const next = createSidebar();
-      expect(next.componentInstance.libraryMode()).toBe(true);
-      modal.mockReturnValue(result('files'));
-      await next.componentInstance.openLibrary();
-      expect(next.componentInstance.libraryMode()).toBe(false);
-      expect(localStorage.getItem(key)).toBeNull();
-      next.destroy();
+      localStorage.setItem(key, 'true');
+      fixture = createSidebar();
+      fixture.componentRef.setInput('isMobile', true);
+      const storage = root('/storage/emulated/0', true);
+      fixture.componentRef.setInput('localDrives', [storage]);
+      fixture.detectChanges();
+      const library = one(section);
+      expect(remoteItem('gdrive').compareDocumentPosition(library)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(
+        [...library.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))
+      ).toEqual([
+        'mobileLibrary.documents',
+        'mobileLibrary.photos',
+        'mobileLibrary.videos',
+        'mobileLibrary.music',
+        'mobileLibrary.archives',
+        'mobileLibrary.apk',
+        'mobileLibrary.downloads',
+        'mobileLibrary.recent',
+        'nautilus.titles.starred',
+        'mobileLibrary.clean',
+      ]);
+      expect(el().querySelectorAll('[data-sidebar-starred]')).toHaveLength(1);
+      const starred = vi.fn();
+      const folder = vi.fn();
+      fixture.componentInstance.starredSelected.subscribe(starred);
+      fixture.componentInstance.folderSelected.subscribe(folder);
+      one('[data-sidebar-starred]').click();
+      one('button[aria-label="mobileLibrary.downloads"]').click();
+      expect(starred).toHaveBeenCalledOnce();
+      expect(folder).toHaveBeenCalledExactlyOnceWith({ root: storage, path: 'Download' });
+      expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+      expect(bridge.browseStorage).not.toHaveBeenCalled();
+      fixture.componentRef.setInput('isPickerMode', true);
+      fixture.detectChanges();
+      expect(el().querySelector(section)).toBeNull();
+      expect(el().querySelectorAll('[data-sidebar-starred]')).toHaveLength(1);
     } finally {
       localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens only the selected category or cleanup and refreshes on successful cleanup', async () => {
+    const bridge = { browseStorage: vi.fn() };
+    vi.stubGlobal('__rclone__', bridge);
+    try {
+      fixture = createSidebar();
+      const modal = vi.mocked(TestBed.inject(MatDialog).open);
+      const subscribe = vi.fn();
+      modal.mockReturnValue({
+        componentInstance: { openFile: { subscribe: vi.fn() }, cleaned: { subscribe } },
+      } as unknown as ReturnType<MatDialog['open']>);
+      const refresh = vi.fn();
+      fixture.componentInstance.filesRestored.subscribe(refresh);
+      for (const kind of ['photos', 'recent', 'clean']) {
+        one(`button[aria-label="mobileLibrary.${kind}"]`).click();
+        await vi.waitFor(() =>
+          expect(modal).toHaveBeenLastCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+              data: { bridge, kind },
+            })
+          )
+        );
+      }
+      expect(modal).toHaveBeenCalledTimes(3);
+      expect(refresh).not.toHaveBeenCalled();
+      subscribe.mock.lastCall?.[0]();
+      expect(refresh).toHaveBeenCalledOnce();
+    } finally {
       vi.unstubAllGlobals();
     }
   });

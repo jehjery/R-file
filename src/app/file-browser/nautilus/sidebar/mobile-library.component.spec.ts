@@ -24,7 +24,7 @@ describe(MobileLibraryComponent.name, () => {
       imports: [MobileLibraryComponent],
       providers: [
         provideTranslateService(),
-        { provide: MAT_DIALOG_DATA, useValue: bridge },
+        { provide: MAT_DIALOG_DATA, useValue: { bridge, kind: 'clean' } },
         { provide: MatDialogRef, useValue: dialog },
         { provide: LocaleService, useValue: { locale: (): string => 'vi-VN' } },
       ],
@@ -34,28 +34,50 @@ describe(MobileLibraryComponent.name, () => {
     vi.useRealTimers();
   });
 
-  it('opens six categories and four shortcuts without an initial scan', () => {
+  it('opens the chosen results directly and returns to the sidebar on back', () => {
+    TestBed.inject(MAT_DIALOG_DATA).kind = 'recent';
     const fixture = TestBed.createComponent(MobileLibraryComponent);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('.library-grid button')).toHaveLength(6);
-    expect(el.querySelectorAll('.library-links button')).toHaveLength(4);
-    expect(bridge.browseStorage).not.toHaveBeenCalled();
-    fixture.componentInstance.show('recent');
+    expect(el.querySelector('h2')?.textContent).toBe('mobileLibrary.recent');
+    expect(bridge.browseStorage).toHaveBeenCalledExactlyOnceWith('recent', 0);
     const open = vi.fn();
     fixture.componentInstance.openFile.subscribe(open);
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.library-links button')?.click();
     expect(open).toHaveBeenCalledWith('downloads');
     expect(dialog.close).not.toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('footer button:last-child')?.click();
+    expect(bridge.browseStorage).toHaveBeenLastCalledWith('recent', 1);
+    el.querySelector<HTMLButtonElement>('header button')?.click();
+    expect(dialog.close).toHaveBeenCalledOnce();
+    expect(bridge.browseStorage).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders quick results on the first retry and slows down for a long scan', () => {
+    const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
+    bridge.storageResult.mockReturnValueOnce('');
+    view.show();
+    expect(view.result()).toBeNull();
+    vi.advanceTimersByTime(40);
+    expect(view.result()?.rows).toHaveLength(1);
+    bridge.storageResult.mockReset().mockReturnValue('');
+    view.show();
+    vi.advanceTimersByTime(5000);
+    expect(bridge.storageResult.mock.calls.length).toBeLessThan(15);
+    bridge.storageResult.mockReturnValue(page);
+    vi.advanceTimersByTime(500);
+    expect(view.result()?.rows).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('cancels obsolete pages and stops polling on close', () => {
     bridge.storageResult.mockReturnValue('');
+    TestBed.inject(MAT_DIALOG_DATA).kind = 'photos';
     const fixture = TestBed.createComponent(MobileLibraryComponent);
     const view = fixture.componentInstance;
-    view.show('photos');
-    view.show('photos', 1);
+    fixture.detectChanges();
+    view.show(1);
     expect(bridge.cancelStorage).toHaveBeenCalledOnce();
     expect(bridge.browseStorage).toHaveBeenLastCalledWith('photos', 1);
     fixture.destroy();
@@ -66,7 +88,9 @@ describe(MobileLibraryComponent.name, () => {
 
   it('cleans only after review and waits for the native response', () => {
     const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
-    view.show('clean');
+    const cleaned = vi.fn();
+    view.cleaned.subscribe(cleaned);
+    view.show();
     view.clean();
     expect(bridge.cleanSelection).not.toHaveBeenCalled();
     view.toggle(true, 0);
@@ -75,7 +99,9 @@ describe(MobileLibraryComponent.name, () => {
     view.clean();
     expect(dialog.disableClose).toBe(true);
     expect(bridge.cleanSelection).toHaveBeenCalledExactlyOnceWith(7, '0', false);
+    expect(cleaned).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
+    expect(cleaned).toHaveBeenCalledOnce();
     expect(view.cleared()).toBe(0);
     expect(dialog.disableClose).toBe(false);
   });
@@ -92,7 +118,7 @@ describe(MobileLibraryComponent.name, () => {
       })
     );
     const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
-    view.show('clean');
+    view.show();
     view.toggle(true, 0);
     view.filterFiles('qa/');
     expect(view.selected().size).toBe(0);
@@ -103,14 +129,14 @@ describe(MobileLibraryComponent.name, () => {
     bridge.storageResult.mockReturnValueOnce('{"cleared":0}');
     view.clean();
     expect(bridge.cleanSelection).toHaveBeenCalledExactlyOnceWith(7, '2', false);
-    view.show('clean');
+    view.show();
     expect(view.filter()).toBe('');
     expect(view.selected().size).toBe(0);
   });
 
   it('does not report success on cancellation or malformed responses', () => {
     const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
-    view.show('clean');
+    view.show();
     bridge.storageResult.mockReturnValue('error');
     view.previews.set(true);
     view.clean();
@@ -118,9 +144,8 @@ describe(MobileLibraryComponent.name, () => {
     expect(view.error()).toBe(true);
     expect(view.cleared()).toBeNull();
     expect(dialog.disableClose).toBe(false);
-    view.show('documents');
+    view.show();
     expect(view.error()).toBe(true);
-    view.show('starred');
-    expect(dialog.close).toHaveBeenCalledWith('starred');
+    expect(dialog.close).not.toHaveBeenCalled();
   });
 });

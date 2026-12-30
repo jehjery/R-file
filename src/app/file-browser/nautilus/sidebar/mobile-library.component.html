@@ -1,46 +1,19 @@
 <header>
-  @if (kind()) {
-    <button
-      class="action-button"
-      [title]="'common.back' | translate"
-      [disabled]="applying()"
-      (click)="show('')"
-    >
-      <mat-icon svgIcon="chevron-left" />
-    </button>
-  }
-  <h2 id="library-title">{{ 'mobileLibrary.' + (kind() || 'title') | translate }}</h2>
   <button
-    class="action-button ml-auto"
-    [title]="'nautilus.titles.files' | translate"
+    class="action-button"
+    [title]="'common.back' | translate"
+    [attr.aria-label]="'common.back' | translate"
     [disabled]="applying()"
-    (click)="dialog.close('files')"
+    (click)="dialog.close()"
   >
-    <mat-icon svgIcon="list" />
+    <mat-icon svgIcon="chevron-left" />
   </button>
+  <h2 id="library-title">{{ 'mobileLibrary.' + data.kind | translate }}</h2>
 </header>
 <main>
-  @if (!kind()) {
-    <div class="library-grid">
-      @for (item of categories; track item[0]) {
-        <button (click)="show(item[0])" [attr.data-tone]="item[2]">
-          <mat-icon [svgIcon]="item[1]" />
-          <span>{{ 'mobileLibrary.' + item[0] | translate }}</span>
-        </button>
-      }
-    </div>
-    <div class="library-links">
-      @for (link of links; track link[0]) {
-        <button (click)="show(link[0])">
-          <mat-icon [svgIcon]="link[1]" />
-          <span>{{ link[2] | translate }}</span>
-          <mat-icon class="ml-auto" data-tone="dim" svgIcon="chevron-right" />
-        </button>
-      }
-    </div>
-  } @else if (error()) {
+  @if (error()) {
     <p role="alert">{{ 'mobileLibrary.error' | translate }}</p>
-    <button matButton (click)="show(kind(), page)">{{ 'common.retry' | translate }}</button>
+    <button matButton (click)="show(page)">{{ 'common.retry' | translate }}</button>
   } @else if (cleared() !== null) {
     <p role="status">
       {{ 'mobileLibrary.done' | translate }}
@@ -48,16 +21,16 @@
         · {{ 'mobileLibrary.cache' | translate }} · {{ cleared() | formatFileSize }}
       }
     </p>
-  } @else if (result(); as data) {
-    @if (kind() === 'clean') {
+  } @else if (result(); as listing) {
+    @if (data.kind === 'clean') {
       <p>{{ 'mobileLibrary.help' | translate }}</p>
-      @if (data.rows.length === 200) {
+      @if (listing.rows.length === 200) {
         <small>{{ 'driveCleanup.batch' | translate }}</small>
       }
       <mat-checkbox [checked]="previews()" (change)="previews.set($event.checked)">{{
         'mobileLibrary.cache' | translate
       }}</mat-checkbox>
-      @if (data.rows.length) {
+      @if (listing.rows.length) {
         <input
           type="search"
           [placeholder]="'nautilus.titles.searchPlaceholder' | translate"
@@ -77,7 +50,7 @@
     <div class="library-links">
       @for (match of matches(); track match.index) {
         @let row = match.row;
-        @if (kind() === 'clean') {
+        @if (data.kind === 'clean') {
           <div class="detail-section">
             <mat-checkbox
               [checked]="selected().has(match.index)"
@@ -108,8 +81,8 @@
     <div class="loading-container" role="status">{{ 'common.loading' | translate }}</div>
   }
 </main>
-@if (result(); as data) {
-  @if (kind() === 'clean') {
+@if (result(); as listing) {
+  @if (data.kind === 'clean') {
     <footer>
       <button
         matButton="filled"
@@ -123,12 +96,12 @@
         }
       </button>
     </footer>
-  } @else if (page || data.more) {
+  } @else if (page || listing.more) {
     <footer>
-      <button matButton [disabled]="!page" (click)="show(kind(), page - 1)">
+      <button matButton [disabled]="!page" (click)="show(page - 1)">
         {{ 'common.back' | translate }}
       </button>
-      <button matButton [disabled]="!data.more" (click)="show(kind(), page + 1)">
+      <button matButton [disabled]="!listing.more" (click)="show(page + 1)">
         {{ 'common.next' | translate }}
       </button>
     </footer>

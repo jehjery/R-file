@@ -124,16 +124,6 @@
         (isEditingPathChange)="isEditingPath.set($event)"
         (droppedOnSegment)="onDropToSegment($event.event, $event.segmentIndex)"
       >
-        @if (sidebar.libraryMode() && !isPickerMode()) {
-          <button
-            class="action-button"
-            [title]="'mobileLibrary.title' | translate"
-            [attr.aria-label]="'mobileLibrary.title' | translate"
-            (click)="sidebar.openLibrary()"
-          >
-            <mat-icon svgIcon="grid" />
-          </button>
-        }
         @if (contextMenu()?.canReceive && !isPickerMode()) {
           <button
             type="button"

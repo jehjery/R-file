@@ -9,6 +9,31 @@ import org.junit.rules.TemporaryFolder
 class MobileLibraryTest {
   @get:Rule val folder = TemporaryFolder()
 
+  @Test fun cleanupChecksPublicDirectoryBoundariesBeforeAccessingStorage() {
+    val prefix = "/storage/emulated/0/"
+    for (path in listOf("Download/file", "Music/nhạc/song.mp3", "Pictures/a.b/name.JPG")) {
+      assertTrue(cleanupPath(prefix, prefix + path))
+    }
+    for (path in listOf("", "Download", "DownloadExtra/a", "Android/data/a", "Documents/.old/a",
+        "Music/../a", "Documents/tmp.PART", "Pictures/a.Tmp", "Download/test.crdownload")) {
+      assertFalse(cleanupPath(prefix, prefix + path))
+    }
+    assertFalse(cleanupPath(prefix, "/storage/emulated/10/Download/a"))
+  }
+
+  @Test fun invalidOrMissingFirstCopyNeverBecomesTheKeptFile() {
+    val root = folder.root.canonicalFile
+    val dir = File(root, "Download").apply { mkdir() }
+    val items = (1L..4L).map { id ->
+      val file = File(dir, "sample-$id.txt").apply { writeText("same") }
+      LibraryItem(id, file, file.length(), file.lastModified())
+    }
+    items[0].file.delete()
+    items[1].file.appendText(" changed")
+    assertEquals(listOf(CleanItem(items[3], items[2])), cleanupPlan(root, items))
+    assertTrue(cleanupPlan(root, items.take(3)).isEmpty())
+  }
+
   @Test fun categoriesIgnoreCaseAndDoNotGuessUnknownFiles() {
     listOf("Tân.pdf","A.JPEG","1.MOV","a.FlAc","x.tar.gz","x.APK").map { mobileCategory(File(it)) }
       .let { assertEquals(listOf("documents","photos","videos","music","archives","apk"), it) }

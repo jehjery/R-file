@@ -71,6 +71,15 @@ mat-toolbar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
+
+  .sidebar-section-header + & {
+    margin-top: var(--space-xs);
+
+    .sidebar-shortcut {
+      min-height: calc(var(--space-2xl) + var(--space-md));
+      padding: var(--space-xs);
+    }
+  }
 }
 
 .sidebar-shortcut {
@@ -96,8 +105,13 @@ mat-toolbar {
   }
 
   span {
+    display: block;
     min-width: 0;
     overflow-wrap: anywhere;
+
+    small {
+      color: var(--dim-color);
+    }
   }
 
   &:hover {
