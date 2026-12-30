@@ -31,16 +31,23 @@
           [style.height.px]="lassoRect().height"
         ></div>
       }
-      <div class="grid" [style.gridTemplateColumns]="gridColumns()">
+      <div
+        class="grid"
+        [style.gridTemplateColumns]="gridColumns()"
+        [style.padding-top.px]="range().above"
+        [style.padding-bottom.px]="range().below"
+        [class.windowed]="largeFolder()"
+      >
         @for (item of renderedFiles(); track item.entry.ID || item.entry.Path) {
           @let key = getItemKey(item);
           @let isCut = cutItemPaths().has(key);
           <div
             class="grid-item"
             [attr.data-item-key]="key"
+            [attr.data-item-index]="range().start + $index"
             (pointerdown)="onItemPointerDown($event, item)"
             (pointerup)="onItemPointerUp($event)"
-            (click)="onItemClick($event, item, $index)"
+            (click)="onItemClick($event, item, range().start + $index)"
             (keydown.enter)="onItemKeydown($event, item)"
             (dblclick)="navigateTo.emit(item)"
             [cdkContextMenuTriggerFor]="fileMenu()"
@@ -120,7 +127,14 @@
           [style.height.px]="lassoRect().height"
         ></div>
       }
-      <table mat-table [dataSource]="renderedFiles()" class="nautilus-table">
+      <table
+        mat-table
+        [dataSource]="renderedFiles()"
+        class="nautilus-table"
+        [style.margin-top.px]="range().above"
+        [style.margin-bottom.px]="range().below"
+        [attr.aria-rowcount]="files().length + 1"
+      >
         <ng-container matColumnDef="name">
           <th
             mat-header-cell
@@ -260,9 +274,11 @@
           mat-row
           *matRowDef="let item; columns: displayedColumns(); let i = index"
           [attr.data-item-key]="getItemKey(item)"
+          [attr.data-item-index]="range().start + i"
+          [attr.aria-rowindex]="range().start + i + 2"
           (pointerdown)="onItemPointerDown($event, item)"
           (pointerup)="onItemPointerUp($event)"
-          (click)="onItemClick($event, item, i)"
+          (click)="onItemClick($event, item, range().start + i)"
           (keydown.enter)="onItemKeydown($event, item)"
           tabindex="0"
           (dblclick)="navigateTo.emit(item)"

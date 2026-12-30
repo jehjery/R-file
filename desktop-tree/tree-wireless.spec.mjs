@@ -240,6 +240,67 @@ test('two-way missing files, byte boundaries, changed files, conflicting edits a
   assert.deepEqual((await readdir(dir)).sort(), ['Tân.txt', 'b.bin', 'zero']);
 });
 
+test('warm sync skips stable files across batches, keeps conflicts and rechecks changed pairs', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-warm-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone();
+  const state = new Map();
+  const operations = [];
+  const peer = {
+    file(action, path, value) {
+      operations.push([action, path]);
+      return remote.file(action, path, value);
+    },
+  };
+  for (let i = 0; i < 37; i++) {
+    const name = 'mục ' + i;
+    await writeFile(join(dir, name), 'base');
+    remote.set(name, 'base');
+  }
+  const sync = () => reconcile(peer, dir, '', state);
+  assert.equal(await sync(), false);
+  operations.length = 0;
+  assert.equal(await sync(), false);
+  assert.deepEqual(operations, [['list', '']]);
+
+  const local = join(dir, 'mục 30');
+  await writeFile(local, 'edit on PC');
+  remote.set('mục 30', 'edit on phone');
+  remote.set('mục 1', 'phone');
+  await writeFile(join(dir, 'mục 17'), 'desktop');
+  assert.equal(await sync(), true);
+  assert.equal(await readFile(join(dir, 'mục 1'), 'utf8'), 'phone');
+  assert.equal(remote.rows.get('mục 17').data.toString(), 'desktop');
+  assert.equal(await readFile(local, 'utf8'), 'edit on PC');
+  assert.equal(remote.rows.get('mục 30').data.toString(), 'edit on phone');
+  assert.equal(await sync(), true);
+  operations.length = 0;
+  assert.equal(await sync(), true);
+  assert.deepEqual(operations, [['list', '']]);
+
+  remote.set('mục 30', 'base');
+  assert.equal(await sync(), false);
+  assert.equal(remote.rows.get('mục 30').data.toString(), 'edit on PC');
+  peer.closed = true;
+  operations.length = 0;
+  await assert.rejects(sync(), /Disconnected/);
+  assert.deepEqual(operations, []);
+});
+
+test('warm sync never treats a case collision as an unchanged pair', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-case-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone();
+  const state = new Map();
+  await writeFile(join(dir, 'one.txt'), 'base');
+  remote.set('one.txt', 'base');
+  assert.equal(await reconcile(remote, dir, '', state), false);
+  remote.set('ONE.txt', 'other');
+  assert.equal(await reconcile(remote, dir, '', state), true);
+  assert.equal(await readFile(join(dir, 'one.txt'), 'utf8'), 'base');
+  assert.equal(remote.rows.get('ONE.txt').data.toString(), 'other');
+});
+
 test('phone clipboard moves verified files only, rejects conflicts and unsafe paths', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'rf-paste-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

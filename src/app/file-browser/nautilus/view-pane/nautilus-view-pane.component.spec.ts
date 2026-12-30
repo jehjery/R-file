@@ -151,6 +151,97 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     }
   });
 
+  it.each(['list', 'grid'] as const)(
+    'bounds %s rows and preserves absolute positions across scrolling, keyboard jumps and refresh',
+    layout => {
+      const files = generateItems(10001);
+      fixture.componentRef.setInput('layout', layout);
+      fixture.componentRef.setInput('files', files);
+      fixture.detectChanges();
+      const pane = component['_activeContainer'];
+      if (!pane) throw new Error('Missing pane');
+      const columns = layout === 'grid' ? 3 : 1;
+      const grid = pane.querySelector<HTMLElement>('.grid');
+      if (grid) {
+        grid.style.gridTemplateColumns = '100px 100px 100px';
+        grid.style.rowGap = '10px';
+      }
+      Object.defineProperty(pane, 'clientHeight', { value: 300 });
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        if (this === pane) return new DOMRect(0, 0, 300, 300);
+        const index = Number(this.dataset['itemIndex']);
+        return new DOMRect(
+          (index % columns) * 100,
+          Math.floor(index / columns) * 60 - pane.scrollTop,
+          90,
+          50
+        );
+      });
+      fixture.componentRef.setInput('listRowHeight', 50);
+      fixture.detectChanges();
+      fixture.detectChanges();
+      const rows = (): NodeListOf<HTMLElement> =>
+        pane.querySelectorAll<HTMLElement>('[data-item-key]');
+      const clicks = vi.fn();
+      component.itemClick.subscribe(clicks);
+      const press = (key: string): void => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        fixture.detectChanges();
+      };
+      expect(rows().length).toBeLessThanOrEqual(60);
+      rows()[0].focus();
+      press('End');
+      expect(document.activeElement).toBe(rows()[rows().length - 1]);
+      expect(rows()[rows().length - 1].dataset['itemIndex']).toBe('10000');
+      expect(rows().length).toBeLessThanOrEqual(60);
+      press('ArrowLeft');
+      expect(document.activeElement?.getAttribute('data-item-index')).toBe('9999');
+      press('Home');
+      expect(document.activeElement).toBe(rows()[0]);
+      expect(pane.scrollTop).toBe(0);
+
+      pane.scrollTop = 60000;
+      pane.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(pane);
+      const mid = pane.querySelector<HTMLElement>(`[data-item-index="${1000 * columns}"]`);
+      if (!mid) throw new Error('Missing middle item');
+      mid.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
+      expect(clicks).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: 1000 * columns,
+          item: files[1000 * columns],
+        })
+      );
+
+      component['_cacheItemRects']();
+      component['_isLassoing'] = true;
+      component['lassoRect'].set({ left: 5, top: 5, width: 70, height: 60000 });
+      const selected = vi.fn();
+      component.updateSelection.subscribe(selected);
+      component['_updateLassoSelection']();
+      const keys = selected.mock.calls[0][0] as Set<string>;
+      expect(keys.size).toBe(1001);
+      expect(keys.has(fileBrowserItemKey(files[1000 * columns]))).toBe(true);
+      if (columns > 1) expect(keys.has(fileBrowserItemKey(files[1]))).toBe(false);
+      component['_onMouseUp'](true);
+
+      fixture.componentRef.setInput('files', files.slice(0, 501));
+      fixture.detectChanges();
+      expect(rows()[rows().length - 1].dataset['itemIndex']).toBe('500');
+      fixture.componentRef.setInput('sortDirection', 'desc');
+      fixture.detectChanges();
+      expect(rows()[0].dataset['itemIndex']).toBe('0');
+      expect(rows().length).toBeLessThanOrEqual(60);
+      fixture.componentRef.setInput('files', []);
+      fixture.detectChanges();
+      expect(rows().length).toBe(0);
+    }
+  );
+
   it('suspends folder scans while the page is hidden', () => {
     const observer = vi.fn();
     vi.stubGlobal('IntersectionObserver', observer);
@@ -465,7 +556,13 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(mockDragDrop.cancelInternalPointerDrag).toHaveBeenCalledOnce();
   });
 
-  it('limits initial progressive render batch to 200 items', () => {
+  it('uses two entries to measure a large folder and falls back to batches without layout', () => {
+    fixture.componentRef.setInput('files', generateItems(8));
+    fixture.detectChanges();
+    expect(component['renderedFiles']().length).toBe(8);
+    fixture.componentRef.setInput('files', generateItems(250));
+    expect(component['renderedFiles']().length).toBe(2);
+    fixture.detectChanges();
     expect(component['files']().length).toBe(250);
     expect(component['renderedFiles']().length).toBe(200);
     expect(component['hasMore']()).toBe(true);

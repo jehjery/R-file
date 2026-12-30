@@ -83,26 +83,55 @@ export async function download(peer, path, file, expected = '', sum) {
   }
 }
 
+function pairKey(local, remote) {
+  return [local.size, local.mtimeMs, remote.size, remote.time].join(':');
+}
+
 // Only reconcile edits after a common version has been observed in this session.
 export async function reconcile(peer, dir, prefix, state) {
+  if (peer.closed) throw Error('Disconnected');
   let conflict = false;
-  const local = await readdir(dir, { withFileTypes: true });
-  const remote = (await peer.file('list', prefix)).rows;
+  const [local, { rows: remote }] = await Promise.all([readdir(dir), peer.file('list', prefix)]);
+  const locals = new Set(local);
+  const remotes = new Map(remote.map(item => [item.name, item]));
   const names = new Map();
-  for (const { name } of [...local, ...remote]) {
+  for (const name of [...local, ...remotes.keys()]) {
     if (!safeName(name)) continue;
     const key = name.toLowerCase();
     names.set(key, names.has(key) && names.get(key) !== name ? null : name);
   }
-  const locals = new Map(local.map(item => [item.name, item]));
-  const remotes = new Map(remote.map(item => [item.name, item]));
+  // Batch only metadata reads. Never use prefetched stats for a write or descent:
+  // a transfer in another directory may take minutes or be cancelled.
+  const checks = [];
+  for (const [key, name] of names) {
+    if (peer.closed) throw Error('Disconnected');
+    if (!name || !locals.has(name)) continue;
+    const other = remotes.get(name);
+    if (!other || other.dir) continue;
+    const old = state.get(prefix ? prefix + '/' + name : name);
+    if (!old?.key) continue;
+    checks.push(
+      lstat(join(dir, name)).then(info => {
+        if (info.isFile() && old.key === pairKey(info, other)) {
+          if (old.conflict) conflict = true;
+          names.delete(key);
+        }
+      })
+    );
+    if (checks.length === 16) {
+      await Promise.all(checks);
+      checks.length = 0;
+    }
+  }
+  await Promise.all(checks);
+  if (peer.closed) throw Error('Disconnected');
   for (const name of names.values()) {
     if (peer.closed) throw Error('Disconnected');
     if (!name) {
       conflict = true;
       continue;
     }
-    const a = locals.get(name),
+    const a = locals.has(name),
       b = remotes.get(name);
     const file = join(dir, name),
       path = prefix ? prefix + '/' + name : name;
@@ -122,8 +151,7 @@ export async function reconcile(peer, dir, prefix, state) {
       continue;
     }
     const old = state.get(path);
-    const key = info && b ? [info.size, info.mtimeMs, b.size, b.time].join(':') : null;
-    if (key && old?.key === key) continue;
+    const key = info && b ? pairKey(info, b) : null;
     let sum;
     if (!b) sum = await upload(peer, file, path);
     else if (!info) sum = await download(peer, path, file);
@@ -134,6 +162,8 @@ export async function reconcile(peer, dir, prefix, state) {
       else if (old?.sum === left) sum = await download(peer, path, file, left, right);
       else if (old?.sum === right) sum = await upload(peer, file, path, right);
       else {
+        // Keep the last common version, never either side of a conflict.
+        state.set(path, { key, sum: old?.sum, conflict: true });
         conflict = true;
         continue;
       }

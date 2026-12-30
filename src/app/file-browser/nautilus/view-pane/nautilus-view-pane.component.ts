@@ -137,6 +137,14 @@ export class NautilusViewPaneComponent implements OnDestroy {
 
   private readonly _renderLimit = signal(200);
   private static readonly GRID_RENDER_BATCH = 200;
+  protected readonly largeFolder = computed(
+    () => this.files().length > NautilusViewPaneComponent.GRID_RENDER_BATCH
+  );
+  // undefined until the first measurement, null when layout is unavailable.
+  private readonly geometry = signal<
+    { columns: number; pitch: number; page: number } | null | undefined
+  >(undefined);
+  private readonly pageIndex = signal(0);
   private _lastResetKey = '';
 
   // --- Computeds ---
@@ -145,11 +153,36 @@ export class NautilusViewPaneComponent implements OnDestroy {
     this.starredMode() ? ['name', 'size', 'modified', 'star'] : ['name', 'size', 'modified']
   );
 
-  /** Items to actually render (progressive: slice of `files()`). */
-  protected readonly renderedFiles = computed(() => this.files().slice(0, this._renderLimit()));
+  // Keep a buffer on both sides. Recycle whole rows so grid columns never shift.
+  protected readonly range = computed(() => {
+    const count = this.files().length;
+    const geometry = this.largeFolder() && this.geometry();
+    if (!geometry) {
+      // Two entries give us the row pitch without constructing a full batch first.
+      const limit = geometry === undefined ? 2 : this._renderLimit();
+      return { start: 0, end: Math.min(count, limit), above: 0, below: 0 };
+    }
+    const { columns, pitch, page } = geometry;
+    const rows = Math.ceil(count / columns);
+    const windowRows = 4 * page;
+    const first = Math.max(0, Math.min((this.pageIndex() - 1) * page, rows - windowRows));
+    const last = Math.min(rows, first + windowRows);
+    return {
+      start: first * columns,
+      end: Math.min(last * columns, count),
+      above: first * pitch,
+      below: (rows - last) * pitch,
+    };
+  });
+  protected readonly renderedFiles = computed(() => {
+    const { start, end } = this.range();
+    return this.files().slice(start, end);
+  });
 
   /** True when there are more items to render than currently shown. */
-  protected readonly hasMore = computed(() => this._renderLimit() < this.files().length);
+  protected readonly hasMore = computed(
+    () => !this.geometry() && this._renderLimit() < this.files().length
+  );
 
   private readonly injector = inject(Injector);
   private readonly measured = new WeakMap<FileBrowserItem, number | null>();
@@ -161,6 +194,61 @@ export class NautilusViewPaneComponent implements OnDestroy {
   }
   private readonly pageVisible = folderSizeVisibility();
   constructor() {
+    afterRenderEffect(cleanup => {
+      const container = this._activeContainer;
+      this.iconSize();
+      this.listRowHeight();
+      if (!this.largeFolder() || !container || typeof ResizeObserver === 'undefined') {
+        this.geometry.set(this.largeFolder() ? null : undefined);
+        return;
+      }
+      const measure = (): void => {
+        if (!container.clientHeight) return;
+        const grid = container.querySelector<HTMLElement>('.grid');
+        const columns = grid
+          ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length
+          : 1;
+        const items = container.querySelectorAll<HTMLElement>('[data-item-key]');
+        if (!items[0]?.offsetHeight || (!grid && !items[1])) return;
+        const first = items[0].getBoundingClientRect();
+        const pitch = grid
+          ? first.height + parseFloat(getComputedStyle(grid).rowGap)
+          : items[1].getBoundingClientRect().top - first.top;
+        if (!(pitch > 0)) return;
+        const page = Math.max(2, Math.ceil(container.clientHeight / (2 * pitch)));
+        const previous = this.geometry();
+        if (previous?.columns === columns && previous.pitch === pitch && previous.page === page)
+          return;
+        let top = container.scrollTop;
+        if (previous && top > 0 && (previous.columns !== columns || previous.pitch !== pitch)) {
+          const atEnd =
+            top + container.clientHeight >=
+            Math.ceil(this.files().length / previous.columns) * previous.pitch;
+          const anchor = atEnd
+            ? this.files().length
+            : Math.floor(top / previous.pitch) * previous.columns;
+          top = Math.floor(anchor / columns) * pitch;
+        }
+        this.geometry.set({ columns, pitch, page });
+        this.pageIndex.set(Math.floor(top / (pitch * page)));
+        if (top !== container.scrollTop) {
+          afterNextRender(
+            {
+              write: () => {
+                container.scrollTop = top;
+              },
+            },
+            { injector: this.injector }
+          );
+        }
+      };
+      untracked(measure);
+      if (untracked(this.geometry) === undefined) this.geometry.set(null);
+      const observer = new ResizeObserver(measure);
+      observer.observe(container);
+      cleanup(() => observer.disconnect());
+    });
+
     afterRenderEffect(cleanup => {
       const container = this.listContainer()?.nativeElement;
       if (
@@ -264,6 +352,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
         this._lastResetKey = resetKey;
         untracked(() => this._onMouseUp(true));
         this._renderLimit.set(NautilusViewPaneComponent.GRID_RENDER_BATCH);
+        this.pageIndex.set(0);
         this._resetScroll();
       }
     });
@@ -485,9 +574,10 @@ export class NautilusViewPaneComponent implements OnDestroy {
     if (!direction) return;
     const files = this.files();
     const selected = this.selection();
-    const current = files.findIndex(item =>
-      key === undefined ? selected.has(fileBrowserItemKey(item)) : fileBrowserItemKey(item) === key
-    );
+    const current =
+      key === undefined
+        ? files.findIndex(item => selected.has(fileBrowserItemKey(item)))
+        : Number(target.dataset['itemIndex']);
     const grid = this.layout() === 'grid' && container.querySelector<HTMLElement>('.grid');
     const vertical = page || event.key === 'ArrowUp' || event.key === 'ArrowDown';
     const columns =
@@ -496,6 +586,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
     let index = boundary || current < 0 ? (direction > 0 ? 0 : files.length - 1) : current + stride;
     if (page && current >= 0) {
       const height =
+        this.geometry()?.pitch ||
         container.querySelector<HTMLElement>('[data-item-key]')?.offsetHeight ||
         container.clientHeight ||
         1;
@@ -510,14 +601,25 @@ export class NautilusViewPaneComponent implements OnDestroy {
 
     this.itemNavigation.emit({ item, event, index });
     const focus = (): void => {
-      const row = container.querySelectorAll<HTMLElement>('[data-item-key]')[index];
-      row?.focus({ preventScroll: true });
-      row?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      const row = container.querySelector<HTMLElement>(`[data-item-index="${index}"]`);
+      if (!row || row.dataset['itemKey'] !== fileBrowserItemKey(item)) return;
+      row.focus({ preventScroll: true });
+      if (index === 0) container.scrollTop = 0;
+      else {
+        const bounds = container.getBoundingClientRect();
+        const top = bounds.top + (container.querySelector('thead')?.offsetHeight ?? 0);
+        const rect = row.getBoundingClientRect();
+        if (rect.top < top) container.scrollTop += rect.top - top;
+        else if (rect.bottom > bounds.bottom) container.scrollTop += rect.bottom - bounds.bottom;
+      }
     };
-    if (index < this._renderLimit()) {
+    const { start, end } = this.range();
+    if (index >= start && index < end) {
       focus();
     } else {
-      this._renderLimit.set(index + NautilusViewPaneComponent.GRID_RENDER_BATCH);
+      const geometry = this.geometry();
+      if (geometry) this.pageIndex.set(Math.floor(index / (geometry.page * geometry.columns)));
+      else this._renderLimit.set(index + NautilusViewPaneComponent.GRID_RENDER_BATCH);
       afterNextRender({ write: focus }, { injector: this.injector });
     }
   }
@@ -626,16 +728,18 @@ export class NautilusViewPaneComponent implements OnDestroy {
 
     // Read geometry only when rendered content changes, not on every mouse move.
     const selector = this.layout() === 'grid' ? '.grid-item' : 'tr.mat-mdc-row';
-    const items = container.querySelectorAll(selector);
-    this._cachedItemRects = Array.from(items).map(itemEl => {
+    const items = Array.from(container.querySelectorAll(selector));
+    const geometry = this.geometry();
+    // One row is sufficient to hit-test even items scrolled out of the DOM.
+    this._cachedItemRects = (geometry ? items.slice(0, geometry.columns) : items).map(itemEl => {
       const key = (itemEl as HTMLElement).getAttribute('data-item-key') || '';
       const r = itemEl.getBoundingClientRect();
       return {
         key,
         left: r.left - rect.left + container.scrollLeft,
-        top: r.top - rect.top + container.scrollTop,
+        top: r.top - rect.top + container.scrollTop - this.range().above,
         right: r.right - rect.left + container.scrollLeft,
-        bottom: r.bottom - rect.top + container.scrollTop,
+        bottom: r.bottom - rect.top + container.scrollTop - this.range().above,
       };
     });
   }
@@ -738,15 +842,21 @@ export class NautilusViewPaneComponent implements OnDestroy {
 
     const newSelection = new Set<string>();
 
-    for (const item of this._cachedItemRects) {
+    const geometry = this.geometry();
+    for (const [column, item] of this._cachedItemRects.entries()) {
       if (!item.key) continue;
-      const intersects =
-        lasso.left <= item.right &&
-        lassoRight >= item.left &&
-        lasso.top <= item.bottom &&
-        lassoBottom >= item.top;
-
-      if (intersects) newSelection.add(item.key);
+      if (lasso.left > item.right || lassoRight < item.left) continue;
+      if (!geometry) {
+        if (lasso.top <= item.bottom && lassoBottom >= item.top) newSelection.add(item.key);
+        continue;
+      }
+      const first = Math.max(0, Math.ceil((lasso.top - item.bottom) / geometry.pitch));
+      const last = Math.floor((lassoBottom - item.top) / geometry.pitch);
+      const files = this.files();
+      for (let row = first; row <= last; row++) {
+        const file = files[row * geometry.columns + column];
+        if (file) newSelection.add(this.getItemKey(file));
+      }
     }
 
     const current = this.selection();
@@ -769,6 +879,17 @@ export class NautilusViewPaneComponent implements OnDestroy {
       this._onWindowPointerCancel();
     }
     const el = event.target as HTMLElement;
+    const geometry = this.geometry();
+    if (geometry) {
+      this.pageIndex.set(Math.floor(el.scrollTop / (geometry.pitch * geometry.page)));
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && el.contains(focused)) {
+        const index = Number(focused.dataset['itemIndex']);
+        const { start, end } = this.range();
+        if (index < start || index >= end) el.focus({ preventScroll: true });
+      }
+      return;
+    }
     const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 200;
     if (nearBottom && this.hasMore()) {
       this._renderLimit.update(v => v + NautilusViewPaneComponent.GRID_RENDER_BATCH);

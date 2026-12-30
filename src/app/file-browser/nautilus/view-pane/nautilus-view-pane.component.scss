@@ -48,6 +48,7 @@
    ========================================================================== */
 
 .nautilus-grid {
+  overflow-anchor: none;
   position: relative;
   padding: var(--space-md) var(--space-xs);
   flex: 1;
@@ -63,6 +64,10 @@
     align-items: start;
     grid-auto-rows: auto;
     margin: var(--space-sm) var(--space-xl);
+
+    &.windowed .folder-title {
+      min-block-size: 3lh;
+    }
   }
 
   .grid-item {
@@ -172,6 +177,7 @@ tr.folder-drag-over {
    ========================================================================== */
 
 .nautilus-list-container {
+  overflow-anchor: none;
   position: relative;
   flex: 1;
   min-height: 0;
