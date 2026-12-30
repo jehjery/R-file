@@ -258,6 +258,9 @@ export class LocalInbox implements OnDestroy {
     }
     const terminal = ['done', 'wrongPin', 'declined', 'failed', 'idle'].includes(phase);
     const previous = this.state();
+    if (phase === 'receiving' && !next.names && this.incoming && previous.sender === next.sender) {
+      next.names = previous.names;
+    }
     const keepResult =
       this.showing &&
       ['done', 'wrongPin', 'declined'].includes(previous.phase) &&

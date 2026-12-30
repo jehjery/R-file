@@ -81,6 +81,7 @@ type status struct {
 	Sender      string   `json:"sender"`
 	Destination string   `json:"destination"`
 	Names       []string `json:"names"`
+	Count       int      `json:"count,omitempty"`
 	Bytes       int64    `json:"bytes"`
 	Total       int64    `json:"total"`
 	Index       int      `json:"index"`
@@ -98,6 +99,20 @@ type session struct {
 
 func (s *session) update(f func(*status)) { s.Lock(); defer s.Unlock(); f(&s.state) }
 func (s *session) snapshot() status       { s.Lock(); defer s.Unlock(); return s.state }
+
+// The receiver already displayed the offer before accepting. Keep the full list
+// for the final receipt, but don't serialize it on every progress tick.
+func (s *session) report() status {
+	st := s.snapshot()
+	if st.Phase == "receiving" {
+		st.Names = nil
+	}
+	if st.Phase != "ready" {
+		st.Peers = nil
+	}
+	return st
+}
+
 func start() *session {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &session{finished: make(chan struct{}), ctx: ctx, cancel: cancel, answer: make(chan command, 1)}
@@ -190,7 +205,7 @@ func main() {
 				})
 			}(s, c, st.Peers)
 		}
-		if out.Encode(s.snapshot()) != nil {
+		if out.Encode(s.report()) != nil {
 			break
 		}
 	}

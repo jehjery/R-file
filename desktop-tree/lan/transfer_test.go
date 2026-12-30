@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -47,6 +48,44 @@ func TestOffer(t *testing.T) {
 		t.Fatal("duplicate")
 	}
 }
+func TestCompactProgress(t *testing.T) {
+	s := start()
+	defer s.cancel()
+	names := make([]string, 5000)
+	for i := range names {
+		names[i] = "Download/Tài liệu/Hình ảnh " + strconv.Itoa(i) + ".jpg"
+	}
+	s.state = status{Phase: "pending", Names: names, Sender: "Redmi", Total: 1 << 30}
+	if len(s.report().Names) != len(names) {
+		t.Fatal("approval requires the full list")
+	}
+	s.state.Phase = "receiving"
+	s.state.Bytes = 999
+	s.state.Name = names[0]
+	full, err := json.Marshal(s.snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := s.report()
+	compact, err := json.Marshal(progress)
+	if err != nil || len(compact) > 512 || len(progress.Names) != 0 || progress.Bytes != 999 || progress.Name != names[0] {
+		t.Fatalf("unexpected progress: %d bytes, %v", len(compact), err)
+	}
+	t.Logf("5000 files: %d bytes before, %d bytes after", len(full), len(compact))
+	s.state.Phase = "done"
+	if len(s.report().Names) != len(names) {
+		t.Fatal("missing receipt")
+	}
+	s.state = status{Phase: "ready", Peers: []peer{{ID: "device"}}}
+	if len(s.report().Peers) != 1 {
+		t.Fatal("missing scan result")
+	}
+	s.state.Phase = "waiting"
+	if len(s.report().Peers) != 0 || len(s.snapshot().Peers) != 1 {
+		t.Fatal("waiting should only omit peers on the wire")
+	}
+}
+
 func TestTransfer(t *testing.T) {
 	for _, tc := range []struct {
 		pin, input, action string
@@ -105,6 +144,9 @@ func TestTransfer(t *testing.T) {
 		if accept {
 			if err != nil || st.Phase != "done" || st.Bytes != 5 || st.Total != 5 || st.Index != 2 {
 				t.Fatalf("transfer %v %+v", err, st)
+			}
+			if sent := sender.report(); sent.Count != 2 || len(sent.Names) != 0 {
+				t.Fatal("expected a file count without placeholder names")
 			}
 			b, err := os.ReadFile(filepath.Join(st.Destination, "Tài liệu", "one.txt"))
 			if err != nil || string(b) != "hello" {

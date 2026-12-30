@@ -151,7 +151,7 @@ func (s *session) send(p peer, paths []string, pin string) error {
 		}
 		return invalid
 	}
-	s.update(func(st *status) { st.Total = total; st.Names = make([]string, len(files)); st.Phase = "sending" })
+	s.update(func(st *status) { st.Total = total; st.Count = len(files); st.Phase = "sending" })
 	for i := 0; i < len(files); i++ {
 		id := strconv.Itoa(i)
 		f := files[id]

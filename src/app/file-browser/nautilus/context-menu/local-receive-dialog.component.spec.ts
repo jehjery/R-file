@@ -161,6 +161,24 @@ it('checks on return from standby without duplicating a status request in flight
   expect(open).toHaveBeenCalledOnce();
 });
 
+it('retains the approved list through compact progress but never reuses it for a different sender', async () => {
+  const names = ['Thư mục/ảnh.jpg', 'a.txt'];
+  receive
+    .mockResolvedValueOnce({ phase: 'pending', sender: 'PC', names })
+    .mockResolvedValueOnce({ phase: 'receiving', sender: 'PC', names: null, bytes: 1 })
+    .mockResolvedValueOnce({ phase: 'receiving', sender: 'PC', bytes: 2 })
+    .mockResolvedValueOnce({ phase: 'receiving', sender: 'Other' });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(1);
+  await inbox.run('accept');
+  expect(inbox.state().names).toBe(names);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(inbox.state().bytes).toBe(2);
+  expect(inbox.state().names).toBe(names);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(inbox.state().names).toBeUndefined();
+});
+
 it('finishes an accepted transfer before suspending and retains the receipt', async () => {
   receive
     .mockResolvedValueOnce({ phase: 'pending' })

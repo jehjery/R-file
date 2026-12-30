@@ -35,6 +35,7 @@ export interface LanState {
   sender?: string;
   destination?: string;
   names?: string[];
+  count?: number;
   peers?: Peer[];
   bytes?: number;
   total?: number;
@@ -126,7 +127,7 @@ export class AndroidLan implements Sender {
           bytes: state.bytes ?? 0,
           total: state.total ?? 0,
           index: state.index ?? 0,
-          count: state.names?.length ?? 0,
+          count: state.count ?? state.names?.length ?? 0,
         });
         if (state.phase === 'done') return true;
       } else if (!['scanning', 'waiting'].includes(state.phase)) break;

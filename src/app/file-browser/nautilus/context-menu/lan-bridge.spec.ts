@@ -61,7 +61,7 @@ it('uses scanned peers and sends the selected paths with progress', async () => 
   const replies = [
     { phase: 'ready', peers: [{ id: 'one' }] },
     { phase: 'sending', bytes: 2, total: 3, names: ['abc'] },
-    { phase: 'done', bytes: 3, total: 3, names: ['abc'] },
+    { phase: 'done', bytes: 3, total: 3, count: 1 },
   ];
   port.postMessage.mockImplementation(() =>
     port.onmessage?.({ data: JSON.stringify(replies.shift()) })
@@ -71,6 +71,7 @@ it('uses scanned peers and sends the selected paths with progress', async () => 
   expect(await bridge.localSend('one', ['/storage/abc/'], '', progress)).toBe(true);
   expect(JSON.parse(port.postMessage.mock.calls[1][0]).paths).toEqual(['/storage/abc']);
   expect(progress.mock.calls.map(([p]) => p.bytes)).toEqual([2, 3]);
+  expect(progress.mock.calls.map(([p]) => p.count)).toEqual([1, 1]);
 });
 it('rejects malformed replies and stops on close', async () => {
   const port = {
