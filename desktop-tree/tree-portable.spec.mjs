@@ -72,6 +72,27 @@ test('reuses one hidden reader, keeps paths as data and reloads the same directo
   assert.equal(child.stdin.writableEnded, true);
 });
 
+test('recycles a busy MTP worker between listings without counting preview chunks', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const children = [];
+  const read = createMtpReader(() => {
+    const child = mockReader();
+    children.push(child);
+    child.stdin.on('data', () => child.stdout.write('[]\n'));
+    return child;
+  });
+  for (let i = 0; i < 15; i++) await read(['phone', 'volume']);
+  for (let i = 0; i < 20; i++) await read({ path: ['phone', 'volume', 'a.mp4'], offset: i });
+  assert.equal(children.length, 1);
+  assert.equal(children[0].stdin.writableEnded, false);
+  await read(['phone', 'volume']);
+  assert.equal(children[0].stdin.writableEnded, true);
+  await read(['phone', 'volume']);
+  assert.equal(children.length, 2);
+  t.mock.timers.tick(10000);
+  assert.equal(children[1].stdin.writableEnded, true);
+});
+
 test('a large folder does not block navigation and only two readers can run', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const a = mockReader(),

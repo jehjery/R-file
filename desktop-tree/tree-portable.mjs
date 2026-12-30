@@ -114,7 +114,7 @@ export function createMtpReader(launch = spawn) {
       const lines = createInterface({ input: child.stdout });
       child.on('error', () => lines.close());
       child.stdin.on('error', () => lines.close());
-      slot.worker = { child, lines };
+      slot.worker = { child, lines, listings: 0 };
     }
     const { child, lines } = slot.worker;
     const controller = new AbortController();
@@ -127,7 +127,10 @@ export function createMtpReader(launch = spawn) {
       const [line] = await reply;
       const rows = JSON.parse(line);
       if (!Array.isArray(rows)) throw Error('Storage unavailable');
-      slot.idle = setTimeout(() => close(slot), slot === pool[0] ? 10000 : 1500);
+      // The Windows MTP provider retains handles across listings, even after
+      // releasing Shell items. Recycle between requests, never mid-stream.
+      if (Array.isArray(path) && ++slot.worker.listings >= 16) close(slot);
+      else slot.idle = setTimeout(() => close(slot), slot === pool[0] ? 10000 : 1500);
       return rows;
     } catch (error) {
       child.kill();

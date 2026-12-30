@@ -8,7 +8,7 @@ using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using System.Web.Script.Serialization;
 
-// Keep the COM apartment warm between clicks, never cache a folder or its children.
+// Reuse only the selected storage handle. Always enumerate its current contents.
 static class MtpReader {
     // Use IDispatch directly to avoid loading the C# runtime compiler for each reader.
     static object Shell(object target, string member, params object[] args) {
@@ -16,18 +16,24 @@ static class MtpReader {
             null, target, args);
     }
 
-    static object Folder(object shell, string[] path, int depth) {
-        object folder = null;
+    static object volume;
+    static string deviceId, volumeName;
+
+    static object Device(object shell, string device) {
         foreach (object item in (IEnumerable)Shell(Shell(shell, "NameSpace", 17), "Items")) {
             string id = (string)Shell(item, "Path");
-            if (id == path[0] && id.StartsWith("::", StringComparison.Ordinal) &&
+            if (id == device && id.StartsWith("::", StringComparison.Ordinal) &&
                 id.IndexOf("usb#", StringComparison.OrdinalIgnoreCase) >= 0 && (bool)Shell(item, "IsFolder")) {
-                folder = Shell(item, "GetFolder");
-                break;
+                return Shell(item, "GetFolder");
             }
         }
-        if (folder == null) throw new IOException();
-        for (int i = 1; i < depth; i++) {
+        throw new IOException();
+    }
+
+    static object Folder(object shell, string[] path, int depth) {
+        bool reuse = depth >= 2 && deviceId == path[0] && volumeName == path[1] && volume != null;
+        object folder = reuse ? volume : Device(shell, path[0]);
+        for (int i = reuse ? 2 : 1; i < depth; i++) {
             object next = null;
             foreach (object child in (IEnumerable)Shell(folder, "Items")) {
                 if ((string)Shell(child, "Name") == path[i] && (bool)Shell(child, "IsFolder")) {
@@ -37,6 +43,11 @@ static class MtpReader {
             }
             if (next == null) throw new IOException();
             folder = next;
+            if (i == 1) {
+                volume = next;
+                deviceId = path[0];
+                volumeName = path[1];
+            }
         }
         return folder;
     }
