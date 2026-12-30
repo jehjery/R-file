@@ -114,6 +114,10 @@ export function screenPoint(
   const scale = Math.min(box.width / video.width, box.height / video.height);
   const x = (event.clientX - box.left - box.width / 2) / (scale * video.width) + 0.5;
   const y = (event.clientY - box.top - box.height / 2) / (scale * video.height) + 0.5;
+  // Pointer capture keeps delivering releases outside the scaled image. A swipe
+  // that starts inside must reach the edge, even if the mouse overshoots it.
+  if (event.type === 'pointerup' && Number.isFinite(x) && Number.isFinite(y))
+    return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [x, y] : null;
 }
 
@@ -554,7 +558,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.requesting.set(true);
     this.firstFrame = setTimeout(() => {
       if (ticket === this.displayVersion) this.stopScreen(true, true);
-    }, 120000);
+    }, 300000);
     try {
       if (!alreadyRequested) await wire('screen', true);
       if (ticket !== this.displayVersion) return;
@@ -607,7 +611,11 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     }
   }
   pointer(event: PointerEvent): void {
-    if (!this.offer()?.control || !this.active() || !event.isPrimary) return;
+    if (!event.isPrimary) return;
+    if (event.type === 'pointercancel' || !this.offer()?.control || !this.active()) {
+      this.start = undefined;
+      return;
+    }
     const video = this.video()?.nativeElement;
     if (!video) return;
     event.preventDefault();
@@ -616,6 +624,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     this.start = undefined;
     if (!point) return;
     if (event.type === 'pointerdown' && event.button === 0) {
+      clearTimeout(this.scrollTimer);
       video.setPointerCapture(event.pointerId);
       this.start = { point, time: event.timeStamp, id: event.pointerId };
     } else if (event.type === 'pointerup' && start?.id === event.pointerId) {
@@ -633,7 +642,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     event.preventDefault();
     clearTimeout(this.scrollTimer);
     this.scrollTimer = setTimeout(() => {
-      if (this.active())
+      if (this.active() && this.offer()?.control && !this.start)
         void this.bridge
           ?.wire(
             'gesture',

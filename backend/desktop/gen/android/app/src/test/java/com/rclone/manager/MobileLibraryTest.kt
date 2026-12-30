@@ -35,6 +35,12 @@ class MobileLibraryTest {
     val result = cleanupPlan(root, all)
     assertEquals(listOf(CleanItem(copy,keep), CleanItem(zero,null)),result)
     assertTrue(result.all { it.valid(root) })
+    assertEquals(listOf(result.last()), selectedCandidates(result,"1",false))
+    assertEquals(result, selectedCandidates(result,"0,1",true))
+    assertTrue(selectedCandidates(result,"",true).isEmpty())
+    for (invalid in listOf("", "0,0", "2", "-1", "../a", "0,", "1.5")) {
+      assertThrows(RuntimeException::class.java) { selectedCandidates(result,invalid,false) }
+    }
     keep.file.writeText("def")
     keep.file.setLastModified(keep.changed)
     zero.file.writeText("data")

@@ -83,6 +83,18 @@ internal fun cleanupPlan(root: File, items: List<LibraryItem>): List<CleanItem> 
   return result
 }
 
+// Accept only positions in this scan. The WebView cannot submit file names or arbitrary media IDs.
+internal fun selectedCandidates(plan: List<CleanItem>, selection: String, previews: Boolean): List<CleanItem> {
+  require(selection.length <= 800)
+  if (selection.isEmpty()) {
+    require(previews)
+    return emptyList()
+  }
+  val selected = selection.split(',').map { plan[it.toInt()] }
+  require(selected.distinctBy { it.item.id }.size == selected.size)
+  return selected
+}
+
 internal fun cleanOldPreviews(cache: File, before: Long): Long {
   val views = File(cache, "temp_views")
   if (views.canonicalFile != views) return 0
@@ -105,12 +117,16 @@ internal class MobileLibrary(private val context: Context) {
   private var generation = 0L
   private var output = ""
   private var plan = emptyList<CleanItem>()
+  private var reviewReady = false
+  private var clearPreviews = false
 
   @Synchronized fun cancel() {
     generation++
     job?.cancel(true)
     job = null
     plan = emptyList()
+    reviewReady = false
+    clearPreviews = false
     output = ""
   }
 
@@ -157,6 +173,7 @@ internal class MobileLibrary(private val context: Context) {
         synchronized(this) {
           if (generation == ticket) {
             plan = candidates
+            reviewReady = kind == "clean"
             output = response
           }
         }
@@ -167,25 +184,29 @@ internal class MobileLibrary(private val context: Context) {
     return ticket
   }
 
-  @Synchronized fun clean(ticket: Long, launch: (android.content.IntentSender) -> Unit) {
-    if (ticket != generation || output.isEmpty() || output == "error") return
-    val candidates = plan
+  @Synchronized fun clean(ticket: Long, selection: String, previews: Boolean, launch: (android.content.IntentSender) -> Unit) {
+    if (ticket != generation || !reviewReady) return
+    reviewReady = false
+    clearPreviews = previews
+    val reviewed = plan
     output = ""
     job = worker.submit {
       try {
-        val targets = candidates.mapNotNull { candidate ->
+        val candidates = selectedCandidates(reviewed, selection, previews)
+        val targets = candidates.map { candidate ->
           check(!Thread.currentThread().isInterrupted)
           val uri = ContentUris.withAppendedId(files, candidate.item.id)
           val matches = context.contentResolver.query(uri, arrayOf("_data"), null, null, null)?.use {
             it.moveToFirst() && it.getString(0) == candidate.item.file.path
           }
-          uri.takeIf { matches == true && candidate.valid(root) }
+          check(matches == true && candidate.valid(root))
+          uri
         }
         if (targets.isNotEmpty()) {
           require(Build.VERSION.SDK_INT >= 30)
           val request = MediaStore.createTrashRequest(context.contentResolver, targets, true)
           synchronized(this) { if (generation == ticket) launch(request.intentSender) }
-        } else finish(ticket, candidates.isEmpty())
+        } else finish(ticket, true)
       } catch (_: Exception) { finish(ticket, false) }
     }
   }
@@ -194,6 +215,7 @@ internal class MobileLibrary(private val context: Context) {
     if (generation != ticket) return
     plan = emptyList()
     if (!accepted) { output = "error"; return }
+    if (!clearPreviews) { output = JSONObject().put("cleared", 0).toString(); return }
     worker.submit {
       val bytes = runCatching { cleanOldPreviews(context.cacheDir, System.currentTimeMillis() - 86400000L) }.getOrDefault(0L)
       synchronized(this) {

@@ -9,8 +9,9 @@
     "downloads": "Tải xuống",
     "recent": "Gần đây",
     "clean": "Dọn dẹp",
-    "help": "Sau khi xác nhận, tệp trống và bản trùng cũ hơn 1 giờ trong các thư mục công khai sẽ vào thùng rác. Mỗi nhóm tệp trùng sẽ giữ lại một bản. Bản xem trước lưu tạm quá 24 giờ sẽ bị xóa.",
-    "done": "Đã dọn dẹp. Dung lượng bộ nhớ đệm đã giải phóng",
+    "help": "Chỉ các tệp đã chọn mới vào thùng rác sau khi xác nhận. Danh sách gồm tệp trống và bản trùng cũ hơn 1 giờ trong thư mục công khai. Mỗi nhóm giữ lại một bản.",
+    "done": "Đã dọn dẹp",
+    "cache": "Xóa bộ nhớ đệm xem trước cũ hơn 24 giờ",
     "error": "Chưa hoàn tất. Hãy kiểm tra quyền truy cập tệp rồi thử lại.",
     "apk": "APK"
   },
@@ -2732,7 +2733,7 @@
     "preparing": "Đang tạo link…"
   },
   "wireless": {
-    "access": "Chạm và vuốt chỉ hoạt động trong R-file. Để điều khiển ứng dụng khác, hãy bật R-file trong Trợ năng và chia sẻ toàn màn hình.",
+    "access": "Chạm và vuốt chỉ hoạt động trong R-file. Để điều khiển ứng dụng khác, hãy bật R-file trong Trợ năng và chia sẻ toàn màn hình. Nếu đã bật mà vẫn thấy thông báo này, hãy tắt rồi bật lại Trợ năng của R-file.",
     "disconnect": "Ngắt kết nối",
     "offline": "Chưa kết nối",
     "touch": "Đã bật chạm và vuốt",

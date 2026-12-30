@@ -7,7 +7,7 @@
   [matBadge]="
     readyToRestart() || rcloneRestartRequired() || hasUpdates() || rcloneUpdateAvailable()
       ? '!'
-      : alertService.unacknowledged() > 0
+      : !mobile && alertService.unacknowledged() > 0
         ? alertService.unacknowledged()
         : null
   "
@@ -85,78 +85,87 @@
             </span>
           </button>
         }
-        <!-- Import / Export -->
-        <button cdkMenuItem class="menu-item" (click)="restoreSettings()">
-          <span>{{ 'titlebar.menu.import' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + I</span>
-        </button>
+        @if (!mobile) {
+          <!-- Import / Export -->
+          <button cdkMenuItem class="menu-item" (click)="restoreSettings()">
+            <span>{{ 'titlebar.menu.import' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + I</span>
+          </button>
 
-        <button cdkMenuItem class="menu-item" (click)="openExportModal()">
-          <span>{{ 'titlebar.menu.export' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + E</span>
-        </button>
-        <mat-divider></mat-divider>
+          <button cdkMenuItem class="menu-item" (click)="openExportModal()">
+            <span>{{ 'titlebar.menu.export' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + E</span>
+          </button>
+          <mat-divider></mat-divider>
 
-        <!-- Preferences & Advanced Settings -->
+          <!-- Preferences & Advanced Settings -->
+        }
         <button cdkMenuItem class="menu-item" (click)="openPreferencesModal()">
           <span>{{ 'titlebar.menu.preferences' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + ,</span>
+          @if (!mobile) {
+            <span class="shortcut" aria-hidden="true">Ctrl + ,</span>
+          }
         </button>
 
-        <button
-          type="button"
-          class="menu-item space-between advanced-menu-trigger"
-          appPersistentMenuItem
-          data-slide-menu="open"
-          (cdkMenuItemTriggered)="menuCtrl.openSubmenu('submenu')"
-        >
-          <span>{{ 'titlebar.menu.advanced' | translate }}</span>
-          <mat-icon svgIcon="chevron-right" aria-hidden="true"></mat-icon>
-        </button>
-
-        <mat-divider></mat-divider>
-
-        <!-- Workspaces / Overlays -->
-        @if (activeWorkspace() !== 'main_menu') {
-          <button cdkMenuItem class="menu-item" (click)="openWorkspace('main_menu')">
-            <span>{{ 'settings.general.default_view.options.main_menu' | translate }}</span>
+        @if (!mobile) {
+          <button
+            type="button"
+            class="menu-item space-between advanced-menu-trigger"
+            appPersistentMenuItem
+            data-slide-menu="open"
+            (cdkMenuItemTriggered)="menuCtrl.openSubmenu('submenu')"
+          >
+            <span>{{ 'titlebar.menu.advanced' | translate }}</span>
+            <mat-icon svgIcon="chevron-right" aria-hidden="true"></mat-icon>
           </button>
-        }
-        @if (activeWorkspace() !== 'nautilus') {
+
+          <mat-divider></mat-divider>
+
+          <!-- Workspaces / Overlays -->
+          @if (activeWorkspace() !== 'main_menu') {
+            <button cdkMenuItem class="menu-item" (click)="openWorkspace('main_menu')">
+              <span>{{ 'settings.general.default_view.options.main_menu' | translate }}</span>
+            </button>
+          }
+          @if (activeWorkspace() !== 'nautilus') {
+            <button cdkMenuItem class="menu-item" (click)="openWorkspace('nautilus')">
+              <span>{{ 'titlebar.menu.fileBrowser' | translate }}</span>
+              <span class="shortcut" aria-hidden="true">Ctrl + B</span>
+            </button>
+          }
+          @if (activeWorkspace() !== 'flow') {
+            <button cdkMenuItem class="menu-item" (click)="openWorkspace('flow')">
+              <span>{{ 'titlebar.menu.flowWorkspace' | translate }}</span>
+              <span class="shortcut" aria-hidden="true">Ctrl + Alt + F</span>
+            </button>
+          }
+          <mat-divider></mat-divider>
+
+          <button cdkMenuItem class="menu-item" (click)="openAlertsModal()">
+            <span>{{ 'alerts.title' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">
+              @if (alertService.unacknowledged() > 0) {
+                <span
+                  [matBadge]="alertService.unacknowledged()"
+                  matBadgePosition="after"
+                  matBadgeSize="small"
+                ></span>
+              }
+              Ctrl + Alt + A</span
+            >
+          </button>
+
+          <mat-divider></mat-divider>
+
+          <button cdkMenuItem class="menu-item" (click)="openKeyboardShortcutsModal()">
+            <span>{{ 'titlebar.menu.shortcuts' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + ?</span>
+          </button>
+        } @else if (activeWorkspace() !== 'nautilus') {
           <button cdkMenuItem class="menu-item" (click)="openWorkspace('nautilus')">
             <span>{{ 'titlebar.menu.fileBrowser' | translate }}</span>
-            <span class="shortcut" aria-hidden="true">Ctrl + B</span>
           </button>
         }
-        @if (activeWorkspace() !== 'flow') {
-          <button cdkMenuItem class="menu-item" (click)="openWorkspace('flow')">
-            <span>{{ 'titlebar.menu.flowWorkspace' | translate }}</span>
-            <span class="shortcut" aria-hidden="true">Ctrl + Alt + F</span>
-          </button>
-        }
-        <mat-divider></mat-divider>
-
-        <button cdkMenuItem class="menu-item" (click)="openAlertsModal()">
-          <span>{{ 'alerts.title' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">
-            @if (alertService.unacknowledged() > 0) {
-              <span
-                [matBadge]="alertService.unacknowledged()"
-                matBadgePosition="after"
-                matBadgeSize="small"
-              ></span>
-            }
-            Ctrl + Alt + A</span
-          >
-        </button>
-
-        <mat-divider></mat-divider>
-
-        <button cdkMenuItem class="menu-item" (click)="openKeyboardShortcutsModal()">
-          <span>{{ 'titlebar.menu.shortcuts' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + ?</span>
-        </button>
-
         <mat-divider></mat-divider>
 
         <!-- About (Hold to open Power Menu, Click to open About) -->
@@ -182,44 +191,46 @@
       </div>
 
       <!-- Advanced Submenu Page -->
-      <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
-        <div class="menu-header">
-          <button
-            matIconButton
-            type="button"
-            appPersistentMenuItem
-            data-slide-menu="back"
-            (cdkMenuItemTriggered)="menuCtrl.goBack()"
-            [attr.aria-label]="'common.back' | translate"
-            [attr.title]="'common.back' | translate"
-          >
-            <mat-icon svgIcon="chevron-left" aria-hidden="true"></mat-icon>
+      @if (!mobile) {
+        <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'submenu'">
+          <div class="menu-header">
+            <button
+              matIconButton
+              type="button"
+              appPersistentMenuItem
+              data-slide-menu="back"
+              (cdkMenuItemTriggered)="menuCtrl.goBack()"
+              [attr.aria-label]="'common.back' | translate"
+              [attr.title]="'common.back' | translate"
+            >
+              <mat-icon svgIcon="chevron-left" aria-hidden="true"></mat-icon>
+            </button>
+            <span class="menu-title">{{ 'titlebar.menu.advanced' | translate }}</span>
+          </div>
+
+          <mat-divider></mat-divider>
+
+          <button cdkMenuItem class="menu-item" (click)="openVaultModal()">
+            <span>{{ 'titlebar.menu.vault' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + Alt + V</span>
           </button>
-          <span class="menu-title">{{ 'titlebar.menu.advanced' | translate }}</span>
+
+          <button cdkMenuItem class="menu-item" (click)="openRcloneFlagsModal()">
+            <span>{{ 'titlebar.menu.flags' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + .</span>
+          </button>
+
+          <button cdkMenuItem class="menu-item" (click)="openRcConsoleModal()">
+            <span>{{ 'titlebar.menu.rcConsole' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + Alt + R</span>
+          </button>
+
+          <button cdkMenuItem class="menu-item" (click)="openTemplateManagerModal()">
+            <span>{{ 'titlebar.menu.templateManager' | translate }}</span>
+            <span class="shortcut" aria-hidden="true">Ctrl + Alt + M</span>
+          </button>
         </div>
-
-        <mat-divider></mat-divider>
-
-        <button cdkMenuItem class="menu-item" (click)="openVaultModal()">
-          <span>{{ 'titlebar.menu.vault' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + Alt + V</span>
-        </button>
-
-        <button cdkMenuItem class="menu-item" (click)="openRcloneFlagsModal()">
-          <span>{{ 'titlebar.menu.flags' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + .</span>
-        </button>
-
-        <button cdkMenuItem class="menu-item" (click)="openRcConsoleModal()">
-          <span>{{ 'titlebar.menu.rcConsole' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + Alt + R</span>
-        </button>
-
-        <button cdkMenuItem class="menu-item" (click)="openTemplateManagerModal()">
-          <span>{{ 'titlebar.menu.templateManager' | translate }}</span>
-          <span class="shortcut" aria-hidden="true">Ctrl + Alt + M</span>
-        </button>
-      </div>
+      }
     </div>
   </div>
 </ng-template>

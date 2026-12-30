@@ -37,6 +37,8 @@ internal class WirelessDisplay(
   private var input: Surface? = null
   private var display: VirtualDisplay? = null
   private var size: Pair<Int,Int>? = null
+  @Volatile var capturedSize: Pair<Int, Int>? = null
+    private set
   private var config = byteArrayOf()
   private val callback = object : MediaProjection.Callback() {
     override fun onStop() { stop(false) }
@@ -50,6 +52,7 @@ internal class WirelessDisplay(
 
   fun resize(width: Int, height: Int) {
     if (width <= 0 || height <= 0 || closed.get()) return
+    capturedSize = width to height
     val next = captureSize(width, height)
     worker.post {
       if (closed.get() || next == size) return@post

@@ -738,35 +738,54 @@ export class NautilusSidebarComponent implements OnDestroy {
     }
   ).__rclone__;
   readonly libraryFile = output<{ root: ExplorerRoot; path: string }>();
+  private readonly libraryKey = 'nautilus.mobileLibrary';
+  readonly libraryMode = signal(
+    !!this.mobileWireless?.browseStorage &&
+      this.storage.get<boolean>(this.libraryKey, false) === true
+  );
+  private openingLibrary = false;
 
   async openLibrary(): Promise<void> {
     const bridge = this.mobileWireless;
-    if (!bridge?.browseStorage || this.isPickerMode()) return;
-    const { MobileLibraryComponent } = await import('./mobile-library.component');
-    this._closeSidenavOnMobile();
-    const ref = this.dialog.open(MobileLibraryComponent, {
-      data: bridge,
-      ariaLabelledBy: 'library-title',
-      width: '100vw',
-      maxWidth: '36rem',
-      height: '100dvh',
-      maxHeight: '100dvh',
-      autoFocus: false,
-    });
-    ref.afterClosed().subscribe((value?: string) => {
-      if (!value) {
-        this.filesRestored.emit();
-        return;
-      }
-      if (value === 'starred') {
-        this.starredSelected.emit();
-        return;
-      }
-      const root = this.localDrives().find(r => r.name === this.internalStorage);
-      if (!root) return;
-      if (value === 'downloads') this.selectFolder(root, 'Download');
-      else if (value.startsWith('file:')) this.libraryFile.emit({ root, path: value.slice(5) });
-    });
+    if (!bridge?.browseStorage || this.isPickerMode() || this.openingLibrary) return;
+    this.openingLibrary = true;
+    try {
+      const { MobileLibraryComponent } = await import('./mobile-library.component');
+      if (this.stopped || this.isPickerMode()) return;
+      this._closeSidenavOnMobile();
+      const ref = this.dialog.open(MobileLibraryComponent, {
+        data: bridge,
+        ariaLabelledBy: 'library-title',
+        width: '100vw',
+        maxWidth: '36rem',
+        height: '100dvh',
+        maxHeight: '100dvh',
+        autoFocus: false,
+      });
+      this.libraryMode.set(true);
+      this.storage.set(this.libraryKey, true);
+      ref.componentInstance.openFile.subscribe(path => {
+        const root = this.localDrives().find(r => r.name === this.internalStorage);
+        if (root) this.libraryFile.emit({ root, path });
+      });
+      ref.afterClosed().subscribe((value?: string) => {
+        if (value === 'files') {
+          this.libraryMode.set(false);
+          this.storage.remove(this.libraryKey);
+          this.filesRestored.emit();
+          return;
+        }
+        if (value === 'starred') {
+          this.starredSelected.emit();
+          return;
+        }
+        const root = this.localDrives().find(r => r.name === this.internalStorage);
+        if (!root) return;
+        if (value === 'downloads') this.selectFolder(root, 'Download');
+      });
+    } finally {
+      this.openingLibrary = false;
+    }
   }
   async openPortable(device?: PortableVolume): Promise<void> {
     if (!device && this.mobileWireless?.openWireless) {

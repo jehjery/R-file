@@ -9,8 +9,9 @@
     "downloads": "Descargas",
     "recent": "Recientes",
     "clean": "Limpiar",
-    "help": "Al confirmar, los archivos vacíos y duplicados de más de una hora en carpetas públicas irán a la papelera. Se conservará una copia por grupo. Se eliminarán las vistas previas en caché de más de 24 horas.",
-    "done": "Limpieza completada. Espacio liberado en caché",
+    "help": "Al confirmar, solo se enviarán a la papelera los archivos seleccionados. Se muestran archivos vacíos y duplicados de más de una hora en carpetas públicas. Se conservará una copia por grupo.",
+    "done": "Limpieza completada",
+    "cache": "Borrar las vistas previas en caché de más de 24 horas",
     "error": "No se pudo terminar. Comprueba el acceso a los archivos e inténtalo de nuevo.",
     "apk": "APK"
   },
@@ -5548,7 +5549,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
-    "access": "Los toques y deslizamientos solo funcionan en R-file. Para controlar otras aplicaciones, activa R-file en Accesibilidad y comparte toda la pantalla.",
+    "access": "Los toques y deslizamientos solo funcionan en R-file. Para controlar otras aplicaciones, activa R-file en Accesibilidad y comparte toda la pantalla. Si el mensaje sigue apareciendo, desactiva R-file en Accesibilidad y vuelve a activarlo.",
     "disconnect": "Desconectar",
     "offline": "Sin conexión",
     "touch": "Control táctil activado",

@@ -47,7 +47,27 @@ class WirelessActivity : AppCompatActivity() {
   }
 
   private val accessibility = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-    requestCapture()
+    // Binding may finish just after Settings returns to our activity.
+    handler.postDelayed({ checkControl() }, 600)
+  }
+
+  private fun checkControl() {
+    if (isDestroyed || isFinishing) return
+    val service = owner
+    if (service == null || service !== WirelessService.active || !service.pending(requestId)) {
+      finish()
+      return
+    }
+    if (WirelessGestures.active != null) return requestCapture()
+    android.app.AlertDialog.Builder(this)
+      .setTitle(R.string.wire_control)
+      .setMessage(R.string.wire_access)
+      .setPositiveButton(R.string.wire_control) { _, _ ->
+        accessibility.launch(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      }
+      .setNegativeButton(R.string.wire_start) { _, _ -> requestCapture() }
+      .setOnCancelListener { service.consent(requestId, null); finish() }
+      .show()
   }
   private val scanner = registerForActivityResult(ScanContract()) { result ->
     val code = result.contents ?: return@registerForActivityResult
@@ -69,18 +89,7 @@ class WirelessActivity : AppCompatActivity() {
     requestId = intent.getIntExtra("screen", 0)
     if (service != null && requestId > 0 && service.pending(requestId)) {
       owner = service
-      if (savedInstanceState == null) {
-        if (WirelessGestures.active != null) requestCapture()
-        else android.app.AlertDialog.Builder(this)
-          .setTitle(R.string.wire_control)
-          .setMessage(R.string.wire_access)
-          .setPositiveButton(R.string.wire_control) { _, _ ->
-            accessibility.launch(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-          }
-          .setNegativeButton(R.string.wire_start) { _, _ -> requestCapture() }
-          .setOnCancelListener { service.consent(requestId, null); finish() }
-          .show()
-      }
+      if (savedInstanceState == null) checkControl()
       return
     }
     if (usb) {

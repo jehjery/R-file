@@ -7,6 +7,13 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class WirelessPairTest {
+  @Test fun mapsGesturesToSourcePixelsBeforeVideoDownscaling() {
+    assertEquals(0f, touchPixel(0.0, 1280), 0f)
+    assertEquals(2771f, touchPixel(1.0, 2772), 0f)
+    assertEquals(639.5f, touchPixel(0.5, 1280), 0f)
+    assertEquals(0f, touchPixel(1.0, 1), 0f)
+  }
+
   @Test fun touchCoordinatesMustStayInsideDisplay() {
     assertTrue(validTouch(0.0, 1.0, 0.5, 0.2))
     assertFalse(validTouch(Double.NaN, 0.0, 0.0, 1.0))

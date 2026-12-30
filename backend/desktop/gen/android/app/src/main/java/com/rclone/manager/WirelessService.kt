@@ -60,6 +60,14 @@ class WirelessService : Service() {
     val system = WirelessGestures.active != null
     return put("control", system || MainActivity.focusedForInput()).put("appOnly", !system)
   }
+  // Settings can bind or release Accessibility during an existing projection.
+  // Refresh the PC without waiting for its next heartbeat or restarting the link.
+  internal fun controlChanged() {
+    if (!connected || stopped.get()) return
+    sizes.execute {
+      if (!stopped.get()) runCatching { send(JSONObject().put("type", "pong").withControl()) }
+    }
+  }
   private var inputSequence = 0
   override fun onBind(intent: Intent?) = null
 
@@ -148,7 +156,7 @@ class WirelessService : Service() {
     if (!validTouch(x, y, u, v)) return
     val duration = msg.optLong("ms").coerceIn(65, 1300)
     val service = WirelessGestures.active
-    if (service != null) return service.touch(x, y, u, v, duration)
+    if (service != null) return service.touch(x, y, u, v, duration, display?.capturedSize ?: return)
     val host = MainActivity.foregroundHost() ?: return
     val view = host.window.decorView
     val lock = getSystemService(android.app.KeyguardManager::class.java)
@@ -220,6 +228,7 @@ class WirelessService : Service() {
           if (screen.current(id) && !stopped.get()) stopDisplay(error)
         }
       }
+      controlChanged()
     }.onFailure {
       android.util.Log.w("R-file", "Projection: " + it.javaClass.simpleName)
       stopDisplay(true)

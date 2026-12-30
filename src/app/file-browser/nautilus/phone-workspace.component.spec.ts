@@ -212,6 +212,14 @@ describe('R-file Wireless touch mapping', () => {
     expect(screenPoint(video, point(120, 60))).toEqual([0, 0]);
     expect(screenPoint(video, point(100, 60))).toBeNull();
   });
+  it('lets a captured swipe finish past the screen edge but rejects starts in the margins', () => {
+    const release = (x: number, y: number): PointerEvent =>
+      ({ ...point(x, y), type: 'pointerup' }) as PointerEvent;
+    expect(screenPoint(video, release(320, -50))).toEqual([0.5, 0]);
+    expect(screenPoint(video, release(100, 890))).toEqual([0, 1]);
+    expect(screenPoint(video, release(NaN, 10))).toBeNull();
+    expect(screenPoint(video, point(320, -50))).toBeNull();
+  });
   it('ignores a missing frame, rotated letterboxing and invalid positions', () => {
     expect(screenPoint({ ...video, width: 0 } as HTMLCanvasElement, point(400, 200))).toBeNull();
     expect(screenPoint({ ...video, width: 1920 } as HTMLCanvasElement, point(200, 61))).toBeNull();

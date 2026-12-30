@@ -9,36 +9,45 @@ import android.view.accessibility.AccessibilityEvent
 internal fun validTouch(x: Double, y: Double, u: Double, v: Double) =
   x in 0.0..1.0 && y in 0.0..1.0 && u in 0.0..1.0 && v in 0.0..1.0
 
+// Map both ends to actual capture pixels, including the last valid pixel at the far edge.
+internal fun touchPixel(fraction: Double, extent: Int) = (fraction * (extent - 1)).toFloat()
+
 /** No window inspection, keyboard hooks or automatic approval of Android prompts. */
 class WirelessGestures : AccessibilityService() {
   companion object {
     @Volatile internal var active: WirelessGestures? = null
       private set
   }
-  override fun onServiceConnected() { active = this }
+  override fun onServiceConnected() {
+    active = this
+    WirelessService.active?.controlChanged()
+  }
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
   // Android interrupts accessibility feedback independently of the projection
   // and file session. Only an actual unbind removes system-wide control.
   override fun onInterrupt() {}
   override fun onUnbind(intent: android.content.Intent?): Boolean {
-    if (active === this) active = null
+    detach()
     return super.onUnbind(intent)
   }
   override fun onDestroy() {
-    if (active === this) active = null
+    detach()
     super.onDestroy()
   }
 
-  internal fun touch(x: Double, y: Double, endX: Double, endY: Double, duration: Long) {
+  private fun detach() {
+    if (active !== this) return
+    active = null
+    WirelessService.active?.controlChanged()
+  }
+
+  internal fun touch(x: Double, y: Double, endX: Double, endY: Double, duration: Long, size: Pair<Int, Int>) {
     if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
     if (!validTouch(x, y, endX, endY)) return
-    val bounds = if (android.os.Build.VERSION.SDK_INT >= 30)
-      getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds else null
-    val w = (bounds?.width() ?: resources.displayMetrics.widthPixels) - 1
-    val h = (bounds?.height() ?: resources.displayMetrics.heightPixels) - 1
+    val (w, h) = size
     val path = Path().apply {
-      moveTo((x*w).toFloat(), (y*h).toFloat())
-      if (x!=endX || y!=endY) lineTo((endX*w).toFloat(), (endY*h).toFloat())
+      moveTo(touchPixel(x, w), touchPixel(y, h))
+      if (x != endX || y != endY) lineTo(touchPixel(endX, w), touchPixel(endY, h))
     }
     val stroke = GestureDescription.StrokeDescription(path, 0, duration.coerceIn(65, 1300))
     val gesture = GestureDescription.Builder().addStroke(stroke).build()

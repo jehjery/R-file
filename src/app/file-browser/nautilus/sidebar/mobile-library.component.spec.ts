@@ -10,7 +10,7 @@ describe(MobileLibraryComponent.name, () => {
     browseStorage: vi.fn(),
     storageResult: vi.fn(),
     cancelStorage: vi.fn(),
-    cleanStorage: vi.fn(),
+    cleanSelection: vi.fn(),
   };
   const dialog = { close: vi.fn(), disableClose: false };
   const page = JSON.stringify({ rows: [{ path: 'downloads', size: 42 }], more: true });
@@ -42,9 +42,12 @@ describe(MobileLibraryComponent.name, () => {
     expect(el.querySelectorAll('.library-links button')).toHaveLength(4);
     expect(bridge.browseStorage).not.toHaveBeenCalled();
     fixture.componentInstance.show('recent');
+    const open = vi.fn();
+    fixture.componentInstance.openFile.subscribe(open);
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.library-links button')?.click();
-    expect(dialog.close).toHaveBeenCalledWith('file:downloads');
+    expect(open).toHaveBeenCalledWith('downloads');
+    expect(dialog.close).not.toHaveBeenCalled();
   });
 
   it('cancels obsolete pages and stops polling on close', () => {
@@ -64,22 +67,54 @@ describe(MobileLibraryComponent.name, () => {
   it('cleans only after review and waits for the native response', () => {
     const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
     view.show('clean');
-    expect(bridge.cleanStorage).not.toHaveBeenCalled();
+    view.clean();
+    expect(bridge.cleanSelection).not.toHaveBeenCalled();
+    view.toggle(true, 0);
     bridge.storageResult.mockReturnValueOnce('').mockReturnValueOnce('{"cleared":0}');
     view.clean();
     view.clean();
     expect(dialog.disableClose).toBe(true);
-    expect(bridge.cleanStorage).toHaveBeenCalledExactlyOnceWith(7);
+    expect(bridge.cleanSelection).toHaveBeenCalledExactlyOnceWith(7, '0', false);
     vi.advanceTimersByTime(200);
     expect(view.cleared()).toBe(0);
     expect(dialog.disableClose).toBe(false);
+  });
+
+  it('only sends the chosen original indices after filtering and clears choices on rescan', () => {
+    bridge.storageResult.mockReturnValue(
+      JSON.stringify({
+        rows: [
+          { path: 'keep', size: 70 },
+          { path: 'QA/empty', size: 0 },
+          { path: 'QA/dup', keep: 'QA/original', size: 25 },
+        ],
+        more: false,
+      })
+    );
+    const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
+    view.show('clean');
+    view.toggle(true, 0);
+    view.filterFiles('qa/');
+    expect(view.selected().size).toBe(0);
+    view.toggle(true);
+    expect(view.allSelected()).toBe(true);
+    view.toggle(false, 1);
+    expect(view.allSelected()).toBe(false);
+    bridge.storageResult.mockReturnValueOnce('{"cleared":0}');
+    view.clean();
+    expect(bridge.cleanSelection).toHaveBeenCalledExactlyOnceWith(7, '2', false);
+    view.show('clean');
+    expect(view.filter()).toBe('');
+    expect(view.selected().size).toBe(0);
   });
 
   it('does not report success on cancellation or malformed responses', () => {
     const view = TestBed.createComponent(MobileLibraryComponent).componentInstance;
     view.show('clean');
     bridge.storageResult.mockReturnValue('error');
+    view.previews.set(true);
     view.clean();
+    expect(bridge.cleanSelection).toHaveBeenCalledExactlyOnceWith(7, '', true);
     expect(view.error()).toBe(true);
     expect(view.cleared()).toBeNull();
     expect(dialog.disableClose).toBe(false);

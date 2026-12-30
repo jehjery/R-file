@@ -14,6 +14,7 @@ import { RcloneUpdateService } from 'src/app/services/infrastructure/maintenance
 import { UiStateService } from 'src/app/services/ui/state/ui-state.service';
 import { AlertService } from 'src/app/services/alerts/alert.service';
 import { AppNavigationService } from 'src/app/services/ui/app-navigation.service';
+import { isMobile } from 'src/app/services/infrastructure/platform/api-client.service';
 import { LongPressDirective } from 'src/app/shared/directives/long-press.directive';
 import { SlideMenuController } from 'src/app/shared/utils';
 import { Theme, MainView } from '@app/types';
@@ -39,6 +40,7 @@ import { SlidingMenuDirective } from 'src/app/shared/directives/sliding-menu.dir
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppMenuComponent {
+  readonly mobile = isMobile();
   private readonly modalService = inject(ModalService);
   private readonly backupRestoreUiService = inject(BackupRestoreUiService);
   private readonly windowService = inject(WindowService);

@@ -9,8 +9,9 @@
     "downloads": "Downloads",
     "recent": "Recentes",
     "clean": "Limpar",
-    "help": "Após a confirmação, os arquivos vazios e duplicados com mais de uma hora nas pastas públicas irão para a lixeira. Uma cópia de cada grupo será mantida. As prévias em cache com mais de 24 horas serão excluídas.",
-    "done": "Limpeza concluída. Espaço liberado no cache",
+    "help": "Após a confirmação, apenas os arquivos selecionados irão para a lixeira. A lista mostra arquivos vazios e duplicados com mais de uma hora nas pastas públicas. Uma cópia de cada grupo será mantida.",
+    "done": "Limpeza concluída",
+    "cache": "Excluir prévias em cache com mais de 24 horas",
     "error": "Não foi possível concluir. Verifique o acesso aos arquivos e tente novamente.",
     "apk": "APK"
   },
@@ -5548,7 +5549,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
-    "access": "Toques e gestos de deslizar só funcionam no R-file. Para controlar outros aplicativos, ative o R-file em Acessibilidade e compartilhe a tela inteira.",
+    "access": "Toques e gestos de deslizar só funcionam no R-file. Para controlar outros aplicativos, ative o R-file em Acessibilidade e compartilhe a tela inteira. Se a mensagem persistir, desative e reative o R-file em Acessibilidade.",
     "disconnect": "Desconectar",
     "offline": "Desconectado",
     "touch": "Controle por toque ativado",

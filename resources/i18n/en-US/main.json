@@ -9,8 +9,9 @@
     "downloads": "Downloads",
     "recent": "Recent",
     "clean": "Clean up",
-    "help": "After confirmation, empty files and duplicates over an hour old in public folders go to the trash. One copy is kept per group. Cached previews older than 24 hours are deleted.",
-    "done": "Cleanup complete. Cache space freed",
+    "help": "Only selected files go to the trash after confirmation. This list covers empty files and duplicates over an hour old in public folders. One copy is kept per group.",
+    "done": "Cleanup complete",
+    "cache": "Clear cached previews older than 24 hours",
     "error": "Could not finish. Check file access and try again.",
     "apk": "APK"
   },
@@ -5547,7 +5548,7 @@
     }
   },
   "wireless": {
-    "access": "Taps and swipes only work in R-file. To control other apps, enable R-file in Accessibility and share the entire screen.",
+    "access": "Taps and swipes only work in R-file. To control other apps, enable R-file in Accessibility and share the entire screen. If this message persists, switch R-file off and back on in Accessibility.",
     "disconnect": "Disconnect",
     "offline": "Not connected",
     "touch": "Touch control enabled",

@@ -14,7 +14,7 @@
     class="action-button ml-auto"
     [title]="'nautilus.titles.files' | translate"
     [disabled]="applying()"
-    (click)="dialog.close()"
+    (click)="dialog.close('files')"
   >
     <mat-icon svgIcon="list" />
   </button>
@@ -42,25 +42,55 @@
     <p role="alert">{{ 'mobileLibrary.error' | translate }}</p>
     <button matButton (click)="show(kind(), page)">{{ 'common.retry' | translate }}</button>
   } @else if (cleared() !== null) {
-    <p role="status">{{ 'mobileLibrary.done' | translate }} · {{ cleared() | formatFileSize }}</p>
+    <p role="status">
+      {{ 'mobileLibrary.done' | translate }}
+      @if (previews()) {
+        · {{ 'mobileLibrary.cache' | translate }} · {{ cleared() | formatFileSize }}
+      }
+    </p>
   } @else if (result(); as data) {
     @if (kind() === 'clean') {
       <p>{{ 'mobileLibrary.help' | translate }}</p>
       @if (data.rows.length === 200) {
         <small>{{ 'driveCleanup.batch' | translate }}</small>
       }
+      <mat-checkbox [checked]="previews()" (change)="previews.set($event.checked)">{{
+        'mobileLibrary.cache' | translate
+      }}</mat-checkbox>
+      @if (data.rows.length) {
+        <input
+          type="search"
+          [placeholder]="'nautilus.titles.searchPlaceholder' | translate"
+          [attr.aria-label]="'nautilus.titles.searchPlaceholder' | translate"
+          [value]="filter()"
+          (input)="filterFiles($event.target.value)"
+        />
+        <mat-checkbox
+          [checked]="allSelected()"
+          [disabled]="!matches().length"
+          (change)="toggle($event.checked)"
+        >
+          {{ 'nautilus.contextMenu.selectAll' | translate }} · {{ matches().length }}
+        </mat-checkbox>
+      }
     }
     <div class="library-links">
-      @for (row of data.rows; track row.path) {
+      @for (match of matches(); track match.index) {
+        @let row = match.row;
         @if (kind() === 'clean') {
           <div class="detail-section">
-            <strong>{{ row.path }} · {{ row.size | formatFileSize }}</strong>
+            <mat-checkbox
+              [checked]="selected().has(match.index)"
+              (change)="toggle($event.checked, match.index)"
+            >
+              {{ row.path }} · {{ row.size | formatFileSize }}
+            </mat-checkbox>
             @if (row.keep) {
               <small>{{ 'driveCleanup.keep' | translate }} · {{ row.keep }}</small>
             }
           </div>
         } @else {
-          <button (click)="dialog.close('file:' + row.path)">
+          <button (click)="openFile.emit(row.path)">
             <mat-icon data-tone="accent" svgIcon="file" />
             <span
               >{{ row.path.split('/').at(-1)
@@ -81,8 +111,16 @@
 @if (result(); as data) {
   @if (kind() === 'clean') {
     <footer>
-      <button matButton="filled" data-tone="accent" (click)="clean()">
+      <button
+        matButton="filled"
+        data-tone="accent"
+        [disabled]="!previews() && !selected().size"
+        (click)="clean()"
+      >
         {{ 'mobileLibrary.clean' | translate }}
+        @if (selected().size) {
+          · {{ selected().size }}
+        }
       </button>
     </footer>
   } @else if (page || data.more) {

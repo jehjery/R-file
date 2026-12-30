@@ -351,6 +351,35 @@ describe('NautilusSidebarComponent', () => {
     }
   });
 
+  it('keeps the mobile library selected across launches until Files is explicitly chosen', async () => {
+    vi.stubGlobal('__rclone__', { browseStorage: vi.fn() });
+    const modal = vi.mocked(TestBed.inject(MatDialog).open);
+    const key = 'rcman.nautilus.mobileLibrary';
+    const result = (value: string): ReturnType<MatDialog['open']> =>
+      ({
+        componentInstance: { openFile: { subscribe: vi.fn() } },
+        afterClosed: () => of(value),
+      }) as unknown as ReturnType<MatDialog['open']>;
+    try {
+      localStorage.removeItem(key);
+      const first = createSidebar();
+      expect(first.componentInstance.libraryMode()).toBe(false);
+      modal.mockReturnValue(result('starred'));
+      await first.componentInstance.openLibrary();
+      first.destroy();
+      const next = createSidebar();
+      expect(next.componentInstance.libraryMode()).toBe(true);
+      modal.mockReturnValue(result('files'));
+      await next.componentInstance.openLibrary();
+      expect(next.componentInstance.libraryMode()).toBe(false);
+      expect(localStorage.getItem(key)).toBeNull();
+      next.destroy();
+    } finally {
+      localStorage.removeItem(key);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows live move progress and hides background size probes', () => {
     const active = signal([
       {

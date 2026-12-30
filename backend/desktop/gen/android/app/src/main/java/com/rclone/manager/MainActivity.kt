@@ -60,9 +60,9 @@ class MainActivity : TauriActivity() {
   fun cancelStorage() { library.cancel() }
 
   @JavascriptInterface
-  fun cleanStorage(ticket: Long) {
+  fun cleanSelection(ticket: Long, selection: String, previews: Boolean) {
     if (!isInForeground()) { library.finish(ticket, false); return }
-    library.clean(ticket) { sender ->
+    library.clean(ticket, selection, previews) { sender ->
       runOnUiThread {
         if (isInForeground() && cleaning == null && library.read(ticket).isEmpty()) {
           cleaning = ticket

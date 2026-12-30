@@ -96,6 +96,19 @@ describe('AppMenuComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('keeps mobile settings and about without desktop workspaces or keyboard actions', () => {
+    Object.defineProperty(component, 'mobile', { value: true });
+    fixture.nativeElement.querySelector('.menu-button').click();
+    fixture.detectChanges();
+    const menu = document.querySelector('[role="menu"]');
+    expect(menu?.textContent).toContain('titlebar.menu.preferences');
+    expect(menu?.textContent).toContain('titlebar.menu.about');
+    expect(menu?.querySelector('.shortcut, .advanced-menu-trigger')).toBeNull();
+    expect(menu?.textContent).not.toContain('titlebar.menu.import');
+    expect(menu?.textContent).not.toContain('titlebar.menu.flowWorkspace');
+    expect(menu?.textContent).not.toContain('alerts.title');
+  });
+
   it('exposes the theme choice as a radio group and names items by their text', () => {
     (fixture.nativeElement as HTMLElement)
       .querySelector<HTMLButtonElement>('.menu-button')

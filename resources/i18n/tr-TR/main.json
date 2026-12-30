@@ -9,8 +9,9 @@
     "downloads": "İndirilenler",
     "recent": "Son dosyalar",
     "clean": "Temizle",
-    "help": "Onayladığınızda ortak klasörlerdeki bir saatten eski boş dosyalar ve yinelenen dosyalar çöp kutusuna taşınır. Her gruptan bir kopya saklanır. 24 saatten eski önizlemeler önbellekten silinir.",
-    "done": "Temizlik tamamlandı. Önbellekte açılan alan",
+    "help": "Onayladığınızda yalnızca seçilen dosyalar çöp kutusuna taşınır. Listede ortak klasörlerdeki bir saatten eski boş ve yinelenen dosyalar gösterilir. Her gruptan bir kopya saklanır.",
+    "done": "Temizlik tamamlandı",
+    "cache": "24 saatten eski önizlemeleri önbellekten sil",
     "error": "İşlem tamamlanamadı. Dosya erişimini kontrol edip tekrar deneyin.",
     "apk": "APK"
   },
@@ -5547,7 +5548,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
-    "access": "Dokunma ve kaydırma yalnızca R-file içinde çalışır. Diğer uygulamaları kontrol etmek için Erişilebilirlik ayarlarında R-file uygulamasını etkinleştirin ve tüm ekranı paylaşın.",
+    "access": "Dokunma ve kaydırma yalnızca R-file içinde çalışır. Diğer uygulamaları kontrol etmek için Erişilebilirlik ayarlarında R-file uygulamasını etkinleştirin ve tüm ekranı paylaşın. Bu mesajı görmeye devam ederseniz Erişilebilirlik ayarlarında R-file uygulamasını devre dışı bırakıp yeniden etkinleştirin.",
     "disconnect": "Bağlantıyı kes",
     "offline": "Bağlı değil",
     "touch": "Dokunmatik kontrol etkin",

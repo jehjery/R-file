@@ -198,6 +198,7 @@ export class NautilusComponent implements OnInit {
   protected readonly navigationHistory = inject(NavigationHistoryService);
   private releaseSearchHistory?: () => void;
   private readonly navigationReady = signal(false);
+  private restoreLibrary = false;
   private readonly _langChange = toSignal(this.translate.onLangChange.pipe(startWith(null)));
 
   // ── Computed path / breadcrumbs ──────────────────────────────────────────────
@@ -621,6 +622,7 @@ export class NautilusComponent implements OnInit {
     }
     const location = primary ? this.navigationHistory.current()?.nautilus : null;
     if (location && !requested) this.restorePrimaryLocation(location);
+    this.restoreLibrary = primary && !requested;
     this.navigationReady.set(true);
     void this.dragDrop.setupDesktopNativeDropListener();
   }
@@ -630,6 +632,16 @@ export class NautilusComponent implements OnInit {
   // ---------------------------------------------------------------------------
 
   private _setupEffects(): void {
+    // A restored workspace can be ready before the sidebar's first render.
+    effect(() => {
+      if (!this.navigationReady() || !this.restoreLibrary) return;
+      const sidebar = this.folderSidebar();
+      if (!sidebar) return;
+      this.restoreLibrary = false;
+      if (sidebar.libraryMode() && !this.pendingSharedPaths().length && this.isPrimaryRoutedView())
+        untracked(() => void sidebar.openLibrary());
+    });
+
     // Sync sidenav open state with screen size.
     effect(() => {
       this.isSidenavOpen.set(!this.isMobile());

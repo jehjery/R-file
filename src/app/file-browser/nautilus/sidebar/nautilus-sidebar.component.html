@@ -391,10 +391,12 @@
     <button class="menu-item" cdkMenuItem (click)="requestPreferences.emit()">
       <span class="item-label">{{ 'modals.preferences.fileBrowserTitle' | translate }}</span>
     </button>
-    <mat-divider></mat-divider>
-    <button class="menu-item" cdkMenuItem (click)="requestShortcuts.emit()">
-      <span class="item-label">{{ 'shortcuts.title' | translate }}</span>
-    </button>
+    @if (!mobileWireless?.browseStorage) {
+      <mat-divider></mat-divider>
+      <button class="menu-item" cdkMenuItem (click)="requestShortcuts.emit()">
+        <span class="item-label">{{ 'shortcuts.title' | translate }}</span>
+      </button>
+    }
   </div>
 </ng-template>
 
