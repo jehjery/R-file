@@ -273,10 +273,12 @@ export class AppComponent implements OnInit {
   /**
    * The main UI is the usual first view, and its lazy chunks are only requested once the vault
    * and settings have loaded. Requesting them now, alongside those calls, saves several round
-   * trips when the web UI is used over a network.
+   * trips when the web UI is used over a network. R-file usually opens the file
+   * browser from a local server, so its dashboard can wait until it is opened.
    */
   private preloadMainUi(): void {
     if (
+      this.appUpdaterService.rfile ||
       this.modalService.isDialogStandalone() ||
       this.nautilusService.isStandaloneWindow() ||
       this.flowOverlayService.isStandaloneWindow()
