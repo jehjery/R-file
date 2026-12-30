@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Limpar unidade",
+    "duplicates": "Excluir arquivos duplicados",
+    "trash": "Os arquivos duplicados selecionados vão para a lixeira do sistema. A cópia indicada será mantida.",
+    "emptyHelp": "Somente as pastas que continuarem vazias serão excluídas.",
+    "batch": "A prévia mostra até 200 itens. Faça uma nova busca após a limpeza para encontrar mais.",
+    "keep": "Manter",
+    "noResults": "Nenhum item correspondente foi encontrado.",
+    "deleted": "Excluídos",
+    "skipped": "Ignorados"
+  },
   "rfileBin": {
     "title": "Lixeira",
     "restore": "Restaurar",

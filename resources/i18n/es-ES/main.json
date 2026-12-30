@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Limpiar unidad",
+    "duplicates": "Eliminar archivos duplicados",
+    "trash": "Los duplicados seleccionados se envían a la papelera del sistema. Se conserva la copia indicada.",
+    "emptyHelp": "Solo se eliminan las carpetas que sigan vacías.",
+    "batch": "Se muestran hasta 200 elementos. Vuelve a buscar después de la limpieza para encontrar más.",
+    "keep": "Conservar",
+    "noResults": "No se encontraron elementos que coincidan.",
+    "deleted": "Eliminados",
+    "skipped": "Omitidos"
+  },
   "rfileBin": {
     "title": "Papelera",
     "restore": "Restaurar",

@@ -109,6 +109,18 @@ app.whenReady().then(async()=>{
    if(!trusted(e))return false;
    try{return await trash(action,values)}catch{return false}
  });
+ if(process.platform==='win32'||process.platform==='linux'){
+   let driveCleanup;
+   ipcMain.handle('tree:drive-cleanup',async(e,action,value)=>{
+     if(!trusted(e)||!['scan','apply','cancel'].includes(action))return null;
+     if(action==='cancel'&&!driveCleanup)return true;
+     driveCleanup ||= import('./tree-drive-cleanup.mjs').then(({createDriveCleanup})=>
+       createDriveCleanup(file=>shell.trashItem(file)));
+     return (await driveCleanup)(action,value);
+   });
+   wc.on('did-start-loading',()=>{void driveCleanup?.then(cleanup=>cleanup('cancel'))});
+   win.once('closed',()=>{void driveCleanup?.then(cleanup=>cleanup('cancel'))});
+ }
  const {openDrive}=await import('./tree-drive.mjs');
  ipcMain.handle('tree:drive',async(e,file)=>{
    if(!trusted(e))return false;

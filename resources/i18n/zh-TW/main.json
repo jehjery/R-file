@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "清理磁碟機",
+    "duplicates": "刪除重複檔案",
+    "trash": "選取的重複檔案會移到系統資源回收筒，列出的副本會保留。",
+    "emptyHelp": "只會刪除仍為空白的資料夾。",
+    "batch": "預覽最多顯示 200 個項目。清理後可重新掃描以尋找更多項目。",
+    "keep": "保留",
+    "noResults": "找不到符合條件的項目。",
+    "deleted": "已刪除",
+    "skipped": "已略過"
+  },
   "rfileBin": {
     "title": "垃圾桶",
     "restore": "還原",

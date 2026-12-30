@@ -8,6 +8,7 @@ import { folderSizeVisibility } from '../folder-size-visibility';
 import type { CablePhone } from '../phone-workspace.component';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
+import { desktopDriveCleanup, DriveCleanupComponent } from './drive-cleanup.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import {
@@ -278,6 +279,32 @@ export class NautilusSidebarComponent implements OnDestroy {
   protected readonly modals = inject(ModalService);
   readonly trash = desktopTrash;
   readonly filesRestored = output<void>();
+  canCleanDrive(root: ExplorerRoot): boolean {
+    return (
+      !!desktopDriveCleanup() &&
+      !this.isPickerMode() &&
+      !!root.isLocal &&
+      !root.mtpId &&
+      (root.name === '/' || /^[a-z]:[\\/]*$/i.test(root.name) || this.isLinuxDataMount(root.name))
+    );
+  }
+
+  openDriveCleanup(root: ExplorerRoot): void {
+    if (!this.canCleanDrive(root)) return;
+    const ref = this.dialog.open(DriveCleanupComponent, {
+      id: 'drive-cleanup',
+      ariaLabelledBy: 'drive-cleanup-title',
+      data: root.name,
+      width: '42rem',
+      maxWidth: '94vw',
+      maxHeight: '90vh',
+      disableClose: true,
+    });
+    ref.afterClosed().subscribe(changed => {
+      if (changed) this.filesRestored.emit();
+    });
+  }
+
   openTrash(): void {
     this.dialog
       .open(RfileTrashComponent, {
@@ -346,7 +373,17 @@ export class NautilusSidebarComponent implements OnDestroy {
       name === this.internalStorage ||
       name === '/' ||
       /^[a-z]:[\\/]*$/i.test(name) ||
+      this.isLinuxDataMount(name) ||
       this.localDrives().some(root => root.name === name && !!root.mtpId)
+    );
+  }
+
+  private isLinuxDataMount(name: string): boolean {
+    const path = name.replace(/\/$/, '');
+    return (
+      path.startsWith('/') &&
+      !/^\/(?:boot|efi|usr|var)(?:\/|$)/.test(path) &&
+      this.deviceRows().some(device => device.letters.includes(path))
     );
   }
 

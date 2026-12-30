@@ -13,6 +13,8 @@ import { RemoteManagementService } from 'src/app/services/remote/remote-manageme
 import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
 import { RemoteFileOperationsService } from 'src/app/services/remote/remote-file-operations.service';
 import { NautilusSidebarComponent } from './nautilus-sidebar.component';
+import { DriveCleanupComponent } from './drive-cleanup.component';
+import { of } from 'rxjs';
 
 const root = (name: string, isLocal = false): ExplorerRoot => ({
   name,
@@ -94,6 +96,39 @@ describe('NautilusSidebarComponent', () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('opens cleanup for a desktop drive and refreshes the listing when changes were applied', () => {
+    vi.stubGlobal('treeFiles', { driveCleanup: vi.fn() });
+    try {
+      const component = fixture.componentInstance;
+      const modal = vi.mocked(TestBed.inject(MatDialog).open);
+      modal.mockReturnValue({ afterClosed: () => of(true) } as ReturnType<MatDialog['open']>);
+      const refreshed = vi.fn();
+      component.filesRestored.subscribe(refreshed);
+      component.openDriveCleanup(home);
+      component.openDriveCleanup(drive);
+      component.openDriveCleanup({ ...root('/', true), mtpId: 'phone' });
+      expect(modal).not.toHaveBeenCalled();
+
+      component.openDriveCleanup(root('E:\\', true));
+      expect(modal).toHaveBeenCalledWith(
+        DriveCleanupComponent,
+        expect.objectContaining({ data: 'E:\\' })
+      );
+      expect(refreshed).toHaveBeenCalledOnce();
+
+      const usb = root('/media/tan/USB', true);
+      fixture.componentRef.setInput('localDrives', [home, usb]);
+      fixture.detectChanges();
+      component.deviceRows.set([
+        { id: 'usb', model: 'USB', bus: 'USB', size: 64, letters: [usb.name] },
+      ]);
+      expect(component.localGroups().find(group => group.disk)?.entries).toContainEqual(usb);
+      expect(component.canCleanDrive(usb)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const one = (selector: string): HTMLElement => {

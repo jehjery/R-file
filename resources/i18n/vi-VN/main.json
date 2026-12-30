@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Dọn dẹp ổ đĩa",
+    "duplicates": "Xóa tệp trùng lặp",
+    "trash": "Tệp trùng đã chọn sẽ vào thùng rác hệ thống. Bản ở dòng «Giữ lại» vẫn nằm ở chỗ cũ.",
+    "emptyHelp": "Chỉ xóa những thư mục vẫn còn trống.",
+    "batch": "Mỗi lượt hiển thị tối đa 200 mục. Hãy quét lại sau khi dọn để tìm thêm.",
+    "keep": "Giữ lại",
+    "noResults": "Không tìm thấy mục phù hợp.",
+    "deleted": "Đã xóa",
+    "skipped": "Đã bỏ qua"
+  },
   "rfileBin": {
     "title": "Thùng rác",
     "restore": "Khôi phục",

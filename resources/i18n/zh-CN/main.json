@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "清理驱动器",
+    "duplicates": "删除重复文件",
+    "trash": "选中的重复文件将移入系统回收站，所列副本会保留。",
+    "emptyHelp": "仅删除仍为空的文件夹。",
+    "batch": "预览最多显示 200 项。清理后可重新扫描以查找更多项目。",
+    "keep": "保留",
+    "noResults": "未找到符合条件的项目。",
+    "deleted": "已删除",
+    "skipped": "已跳过"
+  },
   "rfileBin": {
     "title": "回收站",
     "restore": "还原",

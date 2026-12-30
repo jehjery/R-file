@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Čistenie disku",
+    "duplicates": "Odstrániť duplicitné súbory",
+    "trash": "Vybrané duplikáty sa presunú do systémového koša. Uvedená kópia sa ponechá.",
+    "emptyHelp": "Odstránia sa len priečinky, ktoré sú stále prázdne.",
+    "batch": "V náhľade sa zobrazuje najviac 200 položiek. Po vyčistení spustite vyhľadávanie znova a nájdite ďalšie.",
+    "keep": "Ponechať",
+    "noResults": "Nenašli sa žiadne zodpovedajúce položky.",
+    "deleted": "Odstránené",
+    "skipped": "Preskočené"
+  },
   "rfileBin": {
     "title": "Kôš",
     "restore": "Obnoviť",

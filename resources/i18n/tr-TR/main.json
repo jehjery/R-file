@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Sürücüyü temizle",
+    "duplicates": "Yinelenen dosyaları sil",
+    "trash": "Seçilen yinelenen dosyalar sistem çöp kutusuna taşınır. Belirtilen kopya korunur.",
+    "emptyHelp": "Yalnızca hâlâ boş olan klasörler silinir.",
+    "batch": "Önizlemede en fazla 200 öğe gösterilir. Kalanları bulmak için temizlemeden sonra yeniden tarayın.",
+    "keep": "Sakla",
+    "noResults": "Eşleşen öğe bulunamadı.",
+    "deleted": "Silinen",
+    "skipped": "Atlanan"
+  },
   "rfileBin": {
     "title": "Çöp kutusu",
     "restore": "Geri yükle",

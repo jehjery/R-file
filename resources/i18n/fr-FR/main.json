@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Nettoyer le disque",
+    "duplicates": "Supprimer les fichiers en double",
+    "trash": "Les doublons sélectionnés sont placés dans la corbeille du système. La copie indiquée est conservée.",
+    "emptyHelp": "Seuls les dossiers encore vides seront supprimés.",
+    "batch": "L’aperçu affiche jusqu’à 200 éléments. Relancez l’analyse après le nettoyage pour en trouver d’autres.",
+    "keep": "Conserver",
+    "noResults": "Aucun élément correspondant.",
+    "deleted": "Supprimés",
+    "skipped": "Ignorés"
+  },
   "rfileBin": {
     "title": "Corbeille",
     "restore": "Restaurer",

@@ -14,6 +14,8 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
  },cancelLocalSend:()=>ipcRenderer.send('tree:localsend-cancel')}:{}),
  ...(['win32','linux'].includes(process.platform)?{
  ...(process.platform==='linux'?{mtpDrives:()=>ipcRenderer.invoke('tree:mtp-drives')}:{}),
+ driveCleanup:(action,value)=>action==='cancel'||navigator.userActivation.isActive
+   ?ipcRenderer.invoke('tree:drive-cleanup',action,value):Promise.resolve(null),
  onDevicesChanged:callback=>{
    const notify=()=>callback();
    ipcRenderer.on('tree:devices-changed',notify);

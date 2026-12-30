@@ -1,4 +1,15 @@
 {
+  "driveCleanup": {
+    "title": "Drive cleanup",
+    "duplicates": "Remove duplicate files",
+    "trash": "Selected duplicates go to the system trash. The listed copy is kept.",
+    "emptyHelp": "Only folders that are still empty will be deleted.",
+    "batch": "The preview is limited to 200 items. Scan again after cleanup to find more.",
+    "keep": "Keep",
+    "noResults": "No matching items found.",
+    "deleted": "Deleted",
+    "skipped": "Skipped"
+  },
   "rfileBin": {
     "title": "Trash",
     "restore": "Restore",

@@ -131,6 +131,8 @@ jobs:
           if ($exe.Length -lt 100MB -or $exe.VersionInfo.FileVersion -ne $env:VERSION -or $exe.VersionInfo.ProductName -cne 'R-file') { throw 'Invalid installer' }
           if (Test-Path Bo-cai/Windows-x64/RCloneTree/resources/app/vendor/localsend) { throw "Unexpected LocalSend runtime" }
           7z t $file
+          if ($LASTEXITCODE) { throw 'Invalid installer archive' }
+          if (-not (7z l -slt $file | Select-String -SimpleMatch 'Path = resources\app\tree-drive-cleanup.mjs')) { throw 'Missing drive cleanup in installer' }
       - if: matrix.platform == 'Ubuntu'
         run: |
           node desktop-tree/build-deb.mjs
@@ -141,6 +143,7 @@ jobs:
           app="$RUNNER_TEMP/check/opt/rclone-manager-tree/resources/app"
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
           cmp desktop-tree/linux-mtp.mjs "$app/linux-mtp.mjs"
+          cmp desktop-tree/tree-drive-cleanup.mjs "$app/tree-drive-cleanup.mjs"
           cmp desktop-tree/tree-folder-size.mjs "$app/tree-folder-size.mjs"
           cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
           test -x "$app/vendor/syncthing/syncthing"

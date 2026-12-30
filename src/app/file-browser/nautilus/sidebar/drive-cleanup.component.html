@@ -1,0 +1,71 @@
+<header>
+  <h2 id="drive-cleanup-title">{{ 'driveCleanup.title' | translate }} · {{ root }}</h2>
+</header>
+<main>
+  <div class="card-row-item">
+    <button matButton="outlined" [disabled]="!!work()" (click)="scan('empty')">
+      {{ 'nautilus.contextMenu.removeEmptyDirs' | translate }}
+    </button>
+    <button matButton="outlined" [disabled]="!!work()" (click)="scan('duplicates')">
+      {{ 'driveCleanup.duplicates' | translate }}
+    </button>
+  </div>
+  @if (work()) {
+    <div class="loading-container" role="status">{{ 'common.loading' | translate }}</div>
+  } @else if (error()) {
+    <p role="alert">{{ 'common.error' | translate }}</p>
+  } @else if (preview(); as result) {
+    @if (result.rows.length) {
+      <p>
+        {{
+          (mode() === 'duplicates' ? 'driveCleanup.trash' : 'driveCleanup.emptyHelp') | translate
+        }}
+      </p>
+      @if (result.limited) {
+        <p>{{ 'driveCleanup.batch' | translate }}</p>
+      }
+      <div>
+        <button matButton (click)="toggleAll(result.rows)">
+          {{
+            (selected().size === result.rows.length ? 'common.deselectAll' : 'common.selectAll')
+              | translate
+          }}
+        </button>
+      </div>
+      @for (row of result.rows; track row.id) {
+        <div class="detail-section">
+          <mat-checkbox
+            [checked]="selected().has(row.id)"
+            (change)="select(row.id, $event.checked)"
+          >
+            <span [title]="row.path">{{ row.path }}</span>
+          </mat-checkbox>
+          @if (row.keep) {
+            <small class="truncate" [title]="row.keep">
+              {{ 'driveCleanup.keep' | translate }} · {{ row.keep }}
+            </small>
+          }
+        </div>
+      }
+    } @else {
+      <div class="empty-state">
+        <span>{{ 'driveCleanup.noResults' | translate }}</span>
+      </div>
+    }
+  } @else if (summary(); as result) {
+    <p role="status">
+      {{ 'driveCleanup.deleted' | translate }} {{ result.removed }} ·
+      {{ 'driveCleanup.skipped' | translate }} {{ result.skipped }}
+    </p>
+  }
+</main>
+<footer>
+  @if (preview()?.rows?.length && !work()) {
+    <button matButton="filled" data-tone="warn" [disabled]="!selected().size" (click)="remove()">
+      {{ 'common.delete' | translate }} ({{ selected().size }})
+    </button>
+  }
+  <button matButton [disabled]="work() === 'apply'" (click)="close()">
+    {{ (work() === 'scan' ? 'common.cancel' : 'common.close') | translate }}
+  </button>
+</footer>
