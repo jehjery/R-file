@@ -179,6 +179,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
       );
       if (!folders.size) return;
       const visible = new Set<FileBrowserItem>();
+      const controller = new AbortController();
       let disposed = false,
         running = false,
         group = '',
@@ -200,7 +201,13 @@ export class NautilusViewPaneComponent implements OnDestroy {
             : this.injector.get(PathService).normalizeRemoteForRclone(item.meta.remote);
           const size = await this.injector
             .get(RemoteFileOperationsService)
-            .getSize(remote, item.entry.Path, 'filemanager', group);
+            .getSize(
+              remote,
+              item.entry.Path,
+              'filemanager',
+              group,
+              item.meta.isLocal ? controller.signal : undefined
+            );
           if (Number.isFinite(size.bytes) && size.bytes >= 0) bytes = size.bytes;
         } catch {
           /* Missing access must not be presented as zero bytes. */
@@ -228,6 +235,7 @@ export class NautilusViewPaneComponent implements OnDestroy {
       const jobs = this.injector.get(JobManagementService);
       cleanup(() => {
         disposed = true;
+        controller.abort();
         clearTimeout(timer);
         observer.disconnect();
         if (running) void jobs.stopJobsByGroup(group).catch(() => undefined);

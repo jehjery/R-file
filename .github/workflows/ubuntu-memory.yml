@@ -46,7 +46,7 @@ jobs:
           child = subprocess.Popen([sys.argv[1]], start_new_session=True)
           try:
               time.sleep(20)
-              samples = []
+              samples, rss_samples = [], []
               for index in range(6):
                   assert child.poll() is None, 'Desktop exited'
                   windows = subprocess.check_output(['xwininfo','-root','-tree'],text=True)
@@ -60,15 +60,24 @@ jobs:
                           except psutil.AccessDenied:
                               # Sandboxed renderers can restrict access to their memory accounting.
                               size = 1024 * int(subprocess.check_output(['sudo','awk','/^Pss:/ {print $2}',f'/proc/{p.pid}/smaps_rollup']))
-                          sizes.append((p.name(),size))
+                          try:
+                              args = p.cmdline()
+                          except psutil.AccessDenied:
+                              args = []
+                          role = next((arg[7:] for arg in args if arg.startswith('--type=')), '')
+                          sizes.append((p.name(), role, size, p.memory_info().rss))
                       except psutil.NoSuchProcess:
                           continue
-                  assert any('rclone-manager' in name for name,_ in sizes), 'Backend missing'
-                  samples.append(round(sum(n for _,n in sizes)/1048576,1))
+                  assert any('rclone-manager' in name for name,_,_,_ in sizes), 'Backend missing'
+                  samples.append(round(sum(pss for _,_,pss,_ in sizes)/1048576,1))
+                  rss_samples.append(round(sum(rss for _,_,_,rss in sizes)/1048576,1))
                   if index == 5:
-                      print([(name, round(n/1048576,1)) for name,n in sizes])
+                      print('Process, role, PSS MiB, RSS MiB',
+                            [(name, role, round(pss/1048576,1), round(rss/1048576,1))
+                             for name,role,pss,rss in sizes])
                   time.sleep(2)
               print('PSS MiB',samples,'median',statistics.median(samples))
+              print('RSS sum MiB',rss_samples,'median',statistics.median(rss_samples))
           finally:
               if child.poll() is None:
                   os.killpg(child.pid,signal.SIGTERM)

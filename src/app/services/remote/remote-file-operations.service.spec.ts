@@ -69,6 +69,33 @@ describe('RemoteFileOperationsService uploads', () => {
     vi.restoreAllMocks();
   });
 
+  it('reads automatic Ubuntu folder sizes locally and passes through cancellation', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ count: 3, bytes: 42 }),
+      })
+      .mockResolvedValueOnce({ ok: false });
+    vi.stubGlobal('treeFiles', { ubuntuDeb: true });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const { signal } = new AbortController();
+      await expect(
+        service.getSize('/home/tan/', '/Tệp & ảnh', 'filemanager', 'scan', signal)
+      ).resolves.toEqual({ count: 3, bytes: 42 });
+      const [url, options] = fetch.mock.calls[0];
+      expect(new URL(url, 'http://localhost').searchParams.get('path')).toBe('/home/tan/Tệp & ảnh');
+      expect(options.method).toBe('POST');
+      expect(options.signal).toBe(signal);
+      await expect(
+        service.getSize('/missing', '', 'filemanager', 'scan', signal)
+      ).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opens a session, sends each file in chunks and finishes it', async () => {
     const result = service.uploadWebFilesBatch('drive:', 'destination', files, 'filemanager', [
       'empty-dir',

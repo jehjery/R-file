@@ -27,6 +27,25 @@ app.whenReady().then(async()=>{
  });
 
  const trusted=e=>e.sender===wc&&e.senderFrame===wc.mainFrame&&new URL(e.senderFrame.url).origin===origin;
+ if (process.platform === 'win32' || process.platform === 'linux') {
+   let wireless;
+   let pasting=false;
+   ipcMain.handle('tree:wire', async(event,action,value,session)=>{
+     if(!trusted(event))throw Error('Unavailable');
+     if(!wireless && action==='close')return;
+     wireless ||= import('./tree-wireless-transfer.mjs').then(({wirelessBridge})=>wirelessBridge(win,dialog));
+     return (await wireless)(action,value,session);
+   });
+   ipcMain.handle('tree:phone-paste',async(event,job)=>{
+     if(!trusted(event)||pasting||!wireless)throw Error('Unavailable');
+     if(process.platform==='linux'&&(job?.source?.phone?.id||job?.target?.phone?.id))throw Error('Unavailable');
+     pasting=true;
+     try{
+       const {pastePhone}=await import('./tree-phone-paste.mjs');
+       return await pastePhone(job,await wireless,shell);
+     }finally{pasting=false}
+   });
+ }
  if (process.platform === 'win32') {
    const {openWindowsFile} = await import('./tree-open-file.mjs');
    const {portable,portableDocuments}=await import('./tree-portable.mjs');
@@ -50,19 +69,6 @@ app.whenReady().then(async()=>{
    });
    const {phonePanel}=await import('./tree-phone.mjs');
    const panel=phonePanel(win,portable);
-   const {wirelessBridge}=await import('./tree-wireless-transfer.mjs');
-   const wire=wirelessBridge(win,dialog);
-   const {pastePhone}=await import('./tree-phone-paste.mjs');
-   let pasting=false;
-   ipcMain.handle('tree:phone-paste',async(event,job)=>{
-     if(!trusted(event)||pasting)throw Error('Unavailable');
-     pasting=true;
-     try{return await pastePhone(job,wire,shell)}finally{pasting=false}
-   });
-   ipcMain.handle('tree:wire', (event,action,value,session)=>{
-     if(!trusted(event))throw Error('Unavailable');
-     return wire(action,value,session);
-   });
    ipcMain.on('tree:phone-width',(event,width)=>{if(trusted(event))panel.resize(width)});
    ipcMain.handle('tree:phone',async(event,...args)=>{
      if(!trusted(event))return false;

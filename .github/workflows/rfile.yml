@@ -140,12 +140,14 @@ jobs:
           dpkg-deb -x "$deb" "$RUNNER_TEMP/check"
           app="$RUNNER_TEMP/check/opt/rclone-manager-tree/resources/app"
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
+          cmp desktop-tree/tree-folder-size.mjs "$app/tree-folder-size.mjs"
           cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
           test -x "$app/vendor/syncthing/syncthing"
           test -x "$app/rfile-lan"
           test ! -d "$app/vendor/localsend"
           cmp desktop-tree/tree-localsend.mjs "$app/tree-localsend.mjs"
           test -s "$app/web/index.html"
+          RFILE_TEST_PHONE_IDENTITY="$app/rfile-lan" node --test desktop-tree/tree-wireless.spec.mjs desktop-tree/tree-usb-link.spec.mjs desktop-tree/phone-preload.spec.mjs
           sudo apt-get update -qq
           node --input-type=module - "$deb" <<'NODE'
           import { execFile } from 'node:child_process';

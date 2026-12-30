@@ -175,7 +175,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     if (!device) return;
     this.mirroring.update(v => !v);
     if (this.mirroring()) this.mirror.emit(device);
-    else this.bridge?.closePhone();
+    else this.bridge?.closePhone?.();
   }
   async cableDevices(): Promise<void> {
     if (!this.volume()) this.end();
@@ -209,7 +209,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     globalThis as typeof globalThis & {
       treeFiles?: {
         wire: (action: string, value?: unknown, session?: string) => Promise<unknown>;
-        closePhone: () => void;
+        closePhone?: () => void;
       };
     }
   ).treeFiles;
@@ -376,7 +376,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     }
     if (!changes['device'].firstChange) {
       this.end();
-      if (this.mirroring()) this.bridge?.closePhone();
+      if (this.mirroring()) this.bridge?.closePhone?.();
       this.mirroring.set(false);
     }
     const device = this.device();
@@ -392,7 +392,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   }
   ngOnDestroy(): void {
     this.end();
-    if (this.mirroring()) this.bridge?.closePhone();
+    if (this.mirroring()) this.bridge?.closePhone?.();
   }
   private end(error = false, preserveFiles = false): void {
     this.generation++;

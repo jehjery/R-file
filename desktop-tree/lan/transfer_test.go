@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,28 @@ import (
 	"testing"
 	"time"
 )
+
+func TestPhoneIdentity(t *testing.T) {
+	var certificates [2][]byte
+	for i := range certificates {
+		var output bytes.Buffer
+		if err := writePhoneIdentity(&output); err != nil {
+			t.Fatal(err)
+		}
+		var identity struct{ Key, Cert string }
+		if err := json.Unmarshal(output.Bytes(), &identity); err != nil {
+			t.Fatal(err)
+		}
+		pair, err := tls.X509KeyPair([]byte(identity.Cert), []byte(identity.Key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		certificates[i] = pair.Certificate[0]
+	}
+	if bytes.Equal(certificates[0], certificates[1]) {
+		t.Fatal("pairings reused a certificate")
+	}
+}
 
 func TestOffer(t *testing.T) {
 	for _, name := range []string{"", ".", "../a", "a/../b", "/absolute", "x\\file", "C:folder", "file\nx", "//a", "a//b", "a/..", "t. ", "one/."} {

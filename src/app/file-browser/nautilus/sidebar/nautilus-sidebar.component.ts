@@ -355,7 +355,7 @@ export class NautilusSidebarComponent implements OnDestroy {
       { text: string; detail: string; at: number; capacity?: { percent: number; free: string } }
     >()
   );
-  private activeFolderProbe?: { group: string; key: string };
+  private activeFolderProbe?: { group: string; key: string; controller: AbortController };
   private readonly pendingSizes = new Set<string>();
   private readonly visibleSizes = new Set<string>();
   private readonly sizeWorkers = new Set<string>();
@@ -428,10 +428,20 @@ export class NautilusSidebarComponent implements OnDestroy {
               : 'Used / total · Free ' + this.sizeLabel(free);
         } else if (used > 0) text = this.sizeLabel(used);
       } else {
-        const probe = { group: generatePrefixedId('sidebar-size'), key };
+        const probe = {
+          group: generatePrefixedId('sidebar-size'),
+          key,
+          controller: new AbortController(),
+        };
         this.activeFolderProbe = probe;
         try {
-          const { bytes } = await this.operations.getSize(fs, path, 'filemanager', probe.group);
+          const { bytes } = await this.operations.getSize(
+            fs,
+            path,
+            'filemanager',
+            probe.group,
+            local ? probe.controller.signal : undefined
+          );
           if (this.activeFolderProbe !== probe) return;
           if (Number.isFinite(bytes) && bytes >= 0) text = this.sizeLabel(bytes);
         } catch {
@@ -542,6 +552,8 @@ export class NautilusSidebarComponent implements OnDestroy {
 
   readonly portableVolumes = signal<PortableVolume[]>([]);
   readonly supportsPortable = !!portable();
+  readonly supportsPhoneConnections =
+    typeof (globalThis as { treeFiles?: { wire?: unknown } }).treeFiles?.wire === 'function';
   readonly refreshStorage = signal(0);
   private readonly deviceChange = portable()
     ? toSignal(inject(EventListenersService).windowsDevicesChanged(), { equal: () => false })
@@ -857,9 +869,10 @@ export class NautilusSidebarComponent implements OnDestroy {
         this.visibleSizes.clear();
         this.sizeQueue.clear();
         if (this.activeFolderProbe && (this.stopped || document.hidden)) {
-          const { group, key } = this.activeFolderProbe;
+          const { group, key, controller } = this.activeFolderProbe;
           this.activeFolderProbe = undefined;
           this.pendingSizes.delete(key);
+          controller.abort();
           void this.jobs.stopJobsByGroup(group).catch(() => undefined);
         }
       });

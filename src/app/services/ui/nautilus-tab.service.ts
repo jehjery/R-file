@@ -435,12 +435,31 @@ export class NautilusTabService {
     const cacheRef = new WeakRef(cache);
     value.then(
       res => {
-        if (cache.get(key) !== record) return;
+        if (this.cloudCache.get(root) !== cache || cache.get(key) !== record) return;
         if ((res.list?.length ?? 0) > (recursive ? 10000 : 2000)) {
           cache.delete(key);
           return;
         }
         record.result = res;
+        // The directory count alone allows large results from several drives
+        // to stay resident. Bound their combined size and keep recent entries.
+        const budget = 16000;
+        const completed = [...this.cloudCache.values()].flatMap(directories =>
+          [...directories.entries()]
+            .filter(([, item]) => item.result && item !== record)
+            .map(([entry, item]) => ({
+              directories,
+              entry,
+              count: item.result?.list?.length ?? 0,
+            }))
+        );
+        let retained =
+          (res.list?.length ?? 0) + completed.reduce((sum, item) => sum + item.count, 0);
+        for (const { directories, entry, count } of completed) {
+          if (retained <= budget) break;
+          directories.delete(entry);
+          retained -= count;
+        }
         if (!recursive) return;
         // Keep visited directories for the session. Only the larger search index expires.
         const ttl = 120000;

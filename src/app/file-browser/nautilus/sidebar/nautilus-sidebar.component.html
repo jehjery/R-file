@@ -74,7 +74,7 @@
           </button>
         }
 
-        @if (!isPickerMode() && (supportsPortable || mobileWireless?.openWireless)) {
+        @if (!isPickerMode() && (supportsPhoneConnections || mobileWireless?.openWireless)) {
           <button
             type="button"
             class="sidebar-shortcut"

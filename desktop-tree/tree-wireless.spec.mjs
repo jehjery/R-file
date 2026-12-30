@@ -11,6 +11,11 @@ import { createInterface } from 'node:readline';
 import { lanAddresses, listenWireless } from './tree-wireless.mjs';
 import { upload, download, reconcile } from './tree-wireless-transfer.mjs';
 
+const linuxHelper = process.env.RFILE_TEST_PHONE_IDENTITY;
+const skipTransport =
+  process.platform !== 'win32' && !(process.platform === 'linux' && linuxHelper);
+const listen = (host, ttl) => listenWireless(host, ttl, linuxHelper);
+
 test('prefers Wi-Fi, ignores public, loopback and IPv6 addresses', () => {
   const addr = address => ({ address, family: 'IPv4' });
   assert.deepEqual(
@@ -49,9 +54,9 @@ async function joinDevice(t, peer, control, valid = true, liveFiles = false) {
 
 test(
   'USB forwards taps and swipes only within the display and ends pending waits',
-  { skip: process.platform !== 'win32', timeout: 25000 },
+  { skip: skipTransport, timeout: 25000 },
   async t => {
-    const peer = await listenWireless('127.0.0.1');
+    const peer = await listen('127.0.0.1');
     t.after(() => peer.close());
     const offer = peer.wait();
     const client = await joinDevice(t, peer, true);
@@ -119,9 +124,9 @@ test(
 
 test(
   'single use QR, invalid secret, viewing without control, channel cleanup and expiry',
-  { skip: process.platform !== 'win32' || !lanAddresses().length, timeout: 25000 },
+  { skip: skipTransport || !lanAddresses().length, timeout: 25000 },
   async t => {
-    const peer = await listenWireless(lanAddresses()[0]);
+    const peer = await listen(lanAddresses()[0]);
     t.after(() => peer.close());
     const host = lanAddresses()[0];
     const fail = await joinDevice(t, peer, false, false);
@@ -148,7 +153,7 @@ test(
     assert.equal(await last, null);
     peer.close();
     assert.equal(await peer.wait(), null);
-    const exp = await listenWireless(host, 150);
+    const exp = await listen(host, 150);
     assert.equal(await exp.wait(), null);
     assert.equal(exp.closed, true);
   }
@@ -263,9 +268,9 @@ test('phone clipboard moves verified files only, rejects conflicts and unsafe pa
 
 test(
   'accepts snapshots only for the active phone directory, ignores stale or invalid pushes',
-  { skip: process.platform !== 'win32', timeout: 25000 },
+  { skip: skipTransport, timeout: 25000 },
   async t => {
-    const peer = await listenWireless('127.0.0.1');
+    const peer = await listen('127.0.0.1');
     t.after(() => peer.close());
     const client = await joinDevice(t, peer, false, true, true);
     const lines = createInterface({ input: client })[Symbol.asyncIterator]();

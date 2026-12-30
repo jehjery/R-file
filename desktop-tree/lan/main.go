@@ -109,6 +109,12 @@ type command struct {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "phone-identity" {
+		if err := writePhoneIdentity(os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	input := bufio.NewScanner(os.Stdin)
 	input.Buffer(make([]byte, 4096), 1024*1024)
 	out := json.NewEncoder(os.Stdout)

@@ -235,8 +235,21 @@ export class RemoteFileOperationsService extends TauriBaseService {
     fs: string,
     path?: string,
     source?: Origin,
-    group?: string
+    group?: string,
+    automatic?: AbortSignal
   ): Promise<{ count: number; bytes: number }> {
+    const ubuntu = (globalThis as { treeFiles?: { ubuntuDeb?: boolean } }).treeFiles?.ubuntuDeb;
+    if (automatic && ubuntu && fs.startsWith('/')) {
+      const child = path?.replace(/^\/+/, '');
+      const directory = child ? fs.replace(/\/$/, '') + '/' + child : fs;
+      const query = new URLSearchParams({ path: directory });
+      const result = await fetch('/tree/folder-size?' + query, {
+        method: 'POST',
+        signal: automatic,
+      });
+      if (!result.ok) throw Error('Cannot read folder size');
+      return result.json();
+    }
     return this.invokeCommand('get_size', { remote: fs, path, origin: source, group });
   }
 

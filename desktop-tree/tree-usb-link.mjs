@@ -2,7 +2,10 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listenWireless } from './tree-wireless.mjs';
 
-const adbExe = fileURLToPath(new URL('./vendor/phone/adb.exe', import.meta.url));
+const adbExe =
+  process.platform === 'win32'
+    ? fileURLToPath(new URL('./vendor/phone/adb.exe', import.meta.url))
+    : 'adb';
 function adb(args, stdin, signal) {
   return new Promise((resolve, reject) => {
     const child = execFile(

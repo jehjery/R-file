@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:tls';
+import { fileURLToPath } from 'node:url';
 
 const local = ip => /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip);
 export function lanAddresses(networks = networkInterfaces()) {
@@ -15,7 +16,14 @@ export function lanAddresses(networks = networkInterfaces()) {
 }
 
 // A short-lived certificate and one-use capability are only ever held in memory.
-async function identity() {
+async function identity(linuxHelper = fileURLToPath(new URL('./rfile-lan', import.meta.url))) {
+  if (process.platform === 'linux') {
+    const { stdout } = await promisify(execFile)(linuxHelper, ['phone-identity'], {
+      timeout: 5000,
+    });
+    const { key, cert } = JSON.parse(stdout);
+    return { key, cert, pin: fingerprint(cert) };
+  }
   const ps = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
   const { stdout } = await promisify(execFile)(
     ps,
@@ -37,20 +45,23 @@ $key.Dispose()`,
   const [key, cert] = stdout.trim().split(/\r?\n/);
   return {
     pfx: Buffer.from(key, 'base64'),
-    pin: new X509Certificate(Buffer.from(cert, 'base64')).fingerprint256
-      .replaceAll(':', '')
-      .toLowerCase(),
+    passphrase: '',
+    pin: fingerprint(Buffer.from(cert, 'base64')),
   };
 }
 
-export async function listenWireless(address, ttl = 180000) {
+function fingerprint(cert) {
+  return new X509Certificate(cert).fingerprint256.replaceAll(':', '').toLowerCase();
+}
+
+export async function listenWireless(address, ttl = 180000, linuxHelper) {
   const usb = address === '127.0.0.1';
   let resolveClose;
   const closedPromise = new Promise(resolve => {
     resolveClose = resolve;
   });
   if (!usb && !lanAddresses().includes(address)) throw Error('LAN unavailable');
-  const { pfx, pin } = await identity();
+  const { pin, ...credentials } = await identity(linuxHelper);
   const secret = randomBytes(24).toString('base64url');
   let socket,
     hello,
@@ -67,8 +78,7 @@ export async function listenWireless(address, ttl = 180000) {
   const clients = new Set(),
     pending = new Map();
   const server = createServer({
-    pfx,
-    passphrase: '',
+    ...credentials,
     minVersion: 'TLSv1.2',
     handshakeTimeout: 5000,
   });

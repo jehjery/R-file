@@ -78,7 +78,11 @@ describe('NautilusSidebarComponent', () => {
       ],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(NautilusSidebarComponent);
+    fixture = createSidebar();
+  });
+
+  function createSidebar(): ComponentFixture<NautilusSidebarComponent> {
+    const fixture = TestBed.createComponent(NautilusSidebarComponent);
     fixture.componentRef.setInput('isMobile', false);
     fixture.componentRef.setInput('nautilusRemote', drive);
     fixture.componentRef.setInput('starredMode', false);
@@ -88,7 +92,8 @@ describe('NautilusSidebarComponent', () => {
     fixture.componentRef.setInput('isDragging', false);
     fixture.componentRef.setInput('currentPath', '');
     fixture.detectChanges();
-  });
+    return fixture;
+  }
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const one = (selector: string): HTMLElement => {
@@ -156,6 +161,21 @@ describe('NautilusSidebarComponent', () => {
     await fixture.componentInstance.openPortable();
     expect(selected).toHaveBeenCalledWith('wireless');
     expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+  });
+
+  it('shows phone connections with the Ubuntu bridge and without Windows portable storage', () => {
+    const wire = vi.fn();
+    vi.stubGlobal('treeFiles', { wire, ubuntuDeb: true });
+    try {
+      fixture = createSidebar();
+      const selected = vi.fn();
+      fixture.componentInstance.phoneSelected.subscribe(selected);
+      one('button[aria-label="wireless.title"]').click();
+      expect(selected).toHaveBeenCalledExactlyOnceWith('wireless');
+      expect(wire).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('opens a single USB pane and falls back to browsing when the native helper fails', async () => {
@@ -294,7 +314,13 @@ describe('NautilusSidebarComponent', () => {
     expect(el().textContent).toContain(sidebar.sizeLabel(119637468 * 1024, true));
     const child = sidebar.branchKey(phone, 'DCIM');
     await sidebar['updateSize'](child);
-    expect(getSize).toHaveBeenCalledWith(phone.name, 'DCIM', 'filemanager', expect.any(String));
+    expect(getSize).toHaveBeenCalledWith(
+      phone.name,
+      'DCIM',
+      'filemanager',
+      expect.any(String),
+      expect.any(AbortSignal)
+    );
     expect(sidebar.usage().get(child)?.text).toBe('1 KB');
     getDiskUsage.mockRejectedValueOnce(Error('unavailable'));
     await sidebar['updateSize'](key);

@@ -273,6 +273,33 @@ describe('NautilusTabService navigation', () => {
     expect(service.cloudList(remote, '', true)).not.toBe(first);
   });
 
+  it('bounds cached entries across cloud drives without evicting in-flight reads', async () => {
+    const second = { ...remote, name: 'second' };
+    const third = { ...remote, name: 'third' };
+    const list = Array.from({ length: 2000 }, (_, i) => createMinimalEntry(`file-${i}`));
+    const queries = [remote, second, third];
+    let complete!: (result: { list: typeof list }) => void;
+    const pending = new Promise<{ list: typeof list }>(resolve => (complete = resolve));
+    getRemotePaths.mockReturnValueOnce(pending);
+    expect(service.cloudList(remote, 'pending')).toBe(pending);
+    const entries = [];
+    for (let i = 0; i < 9; i++) {
+      getRemotePaths.mockResolvedValueOnce({ list });
+      const drive = queries[i % queries.length];
+      const path = `folder-${i}`;
+      const result = service.cloudList(drive, path);
+      entries.push({ drive, path, result });
+      await result;
+    }
+    for (const { drive, path, result } of entries.slice(1)) {
+      expect(service.cloudList(drive, path)).toBe(result);
+    }
+    expect(service.cloudList(remote, 'pending')).toBe(pending);
+    expect(service.cloudList(remote, 'folder-0')).not.toBe(entries[0].result);
+    complete({ list: [] });
+    await pending;
+  });
+
   it('does not reuse failed cloud reads', async () => {
     getRemotePaths.mockRejectedValueOnce(new Error('offline'));
     await expect(service.cloudList(remote, 'a')).rejects.toThrow('offline');
