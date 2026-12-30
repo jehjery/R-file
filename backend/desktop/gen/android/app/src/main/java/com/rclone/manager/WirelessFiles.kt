@@ -104,11 +104,68 @@ private fun listing(folder: File): JSONArray {
   return rows
 }
 
-// Only the directory open on the desktop is observed. Tree expansion and sync
-// use ordinary list requests and cannot steal the live subscription.
+// Android may reuse a watch descriptor for the same directory. Keep a single
+// observer per folder even when it is both visible and synchronized.
+internal class FolderChanges<T>(
+  private val start: (File, () -> Unit) -> T,
+  private val stop: (T) -> Unit
+) : Closeable {
+  private val watches = mutableMapOf<File, T>()
+  private val synced = mutableSetOf<File>()
+  private var visible: File? = null
+  private var refresh: (() -> Unit)? = null
+  private var dirty = true
+
+  private fun observe(folder: File) {
+    watches.getOrPut(folder) {
+      start(folder) {
+        val callback = synchronized(this) {
+          if (folder in synced) dirty = true
+          if (folder == visible) refresh else null
+        }
+        callback?.invoke()
+      }
+    }
+  }
+
+  @Synchronized fun show(folder: File?, callback: (() -> Unit)? = null) {
+    visible?.let { if (it != folder && it !in synced) watches.remove(it)?.let(stop) }
+    visible = folder
+    refresh = callback
+    if (folder != null) observe(folder)
+  }
+
+  @Synchronized fun track(folder: File) {
+    if (synced.size >= 256) {
+      dirty = true
+      return
+    }
+    try {
+      observe(folder)
+      synced.add(folder)
+    } catch (_: RuntimeException) {
+      // Watch registration is optional. Keep scanning even if the OS refuses it.
+      dirty = true
+    }
+  }
+
+  @Synchronized fun unchanged() = !dirty && synced.isNotEmpty()
+
+  @Synchronized fun reset() {
+    for (folder in synced) if (folder != visible) watches.remove(folder)?.let(stop)
+    synced.clear()
+    dirty = false
+  }
+
+  override fun close() {
+    show(null)
+    reset()
+  }
+}
+
 internal class DirectoryFeed(private val send: (JSONObject) -> Unit) : Closeable {
   private val worker = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
-  private var observer: FileObserver? = null
+  val changes = FolderChanges(::observe, FileObserver::stopWatching)
   private var task: ScheduledFuture<*>? = null
   private var revision = 0L
 
@@ -117,10 +174,13 @@ internal class DirectoryFeed(private val send: (JSONObject) -> Unit) : Closeable
     require(folder.isDirectory)
     stop()
     val ticket = revision
-    val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
+    changes.show(folder) { schedule(root, path, id, ticket) }
+  }
+
+  private fun observe(folder: File, changed: () -> Unit): FileObserver {
+    val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or FileObserver.ATTRIB or
       FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
-    val changed = { schedule(root, path, id, ticket) }
-    observer = if (android.os.Build.VERSION.SDK_INT >= 29) {
+    val observer = if (android.os.Build.VERSION.SDK_INT >= 29) {
       object : FileObserver(folder, mask) {
         override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed() }
       }
@@ -129,7 +189,8 @@ internal class DirectoryFeed(private val send: (JSONObject) -> Unit) : Closeable
         override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed() }
       }
     }
-    observer?.startWatching()
+    observer.startWatching()
+    return observer
   }
 
   @Synchronized private fun schedule(root: File, path: String, id: Int, ticket: Long) {
@@ -150,19 +211,19 @@ internal class DirectoryFeed(private val send: (JSONObject) -> Unit) : Closeable
 
   @Synchronized fun stop() {
     revision++
-    observer?.stopWatching()
-    observer = null
+    changes.show(null)
     task?.cancel(false)
     task = null
   }
 
   override fun close() {
     stop()
+    changes.close()
     worker.shutdownNow()
   }
 }
 
-internal class WirelessFiles(private val root: File?) : Closeable {
+internal class WirelessFiles(private val root: File?, private val changes: FolderChanges<FileObserver>) : Closeable {
   private var pending: File? = null
   private var destination: File? = null
   private var stream: RandomAccessFile? = null
@@ -184,10 +245,18 @@ internal class WirelessFiles(private val root: File?) : Closeable {
     val base=requireNotNull(root)
     val verb=data.getString("action")
     val path=data.getString("path")
-    val file=if(path=="" && verb=="list") base else confinedFile(base,path)
     val out=JSONObject()
+    if (verb == "syncProbe") return out.put("unchanged", changes.unchanged())
+    if (verb == "syncReset") {
+      changes.reset()
+      return out
+    }
+    val file=if(path=="" && verb=="list") base else confinedFile(base,path)
     when(verb) {
-      "list" -> out.put("rows", listing(file))
+      "list" -> {
+        if (data.optBoolean("syncWatch")) changes.track(file)
+        out.put("rows", listing(file))
+      }
       "size" -> out.put("bytes", sharedBytes(file))
       "mkdir" -> require(file.mkdir())
       "copy", "move" -> pasteSharedFile(base, file, data.getString("destination"), verb == "move")

@@ -501,12 +501,32 @@ describe('AppUpdaterService state restoration', () => {
     }
   });
 
+  it('refreshes a retired installer without silently installing the newer release', async () => {
+    const offer = { ...available, installation: { installation: 'deb', canInstall: true } };
+    const update = vi
+      .fn()
+      .mockResolvedValueOnce(offer)
+      .mockRejectedValueOnce(Error('404'))
+      .mockResolvedValueOnce({ ...offer, version: '1.3.0' });
+    vi.stubGlobal('treeFiles', { ubuntuDeb: true, update });
+    try {
+      const native = TestBed.runInInjectionContext(() => new AppUpdaterService());
+      await native.checkForUpdates();
+      expect(update.mock.calls.map(([action]) => action)).toEqual(['check', 'install', 'check']);
+      expect(native.updateAvailable()?.version).toBe('1.3.0');
+      expect(native.isChecking()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('clears the Ubuntu badge on handoff, but allows retry after cancellation or failure', async () => {
     const offer = { ...available, installation: { installation: 'deb', canInstall: true } };
     const update = vi
       .fn()
       .mockResolvedValueOnce(offer)
       .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(Error('Offline'))
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(offer)
       .mockResolvedValueOnce({ ...offer, updateAvailable: false });

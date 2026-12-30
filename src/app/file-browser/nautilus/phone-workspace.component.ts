@@ -233,6 +233,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   readonly failed = signal(false);
   readonly active = signal(false);
   readonly busy = signal(false);
+  readonly readingMtp = signal(false);
   readonly fileError = signal(false);
   readonly parts = signal<string[]>([]);
   readonly folder = signal('');
@@ -402,6 +403,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   private end(error = false, preserveFiles = false): void {
     this.generation++;
     this.queuedPath = undefined;
+    this.readingMtp.set(false);
     this.busy.set(false);
     this.scanning.set(false);
     this.waiting.set('');
@@ -527,6 +529,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       );
       if (offer.folder) {
         this.listRevision++;
+        this.readingMtp.set(false);
         this.busy.set(false);
         this.folder.set(offer.folder === '/' ? offer.name : offer.folder);
         if (this.visible() && this.volume())
@@ -637,7 +640,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   private listRevision = 0;
   private queuedPath?: string[];
   async load(parts = this.parts()): Promise<void> {
-    if (this.busy()) {
+    if (this.busy() && !this.readingMtp()) {
       this.queuedPath = parts;
       return;
     }
@@ -657,6 +660,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       } else {
         const usb = portable();
         if (!usb) throw Error();
+        this.readingMtp.set(true);
         const path = device.volume ? [device.volume, ...parts] : parts;
         rows = await usb('list', device.id, path);
       }
@@ -666,6 +670,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       if (ticket === this.generation && revision === this.listRevision) this.fileError.set(true);
     } finally {
       if (ticket === this.generation && revision === this.listRevision) {
+        this.readingMtp.set(false);
         this.busy.set(false);
         const queued = this.queuedPath;
         this.queuedPath = undefined;
@@ -723,17 +728,25 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   activate(item: FileBrowserItem): void {
     this.select(item);
     if (item.entry.IsDir) void this.load([...this.parts(), item.entry.Name]);
-    else if (this.offer()?.folder) void this.preview(item);
-    else void this.transfer(!this.draft() && this.canEdit() ? 'edit' : 'download');
+    else void this.preview(item);
   }
   private async preview(item: FileBrowserItem): Promise<void> {
-    const wire = this.bridge?.wire;
-    if (!wire || this.busy()) return;
+    if (this.busy()) return;
     const ticket = this.generation;
     const parts = this.parts();
     this.fileError.set(false);
     try {
-      const url = await wire('preview', [...parts, item.entry.Name]);
+      const volume = this.volume();
+      const path = [...parts, item.entry.Name];
+      const url =
+        volume && !this.offer()?.folder
+          ? await portable()?.(
+              'preview',
+              volume.id,
+              volume.volume ? [volume.volume, ...path] : path
+            )
+          : await this.bridge?.wire('preview', path);
+      if (!url) throw Error();
       const selected = this.selected();
       if (
         ticket !== this.generation ||

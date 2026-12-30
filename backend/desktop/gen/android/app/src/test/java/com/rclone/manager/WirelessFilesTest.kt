@@ -9,6 +9,54 @@ import org.junit.rules.TemporaryFolder
 class WirelessFilesTest {
   @get:Rule val temporary = TemporaryFolder()
 
+  @Test fun sharesObserversAndKeepsChangesUntilNextScan() {
+    val watchers = mutableMapOf<File, () -> Unit>()
+    val changes = FolderChanges<File>({ file, callback ->
+      assertNull(watchers.put(file, callback))
+      file
+    }, { watchers.remove(it) })
+    val folder = temporary.root
+    val child = File(folder, "Thử")
+    var refreshed = 0
+    changes.show(folder) { refreshed++ }
+    changes.reset()
+    assertFalse(changes.unchanged())
+    changes.track(folder)
+    changes.track(child)
+    assertTrue(changes.unchanged())
+    watchers.getValue(child)()
+    assertFalse(changes.unchanged())
+    assertEquals(0, refreshed)
+    changes.reset()
+    assertEquals(setOf(folder), watchers.keys)
+    changes.track(folder)
+    watchers.getValue(folder)()
+    assertEquals(1, refreshed)
+    changes.show(null)
+    assertFalse(changes.unchanged())
+    assertEquals(1, watchers.size)
+    changes.reset()
+    repeat(257) { changes.track(File(folder, it.toString())) }
+    assertFalse(changes.unchanged())
+    assertEquals(256, watchers.size)
+    changes.close()
+    assertTrue(watchers.isEmpty())
+  }
+
+  @Test fun missingChildObserverForcesAnotherScan() {
+    val root = temporary.root
+    val changes = FolderChanges<File>({ file, _ ->
+      if (file != root) throw SecurityException()
+      file
+    }, {})
+    changes.reset()
+    changes.track(root)
+    assertTrue(changes.unchanged())
+    changes.track(File(root, "child"))
+    assertFalse(changes.unchanged())
+    changes.close()
+  }
+
   @Test fun listsOnlyVisibleDirectChildrenAndTracksChanges() {
     val root = temporary.root.canonicalFile
     val folder = File(root, "Download").apply { mkdir() }

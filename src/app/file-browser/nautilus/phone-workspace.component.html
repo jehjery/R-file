@@ -80,7 +80,7 @@
       <button
         type="button"
         class="action-button"
-        [disabled]="!parts().length || busy()"
+        [disabled]="!parts().length || (busy() && !readingMtp())"
         [title]="'common.back' | translate"
         (click)="load(parts().slice(0, -1))"
       >
@@ -105,7 +105,7 @@
           class="truncate"
           [title]="root"
           [attr.aria-current]="parts().length === 0 ? 'location' : null"
-          [disabled]="busy()"
+          [disabled]="busy() && !readingMtp()"
           (click)="load([])"
         >
           {{ root }}
@@ -117,7 +117,7 @@
             class="truncate"
             [title]="part"
             [attr.aria-current]="last ? 'location' : null"
-            [disabled]="busy()"
+            [disabled]="busy() && !readingMtp()"
             (click)="load(parts().slice(0, $index + 1))"
           >
             {{ part }}

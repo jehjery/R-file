@@ -133,6 +133,7 @@ jobs:
           7z t $file
           if ($LASTEXITCODE) { throw 'Invalid installer archive' }
           if (-not (7z l -slt $file | Select-String -SimpleMatch 'Path = resources\app\tree-drive-cleanup.mjs')) { throw 'Missing drive cleanup in installer' }
+          if (-not (7z l -slt $file | Select-String -SimpleMatch 'Path = resources\app\vendor\phone\MtpReader.exe')) { throw 'Missing USB reader in installer' }
       - if: matrix.platform == 'Ubuntu'
         run: |
           node desktop-tree/build-deb.mjs
@@ -222,8 +223,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  release:
+  memory:
     needs: [check, package]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ubuntu-memory.yml
+
+  release:
+    needs: [check, package, memory]
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:

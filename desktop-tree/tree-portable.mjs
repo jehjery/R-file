@@ -1,10 +1,13 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, unlink, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { registerPhonePreview } from './tree-phone-preview.mjs';
 
 const script = `
 $ErrorActionPreference='Stop'
@@ -90,12 +93,68 @@ if($q.action -eq 'download'){
 }
 `;
 
+// Keep Shell objects on their STA thread. A second reader allows navigation
+// while Windows is still enumerating a slow folder. Writes never enter this pool.
+export function createMtpReader(launch = spawn) {
+  const pool = Array.from({ length: 2 }, () => ({ queue: Promise.resolve(), pending: 0 }));
+  function close(slot) {
+    clearTimeout(slot.idle);
+    slot.worker?.child.stdin.end();
+    slot.worker?.lines.close();
+    slot.worker = undefined;
+  }
+  async function read(slot, path) {
+    clearTimeout(slot.idle);
+    if (!slot.worker || slot.worker.child.exitCode !== null) {
+      close(slot);
+      const child = launch(join(import.meta.dirname, 'vendor/phone/MtpReader.exe'), [], {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      const lines = createInterface({ input: child.stdout });
+      child.on('error', () => lines.close());
+      child.stdin.on('error', () => lines.close());
+      slot.worker = { child, lines };
+    }
+    const { child, lines } = slot.worker;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timeout = setTimeout(abort, 60000);
+    lines.once('close', abort);
+    try {
+      const reply = once(lines, 'line', { signal: controller.signal });
+      child.stdin.write(JSON.stringify(path) + '\n');
+      const [line] = await reply;
+      const rows = JSON.parse(line);
+      if (!Array.isArray(rows)) throw Error('Storage unavailable');
+      slot.idle = setTimeout(() => close(slot), slot === pool[0] ? 10000 : 1500);
+      return rows;
+    } catch (error) {
+      child.kill();
+      close(slot);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      lines.off('close', abort);
+    }
+  }
+  return path => {
+    const slot = pool[0].pending <= pool[1].pending ? pool[0] : pool[1];
+    slot.pending++;
+    const result = slot.queue.then(() => read(slot, path)).finally(() => slot.pending--);
+    slot.queue = result.catch(() => {});
+    return result;
+  };
+}
+
+const readMtp = createMtpReader();
+const runShell = promisify(execFile);
 let pending;
-export async function portable(action, id, parts, run = promisify(execFile), local) {
+export async function portable(action, id, parts, run = runShell, local, reader = readMtp) {
   if (action === 'devices' && pending) return pending;
   if (
     action !== 'devices' &&
-    (!['list', 'rename', 'mkdir', 'delete', 'download', 'upload'].includes(action) ||
+    (!['list', 'preview', 'rename', 'mkdir', 'delete', 'download', 'upload'].includes(action) ||
       (['upload', 'download', 'delete'].includes(action) && !local) ||
       (action !== 'list' &&
         (!Array.isArray(parts) ||
@@ -109,6 +168,22 @@ export async function portable(action, id, parts, run = promisify(execFile), loc
       ))
   )
     throw Error('Invalid device request');
+  if (action === 'preview') {
+    const path = [id, ...parts];
+    const [size] = await reader({ path, offset: 0, count: 0 });
+    return registerPhonePreview(parts.at(-1), size, async (offset, count) => {
+      const [length, data] = await reader({ path, offset, count });
+      if (length !== size || typeof data !== 'string') throw Error('File changed');
+      return data;
+    });
+  }
+  if (action === 'list' && process.platform === 'win32' && run === runShell) {
+    try {
+      return await reader([id, ...parts]);
+    } catch {
+      // Older installations and unsupported Shell providers use the original reader.
+    }
+  }
   const result = run(
     join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
     ['-NoProfile', '-NonInteractive', '-Command', script],

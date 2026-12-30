@@ -266,6 +266,20 @@ export class AppUpdaterService extends TauriBaseService {
       } catch {
         this._updateState.set(update);
         this.notificationService.showError(this.translate.instant('treeShare.updateFailed'));
+        // The previous installer may have been retired while this window was open.
+        // Refresh the offer without installing a different version on the old consent.
+        this._isChecking.set(true);
+        try {
+          const latest = await this.requestRelease('check');
+          if (latest && typeof latest !== 'boolean') {
+            this._policy.set(latest.installation ?? null);
+            this.processUpdateResult({ ...latest, status: BackendUpdateStatus.Available }, false);
+          }
+        } catch {
+          // Preserve the last known offer if the device is offline.
+        } finally {
+          this._isChecking.set(false);
+        }
       }
       return;
     }

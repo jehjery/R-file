@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { open, lstat, link, rename, unlink, readdir, mkdir } from 'node:fs/promises';
 import { openPhonePreview } from './tree-phone-preview.mjs';
 import { basename, join, dirname } from 'node:path';
-import { createReadStream } from 'node:fs';
+import { createReadStream, watch } from 'node:fs';
 import { cablePhones, openCable } from './tree-usb-link.mjs';
 import { lanAddresses, listenWireless } from './tree-wireless.mjs';
 
@@ -88,10 +88,14 @@ function pairKey(local, remote) {
 }
 
 // Only reconcile edits after a common version has been observed in this session.
-export async function reconcile(peer, dir, prefix, state) {
+export async function reconcile(peer, dir, prefix, state, monitor) {
   if (peer.closed) throw Error('Disconnected');
   let conflict = false;
-  const [local, { rows: remote }] = await Promise.all([readdir(dir), peer.file('list', prefix)]);
+  const track = monitor?.observe(dir);
+  const [local, { rows: remote }] = await Promise.all([
+    readdir(dir),
+    peer.file('list', prefix, track ? { syncWatch: true } : undefined),
+  ]);
   const locals = new Set(local);
   const remotes = new Map(remote.map(item => [item.name, item]));
   const names = new Map();
@@ -147,7 +151,7 @@ export async function reconcile(peer, dir, prefix, state) {
       }
       if (!info) await mkdir(file);
       if (!b) await peer.file('mkdir', path);
-      if (await reconcile(peer, file, path, state)) conflict = true;
+      if (await reconcile(peer, file, path, state, monitor)) conflict = true;
       continue;
     }
     const old = state.get(path);
@@ -173,6 +177,86 @@ export async function reconcile(peer, dir, prefix, state) {
   return conflict;
 }
 
+// A hint can skip an idle pass, never authorize a write. Force a fresh scan
+// periodically for lost events, unavailable watches and suspended devices.
+export function phoneSync(link, dir, path, supported, watchFolder = watch) {
+  const state = new Map();
+  const watchers = [];
+  const recursive = process.platform === 'win32';
+  let directories;
+  let closed = false;
+  let dirty = true;
+  let deadline = 0;
+  let conflict = false;
+  const peer = {
+    get closed() {
+      return closed || link.closed;
+    },
+    file(action, name, options) {
+      if (this.closed && action !== 'abort') return Promise.reject(Error('Disconnected'));
+      return link.file(action, name, options);
+    },
+  };
+  const changed = () => {
+    dirty = true;
+  };
+  const monitor = {
+    observe(folder) {
+      if (!supported || dirty) return false;
+      if (++directories > 256) {
+        supported = false;
+        return false;
+      }
+      // Windows monitors a subtree with a single native directory handle.
+      // On Linux a recursive watch would crawl the tree a second time.
+      if (recursive && watchers.length) return true;
+      try {
+        const watcher = watchFolder(folder, { persistent: false, recursive }, changed);
+        watcher.on('error', changed);
+        watchers.push(watcher);
+        return true;
+      } catch {
+        supported = false;
+        return false;
+      }
+    },
+  };
+  function release() {
+    for (const watcher of watchers) watcher.close();
+    watchers.length = 0;
+  }
+  const enabled = supported;
+  return {
+    close() {
+      if (closed) return;
+      closed = true;
+      release();
+      if (enabled && !link.closed) void link.file('syncReset', '').catch(() => {});
+    },
+    async tick() {
+      if (peer.closed) throw Error('Disconnected');
+      if (supported && !dirty && performance.now() < deadline) {
+        const status = await peer.file('syncProbe', '');
+        if (peer.closed) throw Error('Disconnected');
+        if (status.unchanged === true && !dirty) return { dir, conflict };
+      }
+      release();
+      deadline = 0;
+      if (supported) await peer.file('syncReset', '');
+      directories = 0;
+      dirty = false;
+      conflict = await reconcile(peer, dir, path, state, monitor);
+      if (peer.closed) throw Error('Disconnected');
+      if (!supported && watchers.length) {
+        release();
+        await peer.file('syncReset', '');
+      }
+      deadline = performance.now() + 15000;
+      return { dir, conflict };
+    },
+  };
+}
+
 export const activePeer = Symbol();
 function wirelessSession(win, dialog) {
   let draft;
@@ -183,6 +267,7 @@ function wirelessSession(win, dialog) {
   const close = () => {
     generation++;
     peer?.close();
+    sync?.close();
     draft = peer = sync = undefined;
   };
   return async (action, value) => {
@@ -239,6 +324,7 @@ function wirelessSession(win, dialog) {
     if (action === 'frame') return link.frame();
     if (action === 'gesture') return link.gesture(value);
     if (action === 'stopSync') {
+      sync?.close();
       sync = undefined;
       return;
     }
@@ -295,22 +381,20 @@ function wirelessSession(win, dialog) {
         if (action === 'sync') {
           const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
           if (!filePaths.length || link !== peer) return null;
-          sync = { dir: filePaths[0], path, state: new Map() };
+          const hello = await link.wait();
+          if (!hello || link !== peer) return null;
+          sync?.close();
+          sync = phoneSync(link, filePaths[0], path, hello.syncWatch);
         }
         if (!sync) return null;
         const current = sync;
-        const conflict = await reconcile(
-          {
-            file: link.file,
-            get closed() {
-              return link.closed || current !== sync;
-            },
-          },
-          current.dir,
-          current.path,
-          current.state
-        );
-        return { conflict, dir: current.dir };
+        try {
+          return await current.tick();
+        } catch (error) {
+          current.close();
+          if (sync === current) sync = undefined;
+          throw error;
+        }
       } else throw Error('Invalid action');
     } finally {
       busy = false;

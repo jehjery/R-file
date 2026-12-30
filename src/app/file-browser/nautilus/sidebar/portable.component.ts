@@ -19,6 +19,7 @@ interface Entry {
 interface Portable {
   (action: 'devices'): Promise<PortableVolume[]>;
   (action: 'list', id: string, parts: string[]): Promise<Entry[]>;
+  (action: 'preview', id: string, parts: string[]): Promise<string>;
   (
     action: 'edit' | 'save' | 'upload' | 'download' | 'rename' | 'delete' | 'mkdir',
     id: string,

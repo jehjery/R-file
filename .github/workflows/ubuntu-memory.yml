@@ -1,5 +1,7 @@
 name: Ubuntu desktop memory
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
   actions: read
@@ -11,17 +13,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Fetch current build and previous release
+      - name: Fetch candidate and current stable release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          previous=$(gh release list --exclude-pre-releases --exclude-drafts --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "v$version" | head -1)
-          gh release download "$previous" -p '*-ubuntu-amd64.deb' -D old
-          run=$(gh run list -w rfile.yml --branch main --event push -L 1 --json databaseId --jq '.[0].databaseId')
-          test -n "$run"
-          gh run download "$run" -n installer-Ubuntu -D new
-          for folder in old new; do
+          stable=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$stable" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$stable" -p "R-file-${stable#v}-ubuntu-amd64.deb" -D old
+          folders=old
+          if [[ "$stable" != "v$version" ]]; then
+            run="$GITHUB_RUN_ID"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              run=$(gh run list -w rfile.yml --commit "$GITHUB_SHA" -L 1 --json databaseId --jq '.[0].databaseId')
+              test -n "$run"
+            fi
+            gh run download "$run" -n installer-Ubuntu -D new
+            test "$(dpkg-deb -f new/*.deb Version)" = "$version-19"
+            folders="old new"
+          fi
+          echo "FOLDERS=$folders" >> "$GITHUB_ENV"
+          for folder in $folders; do
             sudo dpkg-deb -x "$folder"/*.deb "/opt/rfile-bench-$folder"
             # Ubuntu 24.04 requires a profile for Electron's user namespace sandbox.
             sudo apparmor_parser -r <<EOF
@@ -36,7 +48,7 @@ jobs:
           sudo apt-get install -y xvfb xauth x11-utils libgtk-3-0t64 libasound2t64 libnss3 python3-psutil
       - name: Sample process tree on a virtual display
         run: |
-          for folder in old new; do
+          for folder in $FOLDERS; do
             dpkg-deb -f "$folder"/*.deb Version
             export HOME="$(mktemp -d)"
             mkdir "$HOME/Downloads"

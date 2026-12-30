@@ -1,15 +1,15 @@
 import { pastePhone } from './tree-phone-paste.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { connect } from 'node:tls';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { lanAddresses, listenWireless } from './tree-wireless.mjs';
-import { upload, download, reconcile } from './tree-wireless-transfer.mjs';
+import { upload, download, reconcile, phoneSync } from './tree-wireless-transfer.mjs';
 
 const linuxHelper = process.env.RFILE_TEST_PHONE_IDENTITY;
 const skipTransport =
@@ -46,6 +46,7 @@ async function joinDevice(t, peer, control, valid = true, liveFiles = false) {
       control,
       manual: control,
       liveFiles,
+      syncWatch: liveFiles,
       folder: liveFiles ? '/' : '',
     }) + '\n'
   );
@@ -287,6 +288,127 @@ test('warm sync skips stable files across batches, keeps conflicts and rechecks 
   assert.deepEqual(operations, []);
 });
 
+test('idle phone sync skips scans, survives missing events and preserves conflicts', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-idle-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone();
+  const calls = [];
+  let changed,
+    remoteDirty = false,
+    active = 0;
+  const peer = {
+    async file(action, path, options) {
+      calls.push(action);
+      if (action === 'syncProbe') return { unchanged: !remoteDirty };
+      if (action === 'syncReset') {
+        remoteDirty = false;
+        return {};
+      }
+      if (action === 'list') assert.equal(options.syncWatch, true);
+      return remote.file(action, path, options);
+    },
+  };
+  const now = t.mock.method(performance, 'now', () => 1000);
+  const sync = phoneSync(peer, dir, '', true, (folder, options, cb) => {
+    assert.equal(folder, dir);
+    changed = cb;
+    active++;
+    return Object.assign(new EventEmitter(), { close: () => active-- });
+  });
+  const file = join(dir, 'item.txt');
+  await writeFile(file, 'base');
+  remote.set('item.txt', 'base');
+  await sync.tick();
+  calls.length = 0;
+  await sync.tick();
+  assert.deepEqual(calls, ['syncProbe']);
+  await writeFile(file, 'desktop');
+  changed();
+  await sync.tick();
+  assert.equal(remote.rows.get('item.txt').data.toString(), 'desktop');
+  remote.set('item.txt', 'phone');
+  remoteDirty = true;
+  await sync.tick();
+  assert.equal(await readFile(file, 'utf8'), 'phone');
+  remote.set('item.txt', 'missed event');
+  now.mock.mockImplementation(() => 16000);
+  await sync.tick();
+  assert.equal(await readFile(file, 'utf8'), 'missed event');
+  await writeFile(file, 'local edit');
+  remote.set('item.txt', 'remote edit');
+  remoteDirty = true;
+  assert.equal((await sync.tick()).conflict, true);
+  calls.length = 0;
+  assert.equal((await sync.tick()).conflict, true);
+  assert.deepEqual(calls, ['syncProbe']);
+  assert.equal(active, 1);
+  sync.close();
+  assert.equal(active, 0);
+  await assert.rejects(sync.tick(), /Disconnected/);
+});
+
+test('nested sync watches the subtree once on Windows and releases every handle', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-nested-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const child = join(dir, 'child');
+  await mkdir(child);
+  const active = new Map();
+  const lists = [];
+  const peer = {
+    async file(action, path, options) {
+      if (action === 'syncReset') return {};
+      if (action === 'syncProbe') return { unchanged: true };
+      assert.equal(action, 'list');
+      assert.equal(options.syncWatch, true);
+      lists.push(path);
+      return { rows: path ? [] : [{ name: 'child', dir: true }] };
+    },
+  };
+  const sync = phoneSync(peer, dir, '', true, (folder, options, cb) => {
+    active.set(folder, { ...options, cb });
+    return Object.assign(new EventEmitter(), { close: () => active.delete(folder) });
+  });
+  await sync.tick();
+  const recursive = process.platform === 'win32';
+  assert.equal(active.get(dir).recursive, recursive);
+  assert.equal(active.size, recursive ? 1 : 2);
+  await sync.tick();
+  assert.deepEqual(lists, ['', 'child']);
+  active.get(recursive ? dir : child).cb();
+  await sync.tick();
+  assert.deepEqual(lists, ['', 'child', '', 'child']);
+  sync.close();
+  assert.equal(active.size, 0);
+});
+
+test('old phones and unavailable directory watches always reconcile', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-fallback-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const enabled of [true, false]) {
+    let scans = 0;
+    const sync = phoneSync(
+      {
+        async file(action) {
+          if (enabled && action === 'syncReset') return {};
+          assert.equal(action, 'list');
+          scans++;
+          return { rows: [] };
+        },
+      },
+      dir,
+      '',
+      enabled,
+      () => {
+        throw Error('Quota');
+      }
+    );
+    await sync.tick();
+    await sync.tick();
+    assert.equal(scans, 2);
+    sync.close();
+  }
+});
+
 test('warm sync never treats a case collision as an unchanged pair', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'rf-case-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -337,6 +459,7 @@ test(
     const lines = createInterface({ input: client })[Symbol.asyncIterator]();
     assert.equal((await lines.next()).value, 'OK');
     assert.equal((await peer.wait()).liveFiles, true);
+    assert.equal((await peer.wait()).syncWatch, true);
     const send = m => client.write(JSON.stringify(m) + '\n');
     async function list(path, watch) {
       const result = peer.file('list', path, { watch });

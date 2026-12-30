@@ -91,6 +91,18 @@ it.each(['mtp', 'wireless'] as const)(
         expect(wire).toHaveBeenLastCalledWith('browse', [], 'breadcrumb');
       } else {
         expect(portable).toHaveBeenLastCalledWith('list', 'phone', ['Storage']);
+        let finish!: (rows: unknown[]) => void;
+        portable.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+        const pending = component.load(['Camera']);
+        fixture.detectChanges();
+        expect(crumbs()[0].disabled).toBe(false);
+        await component.load(['Download']);
+        expect(component.busy()).toBe(false);
+        expect(component.readingMtp()).toBe(false);
+        finish([{ name: 'old.jpg', dir: false }]);
+        await pending;
+        expect(component.parts()).toEqual(['Download']);
+        expect(component.files()).toEqual([]);
       }
       fixture.destroy();
     } finally {
@@ -100,6 +112,58 @@ it.each(['mtp', 'wireless'] as const)(
 );
 
 describe('phone controls', () => {
+  it('opens MTP files without a save dialog and discards a late preview after navigation', async () => {
+    const row = { name: 'Thử #1.txt', size: 18, dir: false };
+    const portable = vi.fn().mockResolvedValue([row]);
+    const openDirectUrl = vi.fn();
+    vi.stubGlobal('treeFiles', { portable, wire: vi.fn().mockResolvedValue(undefined) });
+    try {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: FileViewerService, useValue: { openDirectUrl } },
+          { provide: NautilusFileOperationsService, useValue: {} },
+          {
+            provide: NautilusSettingsService,
+            useValue: { sortColumn: (): string => 'name', sortAscending: (): boolean => true },
+          },
+        ],
+      });
+      TestBed.overrideComponent(PhoneWorkspaceComponent, { set: { template: '', imports: [] } });
+      const fixture = TestBed.createComponent(PhoneWorkspaceComponent);
+      fixture.componentRef.setInput('device', { name: 'Redmi', id: 'mtp', volume: 'Storage' });
+      fixture.componentRef.setInput('session', 'mtp');
+      const c = fixture.componentInstance;
+      await c.load(['Download']);
+      const item = c.files()[0];
+      portable.mockResolvedValueOnce('/tree/phone-preview/photo');
+      c.activate(item);
+      await Promise.resolve();
+      expect(portable).toHaveBeenLastCalledWith('preview', 'mtp', [
+        'Storage',
+        'Download',
+        row.name,
+      ]);
+      expect(openDirectUrl).toHaveBeenCalledWith('/tree/phone-preview/photo', row.name, item.entry);
+      let finish!: (url: string) => void;
+      portable.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+      c.activate(item);
+      await c.load([]);
+      finish('/tree/phone-preview/late');
+      await Promise.resolve();
+      portable.mockRejectedValueOnce(Error('Disconnected'));
+      c.activate(c.files()[0]);
+      await Promise.resolve();
+      expect(c.fileError()).toBe(true);
+      expect(openDirectUrl).toHaveBeenCalledTimes(1);
+      expect(portable.mock.calls.some(([action]) => ['edit', 'download'].includes(action))).toBe(
+        false
+      );
+      fixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sends only one swipe for a wheel burst and cancels queued touches when hidden', () => {
     vi.useFakeTimers();
     const wire = vi.fn().mockResolvedValue(undefined);

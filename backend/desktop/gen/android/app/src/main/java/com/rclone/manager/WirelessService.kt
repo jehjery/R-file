@@ -74,14 +74,15 @@ class WirelessService : Service() {
             socket = tls
             if (stopped.get()) return@execute
             send(JSONObject().put("type","hello").put("secret",pair.secret).put("name",Settings.Global.getString(contentResolver,Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL)
-              .put("liveFiles", root != null).put("localPaste", root != null).put("sizes", root != null).put("manual",true).put("control",control)
+              .put("liveFiles", root != null).put("syncWatch", root != null)
+              .put("localPaste", root != null).put("sizes", root != null).put("manual",true).put("control",control)
               .put("folder",if (root == Environment.getExternalStorageDirectory().canonicalFile) "/" else root?.name ?: ""))
             val reader = tls.inputStream.bufferedReader()
             require(reader.readLine()=="OK")
             connected = true
             main.post { if (!stopped.get()) { foreground(false); promptIfReady() } }
             DirectoryFeed(::send).use { feed ->
-              WirelessFiles(root).use { files ->
+              WirelessFiles(root, feed.changes).use { files ->
                 while (!stopped.get()) {
                   val line = reader.readLine() ?: break
                   require(line.length < 400000)

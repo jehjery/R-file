@@ -33,14 +33,27 @@ export async function openPhonePreview(peer, parts) {
   const name = parts.at(-1);
   const { rows } = await peer.file('list', parts.slice(0, -1).join('/'));
   const row = rows.find(item => item.name === name && !item.dir);
-  if (!row || !Number.isSafeInteger(row.size) || row.size < 0 || peer.closed)
-    throw Error('File unavailable');
+  if (!row || peer.closed) throw Error('File unavailable');
+  const path = parts.join('/');
+  return registerPhonePreview(
+    name,
+    row.size,
+    async offset => {
+      const { data } = await peer.file('read', path, { offset });
+      return data;
+    },
+    peer
+  );
+}
+
+export function registerPhonePreview(name, size, read, peer) {
+  if (!Number.isSafeInteger(size) || size < 0) throw Error('File unavailable');
   for (const [id, preview] of previews) {
-    if (preview.peer.closed) previews.delete(id);
+    if (preview.peer?.closed) previews.delete(id);
   }
   if (previews.size >= 32) previews.delete(previews.keys().next().value);
   const id = randomBytes(24).toString('hex');
-  previews.set(id, { peer, path: parts.join('/'), name, size: row.size });
+  previews.set(id, { peer, read, name, size });
   return '/tree/phone-preview/' + id;
 }
 
@@ -56,8 +69,8 @@ function contentRange(range, size) {
 export async function servePhonePreview(req, res) {
   const preview = previews.get(req.url.slice('/tree/phone-preview/'.length));
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
-  if (!preview || preview.peer.closed) return res.writeHead(404).end();
-  const { peer, path, name, size } = preview;
+  if (!preview || preview.peer?.closed) return res.writeHead(404).end();
+  const { read, name, size } = preview;
   const range = contentRange(req.headers.range, size);
   if (!range) return res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end();
   const [start, end] = range;
@@ -75,7 +88,7 @@ export async function servePhonePreview(req, res) {
 
   async function* chunks() {
     for (let offset = start; offset <= end && !res.destroyed;) {
-      const { data } = await peer.file('read', path, { offset });
+      const data = await read(offset, Math.min(196608, end - offset + 1));
       const buffer = Buffer.from(data, 'base64');
       const count = Math.min(buffer.length, end - offset + 1);
       if (!count || buffer.length > 196608) throw Error('Invalid read');
