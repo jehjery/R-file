@@ -23,8 +23,11 @@ val generateWirelessStrings by tasks.registering {
         locales.listFiles()!!.filter { it.isDirectory }.forEach { dir ->
             val locale = JsonSlurper().parse(dir.resolve("main.json"), "UTF-8") as Map<*, *>
             val common = locale["common"] as Map<*, *>
+            val library = locale["mobileLibrary"] as Map<*, *>
             val strings = (locale["wireless"] as Map<*, *>).entries.associate { it.key.toString() to it.value } +
                 mapOf("copy" to common["copy"], "cancel" to common["cancel"],
+                    "clean" to library["clean"], "clean_help" to library["help"],
+                    "clean_cache" to library["cache"], "clean_confirm" to common["confirm"],
                     "waiting" to (locale["treeSync"] as Map<*, *>)["waiting"])
             val suffix = when(dir.name) {
                 "en-US" -> ""

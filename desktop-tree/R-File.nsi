@@ -6,10 +6,10 @@ InstallDir "$LOCALAPPDATA\Programs\RCloneTree"
 OutFile "${OutputFile}"
 Icon "..\backend\desktop\icons\icon.ico"
 UninstallIcon "..\backend\desktop\icons\icon.ico"
-VIProductVersion "0.3.41.0"
+VIProductVersion "0.3.42.0"
 VIAddVersionKey /LANG=1033 "ProductName" "R-file"
 VIAddVersionKey /LANG=1033 "FileDescription" "R-file Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.41"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.42"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "R-file contributors"
 
 !include "MUI2.nsh"
@@ -56,6 +56,7 @@ Section "R-file"
     SetErrorLevel 2
     Abort
   ready:
+  ClearErrors
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /r /x localsend /x web "${Payload}\*"
@@ -70,7 +71,7 @@ Section "R-file"
   CreateShortCut "$SMPROGRAMS\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   CreateShortCut "$DESKTOP\R-file.lnk" "$INSTDIR\RCloneTree.exe"
   WriteRegStr HKCU "${InstallKey}" "DisplayName" "R-file"
-  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.41"
+  WriteRegStr HKCU "${InstallKey}" "DisplayVersion" "0.3.42"
   WriteRegStr HKCU "${InstallKey}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${InstallKey}" "DisplayIcon" "$INSTDIR\RCloneTree.exe,0"
   WriteRegStr HKCU "${InstallKey}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'

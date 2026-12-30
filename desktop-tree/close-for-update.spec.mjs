@@ -11,7 +11,7 @@ test('Windows setup waits before extracting and never uninstalls during upgrade'
     .split('SectionEnd')[0];
   assert.match(
     code,
-    /nsExec::Exec .*close-for-update\.ps1.*\r?\n\s+Pop \$0[^]*StrCmp \$0 "0" ready[^]*Abort\s+ready:\s+SetOutPath[^]*File \/r/
+    /nsExec::Exec .*close-for-update\.ps1.*\r?\n\s+Pop \$0[^]*StrCmp \$0 "0" ready[^]*Abort\s+ready:\s+ClearErrors\s+SetOutPath[^]*File \/r/
   );
   assert.doesNotMatch(code, /Exec.*Uninstall|RMDir|DeleteRegKey/i);
   assert.match(code, /File \/r "\$\{Web\}\\\*"\s+IfErrors[^]*?Abort/);

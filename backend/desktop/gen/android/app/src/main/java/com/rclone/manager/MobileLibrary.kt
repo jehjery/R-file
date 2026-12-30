@@ -1,6 +1,7 @@
 package com.rclone.manager
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.Environment
@@ -95,6 +96,15 @@ internal fun selectedCandidates(plan: List<CleanItem>, selection: String, previe
   return selected
 }
 
+// Validate the entire selection after confirmation, before changing the first file.
+internal fun trashReviewed(root: File, selected: List<CleanItem>, trash: (LibraryItem) -> Boolean) {
+  check(selected.all { it.valid(root) })
+  selected.forEach {
+    check(!Thread.currentThread().isInterrupted && it.item.current(root) &&
+      it.keep?.current(root) != false && trash(it.item))
+  }
+}
+
 internal fun cleanOldPreviews(cache: File, before: Long): Long {
   val views = File(cache, "temp_views")
   if (views.canonicalFile != views) return 0
@@ -118,6 +128,7 @@ internal class MobileLibrary(private val context: Context) {
   private var output = ""
   private var plan = emptyList<CleanItem>()
   private var reviewReady = false
+  private var awaitingConfirmation = false
   private var clearPreviews = false
 
   @Synchronized fun cancel() {
@@ -126,6 +137,7 @@ internal class MobileLibrary(private val context: Context) {
     job = null
     plan = emptyList()
     reviewReady = false
+    awaitingConfirmation = false
     clearPreviews = false
     output = ""
   }
@@ -184,43 +196,44 @@ internal class MobileLibrary(private val context: Context) {
     return ticket
   }
 
-  @Synchronized fun clean(ticket: Long, selection: String, previews: Boolean, launch: (android.content.IntentSender) -> Unit) {
-    if (ticket != generation || !reviewReady) return
+  @Synchronized fun review(ticket: Long, selection: String, previews: Boolean): List<String>? {
+    if (ticket != generation || !reviewReady) return null
     reviewReady = false
-    clearPreviews = previews
-    val reviewed = plan
-    output = ""
-    job = worker.submit {
-      try {
-        val candidates = selectedCandidates(reviewed, selection, previews)
-        val targets = candidates.map { candidate ->
-          check(!Thread.currentThread().isInterrupted)
-          val uri = ContentUris.withAppendedId(files, candidate.item.id)
-          val matches = context.contentResolver.query(uri, arrayOf("_data"), null, null, null)?.use {
-            it.moveToFirst() && it.getString(0) == candidate.item.file.path
-          }
-          check(matches == true && candidate.valid(root))
-          uri
-        }
-        if (targets.isNotEmpty()) {
-          require(Build.VERSION.SDK_INT >= 30)
-          val request = MediaStore.createTrashRequest(context.contentResolver, targets, true)
-          synchronized(this) { if (generation == ticket) launch(request.intentSender) }
-        } else finish(ticket, true)
-      } catch (_: Exception) { finish(ticket, false) }
+    plan = runCatching { selectedCandidates(plan, selection, previews) }.getOrElse {
+      output = "error"
+      return null
     }
+    awaitingConfirmation = true
+    clearPreviews = previews
+    output = ""
+    return plan.map { it.item.file.relativeTo(root).path }
   }
 
   @Synchronized fun finish(ticket: Long, accepted: Boolean) {
-    if (generation != ticket) return
+    if (generation != ticket || !awaitingConfirmation) return
+    awaitingConfirmation = false
+    val reviewed = plan
+    val previews = clearPreviews
     plan = emptyList()
     if (!accepted) { output = "error"; return }
-    if (!clearPreviews) { output = JSONObject().put("cleared", 0).toString(); return }
-    worker.submit {
-      val bytes = runCatching { cleanOldPreviews(context.cacheDir, System.currentTimeMillis() - 86400000L) }.getOrDefault(0L)
-      synchronized(this) {
-        if (generation == ticket) output = JSONObject().put("cleared", bytes).toString()
-      }
+    job = worker.submit {
+      val result = runCatching {
+        // createTrashRequest rejects generic Files URIs (documents, archives, etc.).
+        // Use the existing file-manager grant and Android's reversible trash flag.
+        if (reviewed.isNotEmpty()) {
+          check(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
+          val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, 1) }
+          trashReviewed(root, reviewed) { item ->
+            val uri = ContentUris.withAppendedId(files, item.id)
+            context.contentResolver.update(uri, values, "_data=? AND is_trashed=0 AND is_pending=0",
+              arrayOf(item.file.path)) == 1 && !item.file.exists()
+          }
+        }
+        check(!Thread.currentThread().isInterrupted)
+        val bytes = if (previews) cleanOldPreviews(context.cacheDir, System.currentTimeMillis() - 86400000L) else 0L
+        JSONObject().put("cleared", bytes).toString()
+      }.onFailure { android.util.Log.w("R-file", "Cleanup: " + it.javaClass.simpleName) }.getOrDefault("error")
+      synchronized(this) { if (generation == ticket) output = result }
     }
   }
 }

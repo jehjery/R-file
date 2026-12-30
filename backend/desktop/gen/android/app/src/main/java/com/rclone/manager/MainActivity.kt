@@ -43,11 +43,7 @@ internal fun sharedTextFileName(subject: String?): String {
 class MainActivity : TauriActivity() {
   private val libraryDelegate = lazy { MobileLibrary(applicationContext) }
   private val library by libraryDelegate
-  private var cleaning: Long? = null
-  private val trashRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-    cleaning?.let { ticket -> library.finish(ticket, it.resultCode == RESULT_OK) }
-    cleaning = null
-  }
+  private var cleanupDialog: android.app.AlertDialog? = null
 
   @JavascriptInterface
   fun browseStorage(kind: String, page: Int): Long =
@@ -61,16 +57,26 @@ class MainActivity : TauriActivity() {
 
   @JavascriptInterface
   fun cleanSelection(ticket: Long, selection: String, previews: Boolean) {
-    if (!isInForeground()) { library.finish(ticket, false); return }
-    library.clean(ticket, selection, previews) { sender ->
-      runOnUiThread {
-        if (isInForeground() && cleaning == null && library.read(ticket).isEmpty()) {
-          cleaning = ticket
-          runCatching {
-            trashRequest.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build())
-          }.onFailure { cleaning = null; library.finish(ticket, false) }
-        } else library.finish(ticket, false)
+    val paths = library.review(ticket, selection, previews) ?: return
+    runOnUiThread {
+      if (!isInForeground() || isFinishing || isDestroyed || cleanupDialog != null ||
+          library.read(ticket).isNotEmpty()) {
+        library.finish(ticket, false)
+        return@runOnUiThread
       }
+      val message = buildString {
+        if (paths.isNotEmpty()) append(getString(R.string.wire_clean_help))
+        if (previews) append("\n\n").append(getString(R.string.wire_clean_cache))
+        paths.forEach { append("\n\n").append(it) }
+      }.trim()
+      cleanupDialog = android.app.AlertDialog.Builder(this)
+        .setTitle(R.string.wire_clean)
+        .setMessage(message)
+        .setNegativeButton(R.string.wire_cancel) { _, _ -> library.finish(ticket, false) }
+        .setPositiveButton(R.string.wire_clean_confirm) { _, _ -> library.finish(ticket, isInForeground()) }
+        .setOnCancelListener { library.finish(ticket, false) }
+        .setOnDismissListener { cleanupDialog = null }
+        .show()
     }
   }
 
@@ -236,6 +242,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    cleanupDialog?.dismiss()
     if (libraryDelegate.isInitialized()) library.cancel()
     if (current?.get() === this) current = null
     appWebView?.removeJavascriptInterface("__rclone__")

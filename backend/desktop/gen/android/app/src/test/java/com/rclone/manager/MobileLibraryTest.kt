@@ -48,6 +48,30 @@ class MobileLibraryTest {
     assertTrue(all.all { it.file.exists() })
   }
 
+  @Test fun trashRechecksWholeBatchAndStopsIfProviderRefuses() {
+    val root = folder.root.canonicalFile
+    val files = listOf("one.txt", "two.txt", "three.txt").mapIndexed { i, name ->
+      val file = File(root, "Download/$name")
+      file.parentFile!!.mkdirs()
+      file.createNewFile()
+      LibraryItem(i.toLong(), file, 0, file.lastModified())
+    }
+    val selected = selectedCandidates(cleanupPlan(root, files), "0,2", false)
+    val moved = mutableListOf<Long>()
+    trashReviewed(root, selected) { moved.add(it.id) }
+    assertEquals(listOf(0L,2L), moved)
+    moved.clear()
+    assertThrows(IllegalStateException::class.java) {
+      trashReviewed(root, selected) { moved.add(it.id); false }
+    }
+    assertEquals(listOf(0L), moved)
+    files.last().file.writeText("now valuable")
+    assertThrows(IllegalStateException::class.java) {
+      trashReviewed(root, selected) { moved.add(it.id) }
+    }
+    assertEquals(listOf(0L), moved)
+  }
+
   @Test fun cacheCleanupOnlyTouchesStalePreviewFiles() {
     val root = folder.root.canonicalFile
     val dir = File(root,"temp_views").apply { mkdir() }
