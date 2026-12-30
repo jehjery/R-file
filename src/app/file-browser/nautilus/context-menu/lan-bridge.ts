@@ -21,6 +21,7 @@ export interface Sender {
     address?: string
   ) => Promise<Peer[] | boolean>;
   inboxFiles?: () => Promise<{ destination: string; names: string[] }[]>;
+  nearbyDevices?: () => Promise<Peer[]>;
   receive?: (action: Action, alias?: string, pin?: string) => Promise<LanState>;
   closeScan?: () => void;
   cancelLocalSend: () => void;
@@ -46,6 +47,7 @@ interface Port {
 }
 export class AndroidLan implements Sender {
   private generation = 0;
+  private senderInUse = false;
   private queue = Promise.resolve();
   constructor(
     private readonly port: Port,
@@ -83,8 +85,21 @@ export class AndroidLan implements Sender {
   closeScan(): void {
     this.cancelLocalSend();
   }
+  async nearbyDevices(): Promise<Peer[]> {
+    // The send dialog needs its worker to keep the peer IDs until the user chooses one.
+    if (this.senderInUse || this.port === this.inbox) return [];
+    const scan = this.localSend();
+    const owner = this.generation;
+    try {
+      const peers = await scan;
+      return Array.isArray(peers) ? peers : [];
+    } finally {
+      if (owner === this.generation) this.cancelLocalSend();
+    }
+  }
   cancelLocalSend(): void {
     this.generation++;
+    this.senderInUse = false;
     void this.command('stop').catch(() => undefined);
   }
   async localSend(
@@ -94,6 +109,7 @@ export class AndroidLan implements Sender {
     progress?: (value: Progress) => void,
     address?: string
   ): Promise<boolean | Peer[]> {
+    this.senderInUse = true;
     const current = ++this.generation;
     let state = await this.command(id ? 'send' : 'scan', {
       address,

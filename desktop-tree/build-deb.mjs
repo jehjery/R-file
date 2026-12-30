@@ -42,8 +42,12 @@ for (const name of readdirSync('desktop-tree').filter(
   files.set(app + '/' + name, 'desktop-tree/' + name);
 files.set(app + '/runtime.mjs', 'desktop-tree/linux-runtime.mjs');
 files.set(app + '/tree-devices.mjs', 'desktop-tree/linux-devices.mjs');
+// The Windows shortcut uses the 256px icon embedded in RCloneTree.exe.
+const logo = 'backend/desktop/gen/android/app/src/main/res/drawable-xxxhdpi/rfile_logo.png';
+files.set(app + '/drag.png', logo);
+files.set('./usr/share/icons/hicolor/256x256/apps/rclone-manager-tree-deb.png', logo);
 const launcher = Buffer.from(
-  '[Desktop Entry]\nName=R-file\nType=Application\nExec=/opt/rclone-manager-tree/electron\nIcon=/opt/rclone-manager-tree/resources/app/drag.png\nTerminal=false\nCategories=Utility;FileManager;\n'
+  '[Desktop Entry]\nName=R-file\nType=Application\nExec=/opt/rclone-manager-tree/electron\nIcon=rclone-manager-tree-deb\nTerminal=false\nCategories=Utility;FileManager;\n'
 );
 files.set('./usr/share/applications/rclone-manager-tree-deb.desktop', launcher);
 files.set(

@@ -113,6 +113,7 @@ export class AppComponent implements OnInit {
     // Start listening for Android share intents (no-op on desktop/web).
     this.androidShareService.initialize();
     this.androidKeepAliveService.initialize();
+    effect(() => this.inbox.setMode(this.androidKeepAliveService.inboxMode()));
     this.androidStorageAccessService.initialize();
 
     // Wire overlay signals into UiStateService for mobile-sidebar computation.

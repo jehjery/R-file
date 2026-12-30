@@ -98,4 +98,20 @@ describe('AndroidKeepAliveService', () => {
     service.requestIgnoreBatteryOptimizations();
     expect(mockBridge.requestIgnoreBatteryOptimizations).toHaveBeenCalled();
   });
+
+  it('honors the background setting only while the Android WebView is hidden', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    service.initialize();
+    expect(service.inboxMode()).toBe('standby');
+    keepAliveSetting.next({ value: false });
+    expect(service.inboxMode()).toBe('suspended');
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(service.inboxMode()).toBe('foreground');
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(service.inboxMode()).toBe('suspended');
+    keepAliveSetting.next({ value: true });
+    expect(service.inboxMode()).toBe('standby');
+  });
 });

@@ -19,6 +19,8 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { FormatFileSizePipe } from '@app/pipes';
 import { localSender, type Action, type LanState, type Peer } from './lan-bridge';
 
+type InboxMode = 'foreground' | 'standby' | 'suspended';
+
 interface Receipt {
   sender: string;
   destination: string;
@@ -100,12 +102,43 @@ export class LocalInbox implements OnDestroy {
     return [...bySender.entries()];
   });
   private enabled = false;
+  private mode: InboxMode = 'foreground';
+  private paused = false;
   private timer?: ReturnType<typeof setTimeout>;
   private sequence = 0;
   private showing = false;
   private incoming = false;
   readonly state = signal<LanState>({ phase: 'starting' });
   readonly answered = signal(false);
+
+  setMode(mode: InboxMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    if (!this.enabled) return;
+    if (mode === 'suspended') {
+      this.pauseIfIdle();
+    } else if (this.paused) {
+      this.paused = false;
+      void this.run('receive');
+    } else if (
+      mode === 'foreground' &&
+      this.timer !== undefined &&
+      this.state().phase === 'listening'
+    ) {
+      // Check for offers immediately without superseding an in-flight command.
+      void this.run('status');
+    }
+  }
+
+  // Never interrupt a pending offer or a transfer the user has accepted.
+  private pauseIfIdle(): boolean {
+    if (this.mode !== 'suspended' || this.incoming) return false;
+    clearTimeout(this.timer);
+    ++this.sequence;
+    this.paused = true;
+    void this.bridge?.receive?.('stop').catch(() => undefined);
+    return true;
+  }
 
   setEnabled(enabled: boolean): void {
     if (!this.bridge?.receive || this.enabled === enabled) return;
@@ -129,7 +162,8 @@ export class LocalInbox implements OnDestroy {
           : []
       );
       this.state.set({ phase: 'starting' });
-      void this.run('receive');
+      this.paused = this.mode === 'suspended';
+      if (!this.paused) void this.run('receive');
     } else {
       this.receipts.set([]);
       this.previous.set([]);
@@ -137,7 +171,8 @@ export class LocalInbox implements OnDestroy {
       clearTimeout(this.timer);
       ++this.sequence;
       this.incoming = false;
-      void this.bridge.receive('stop').catch(() => undefined);
+      if (!this.paused) void this.bridge.receive('stop').catch(() => undefined);
+      this.paused = false;
       this.dialogs.getDialogById('rfile-receive')?.close();
       this.state.set({ phase: 'idle' });
     }
@@ -156,8 +191,7 @@ export class LocalInbox implements OnDestroy {
           if (this.enabled && this.showing) this.previous.set(files);
         })
         .catch(() => undefined);
-      void this.bridge
-        .localSend()
+      void (this.bridge.nearbyDevices?.() ?? this.bridge.localSend())
         .then(peers => {
           if (this.enabled && this.showing && Array.isArray(peers)) this.nearby.set(peers);
         })
@@ -185,7 +219,7 @@ export class LocalInbox implements OnDestroy {
     });
   }
   async run(action: Action, alias?: string, pin?: string): Promise<void> {
-    if (!this.enabled || !this.bridge?.receive) return;
+    if (!this.enabled || this.paused || !this.bridge?.receive) return;
     if (action === 'accept' || action === 'reject') {
       if (this.answered() || this.state().phase !== 'pending') return;
       if (action === 'accept' && this.state().pinRequired && (!pin || !/^[0-9]{1,12}$/.test(pin)))
@@ -193,6 +227,7 @@ export class LocalInbox implements OnDestroy {
       this.answered.set(true);
     }
     clearTimeout(this.timer);
+    this.timer = undefined;
     const request = ++this.sequence;
     if (action === 'receive') alias = this.storage.get<string | undefined>('lan.alias', undefined);
     const result =
@@ -222,20 +257,31 @@ export class LocalInbox implements OnDestroy {
       this.storage.set('lan.receipts', recent);
     }
     const terminal = ['done', 'wrongPin', 'declined', 'failed', 'idle'].includes(phase);
+    const previous = this.state();
     const keepResult =
       this.showing &&
-      ['done', 'wrongPin', 'declined'].includes(this.state().phase) &&
+      ['done', 'wrongPin', 'declined'].includes(previous.phase) &&
       ['starting', 'listening'].includes(phase);
-    if (!keepResult) this.state.set(next);
+    const sameListener =
+      phase === 'listening' &&
+      previous.phase === phase &&
+      previous.alias === next.alias &&
+      previous.addresses?.length === next.addresses?.length &&
+      !next.addresses?.some((ip, i) => ip !== previous.addresses?.[i]);
+    if (!keepResult && !sameListener) this.state.set(next);
     if (phase === 'pending' && !this.incoming) {
       this.incoming = true;
       this.answered.set(false);
       this.open();
     }
+    if (phase === 'receiving') this.incoming = true;
     if (terminal) this.incoming = false;
-    this.timer = setTimeout(
-      () => void this.run(terminal ? 'receive' : 'status'),
-      phase === 'failed' ? 5000 : phase === 'listening' ? 850 : 250
-    );
+    if (this.pauseIfIdle()) return;
+    let delay = 250;
+    if (phase === 'failed') delay = 5000;
+    else if (phase === 'listening') delay = this.mode === 'standby' ? 3000 : 850;
+    else if (phase === 'pending' && !this.answered()) delay = 1000;
+    else if (phase === 'receiving' && this.mode !== 'foreground') delay = 1000;
+    this.timer = setTimeout(() => void this.run(terminal ? 'receive' : 'status'), delay);
   }
 }

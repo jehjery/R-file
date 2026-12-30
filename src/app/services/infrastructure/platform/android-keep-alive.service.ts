@@ -18,7 +18,7 @@ const getBridge = (): AndroidNativeKeepAliveBridge | undefined =>
 
 /**
  * The foreground service and its notification are driven by the backend, which also runs
- * without this page. This only asks the user to exempt the app from battery optimization.
+ * without this page. Share its policy with the Android LAN receiver.
  */
 @Injectable({
   providedIn: 'root',
@@ -29,6 +29,10 @@ export class AndroidKeepAliveService extends TauriBaseService {
   private readonly localStorage = inject(LocalStorageService);
 
   private readonly isKeepAliveSettingEnabled = signal<boolean>(true);
+  private readonly hidden = signal(false);
+  readonly inboxMode = computed(() =>
+    !this.hidden() ? 'foreground' : this.isKeepAliveSettingEnabled() ? 'standby' : 'suspended'
+  );
   readonly isBatteryOptimizationIgnored = signal<boolean>(true);
   private readonly batteryPromptDismissed = signal<boolean>(
     this.localStorage.get<boolean>(BATTERY_PROMPT_DISMISSED_KEY, false)
@@ -50,6 +54,7 @@ export class AndroidKeepAliveService extends TauriBaseService {
       return;
     }
     this.initialized = true;
+    this.hidden.set(document.hidden);
 
     this.refreshBatteryOptimizationStatus();
 
@@ -57,6 +62,7 @@ export class AndroidKeepAliveService extends TauriBaseService {
     fromEvent(document, 'visibilitychange')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        this.hidden.set(document.hidden);
         if (!document.hidden) {
           this.refreshBatteryOptimizationStatus();
         }

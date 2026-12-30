@@ -71,6 +71,40 @@ it('discovers nearby devices without the desktop inbox API and shows the IP afte
   expect(inbox.state().addresses).toEqual(['192.168.10.10']);
 });
 
+it('does not redraw identical listener states but detects IP and alias changes', async () => {
+  const listener = { phase: 'listening', addresses: ['10.0.0.2'], alias: 'Phone' };
+  receive
+    .mockResolvedValueOnce(listener)
+    .mockResolvedValueOnce({ ...listener, addresses: [...listener.addresses] })
+    .mockResolvedValueOnce({ ...listener, addresses: ['10.0.0.3'] })
+    .mockResolvedValueOnce({ ...listener, alias: 'Redmi', addresses: ['10.0.0.3'] });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(900);
+  expect(inbox.state()).toBe(listener);
+  await vi.advanceTimersByTimeAsync(850);
+  expect(inbox.state().addresses).toEqual(['10.0.0.3']);
+  await inbox.run('rename', 'Redmi');
+  expect(inbox.state().alias).toBe('Redmi');
+  await vi.advanceTimersByTimeAsync(850);
+  expect(inbox.state().addresses).toBeUndefined();
+});
+
+it('slows pending and hidden progress checks but still accepts immediately', async () => {
+  receive.mockResolvedValue({ phase: 'pending' });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(receive).toHaveBeenCalledTimes(11);
+  inbox.setMode('suspended');
+  receive.mockResolvedValue({ phase: 'receiving' });
+  await inbox.run('accept');
+  expect(receive).toHaveBeenLastCalledWith('accept');
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(receive).toHaveBeenCalledTimes(22);
+  inbox.setMode('foreground');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(receive).toHaveBeenCalledTimes(27);
+});
+
 it('keeps listening when status closes and stops on vault lock', async () => {
   inbox.setEnabled(true);
   await vi.advanceTimersByTimeAsync(10);
@@ -80,6 +114,81 @@ it('keeps listening when status closes and stops on vault lock', async () => {
   inbox.setEnabled(false);
   await vi.advanceTimersByTimeAsync(3000);
   expect(receive.mock.calls.flat()).toEqual(['receive', 'status', 'stop']);
+});
+it('releases an idle receiver and resumes exactly once without reviving it when locked', async () => {
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(1);
+  inbox.setMode('suspended');
+  inbox.setMode('suspended');
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(receive.mock.calls.flat()).toEqual(['receive', 'stop']);
+  inbox.setMode('foreground');
+  inbox.setMode('foreground');
+  await vi.advanceTimersByTimeAsync(900);
+  expect(receive.mock.calls.flat()).toEqual(['receive', 'stop', 'receive', 'status']);
+  inbox.setEnabled(false);
+  receive.mockClear();
+  inbox.setMode('suspended');
+  inbox.setEnabled(true);
+  inbox.setEnabled(false);
+  inbox.setMode('foreground');
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(receive).not.toHaveBeenCalled();
+});
+
+it('polls less in standby while still delivering incoming offers', async () => {
+  inbox.setMode('standby');
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(receive.mock.calls.filter(([action]) => action === 'status')).toHaveLength(20);
+  receive.mockResolvedValueOnce({ phase: 'pending' });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(open).toHaveBeenCalledOnce();
+});
+
+it('checks on return from standby without duplicating a status request in flight', async () => {
+  inbox.setMode('standby');
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(1);
+  let resolve!: (value: unknown) => void;
+  receive.mockImplementationOnce(() => new Promise(done => (resolve = done)));
+  inbox.setMode('foreground');
+  inbox.setMode('standby');
+  inbox.setMode('foreground');
+  expect(receive.mock.calls.flat()).toEqual(['receive', 'status']);
+  resolve({ phase: 'pending' });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(open).toHaveBeenCalledOnce();
+});
+
+it('finishes an accepted transfer before suspending and retains the receipt', async () => {
+  receive
+    .mockResolvedValueOnce({ phase: 'pending' })
+    .mockResolvedValueOnce({ phase: 'receiving' })
+    .mockResolvedValueOnce({ phase: 'done', names: ['a'], sender: 'PC', destination: '/dir' });
+  inbox.setEnabled(true);
+  await vi.advanceTimersByTimeAsync(1);
+  inbox.setMode('suspended');
+  await inbox.run('accept');
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(receive.mock.calls.flat()).toEqual(['receive', 'accept', 'status', 'stop']);
+  expect(inbox.groups()[0][1][0].names).toEqual(['a']);
+});
+
+it('ignores late responses after suspension and cancels failed retries', async () => {
+  let resolve!: (value: unknown) => void;
+  receive.mockImplementationOnce(() => new Promise(done => (resolve = done)));
+  inbox.setEnabled(true);
+  inbox.setMode('suspended');
+  resolve({ phase: 'pending' });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(open).not.toHaveBeenCalled();
+  receive.mockRejectedValueOnce(Error());
+  inbox.setMode('foreground');
+  await vi.advanceTimersByTimeAsync(1);
+  inbox.setMode('suspended');
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(receive.mock.calls.flat()).toEqual(['receive', 'stop', 'receive', 'stop']);
 });
 it('recovers after failure and ignores a delayed request after teardown', async () => {
   let finish!: (result: unknown) => void;

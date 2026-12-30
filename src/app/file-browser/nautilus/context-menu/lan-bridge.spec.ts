@@ -1,6 +1,57 @@
 import { it, expect, vi } from 'vitest';
 import { AndroidLan } from './lan-bridge';
 
+it('releases the one-shot scanner on success and failure without touching the inbox', async () => {
+  const send = {
+    onmessage: null as null | ((e: { data: string }) => void),
+    postMessage: vi.fn<(raw: string) => void>(),
+  };
+  const inbox = { onmessage: null, postMessage: vi.fn() };
+  const lan = new AndroidLan(send, inbox);
+  const replies = [
+    { phase: 'ready', peers: [{ id: 'one' }] },
+    { phase: 'idle' },
+    { phase: 'failed' },
+    { phase: 'idle' },
+  ];
+  send.postMessage.mockImplementation(() =>
+    send.onmessage?.({ data: JSON.stringify(replies.shift()) })
+  );
+  expect(await lan.nearbyDevices()).toEqual([{ id: 'one' }]);
+  await expect(lan.nearbyDevices()).rejects.toThrow();
+  await Promise.resolve();
+  expect(send.postMessage.mock.calls.map(([raw]) => JSON.parse(raw).action)).toEqual([
+    'scan',
+    'stop',
+    'scan',
+    'stop',
+  ]);
+  expect(inbox.postMessage).not.toHaveBeenCalled();
+  expect(await new AndroidLan(send).nearbyDevices()).toEqual([]);
+  expect(send.postMessage).toHaveBeenCalledTimes(4);
+});
+
+it('does not interrupt a new send dialog that takes over a nearby scan', async () => {
+  const send = {
+    onmessage: null as null | ((e: { data: string }) => void),
+    postMessage: vi.fn<(raw: string) => void>(),
+  };
+  const lan = new AndroidLan(send, { onmessage: null, postMessage: vi.fn() });
+  send.postMessage.mockImplementation(() =>
+    send.onmessage?.({ data: '{"phase":"ready","peers":[]}' })
+  );
+  const old = lan.nearbyDevices();
+  const active = lan.localSend();
+  await expect(old).rejects.toThrow();
+  expect(await active).toEqual([]);
+  expect(await lan.nearbyDevices()).toEqual([]);
+  expect(send.postMessage.mock.calls.map(([raw]) => JSON.parse(raw).action)).toEqual([
+    'scan',
+    'scan',
+  ]);
+  lan.closeScan();
+});
+
 it('uses scanned peers and sends the selected paths with progress', async () => {
   const port = {
     onmessage: null as null | ((e: { data: string }) => void),
