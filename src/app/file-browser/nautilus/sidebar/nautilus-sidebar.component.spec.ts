@@ -163,8 +163,47 @@ describe('NautilusSidebarComponent', () => {
     expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
   });
 
+  it('places native Ubuntu and Windows phone storage next to drives and hides a linked duplicate', () => {
+    const mtpId = 'Xiaomi_Redmi_ABC123';
+    const mtp = {
+      ...root('/run/user/1000/gvfs/mtp:host=' + mtpId, true),
+      label: 'Redmi Linux',
+      mtpId,
+    };
+    fixture.componentRef.setInput('localDrives', [home, mtp]);
+    const component = fixture.componentInstance;
+    component.portableVolumes.set([
+      {
+        name: 'Pixel Windows',
+        id: 'mtp',
+        volume: 'Storage',
+        serial: 'DEF123',
+        total: 0,
+        free: null,
+      },
+    ]);
+    fixture.detectChanges();
+    expect(component.localGroups()[0].entries).toEqual([mtp]);
+    expect(el().textContent).toContain('Redmi Linux');
+    expect(el().textContent).toContain('Pixel Windows');
+    fixture.componentRef.setInput('linkedPhones', [
+      {
+        id: 'redmi',
+        name: 'Redmi linked',
+        transport: 'usb',
+        linked: true,
+        serial: 'abc123',
+        storage: '/',
+      },
+    ]);
+    fixture.detectChanges();
+    expect(component.localGroups()[0].entries).toEqual([]);
+    expect(el().textContent).not.toContain('Redmi Linux');
+    expect(el().textContent).toContain('Redmi linked');
+  });
+
   it('shows phone connections with the Ubuntu bridge and without Windows portable storage', () => {
-    const wire = vi.fn();
+    const wire = vi.fn().mockResolvedValue([]);
     vi.stubGlobal('treeFiles', { wire, ubuntuDeb: true });
     try {
       fixture = createSidebar();
@@ -172,7 +211,7 @@ describe('NautilusSidebarComponent', () => {
       fixture.componentInstance.phoneSelected.subscribe(selected);
       one('button[aria-label="wireless.title"]').click();
       expect(selected).toHaveBeenCalledExactlyOnceWith('wireless');
-      expect(wire).not.toHaveBeenCalled();
+      expect(wire).toHaveBeenCalledExactlyOnceWith('devices');
     } finally {
       vi.unstubAllGlobals();
     }

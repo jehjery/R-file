@@ -518,6 +518,7 @@ export interface ExplorerRoot {
   isLocal: boolean;
   totalSpace?: number;
   fileSystem?: string;
+  mtpId?: string;
 }
 
 export const RCLONE_PATH_KEYS = [

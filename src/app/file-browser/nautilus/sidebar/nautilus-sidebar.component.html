@@ -124,7 +124,7 @@
         }
       </section>
       @for (group of localGroups(); track group.title) {
-        @if (group.entries.length) {
+        @if (group.entries.length || (group.disk && !isPickerMode() && usbPhoneRoots().length)) {
           <hr class="sidebar-rule" />
           <div class="sidebar-section-header">
             {{ group.title | translate }}
@@ -143,15 +143,23 @@
               [ngTemplateOutlet]="remoteItem"
               [ngTemplateOutletContext]="{
                 remote: drive,
-                icon: group.disk ? 'hard-drive' : 'folder',
+                icon: drive.mtpId ? 'smartphone' : group.disk ? 'hard-drive' : 'folder',
                 label: localLabel(drive),
               }"
             ></ng-container>
           }
+          @if (group.disk && !isPickerMode()) {
+            @for (root of usbPhoneRoots(); track phoneKey(root.session, root.device, [])) {
+              <ng-container
+                [ngTemplateOutlet]="phoneNode"
+                [ngTemplateOutletContext]="{ root, parts: [], label: root.name }"
+              />
+            }
+          }
         }
       }
       @if (!isPickerMode()) {
-        @for (root of phoneRoots(); track phoneKey(root.session, root.device, [])) {
+        @for (root of wifiPhoneRoots(); track phoneKey(root.session, root.device, [])) {
           <ng-container
             [ngTemplateOutlet]="phoneNode"
             [ngTemplateOutletContext]="{ root, parts: [], label: root.name }"

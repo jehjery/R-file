@@ -140,6 +140,7 @@ jobs:
           dpkg-deb -x "$deb" "$RUNNER_TEMP/check"
           app="$RUNNER_TEMP/check/opt/rclone-manager-tree/resources/app"
           cmp desktop-tree/linux-runtime.mjs "$app/runtime.mjs"
+          cmp desktop-tree/linux-mtp.mjs "$app/linux-mtp.mjs"
           cmp desktop-tree/tree-folder-size.mjs "$app/tree-folder-size.mjs"
           cmp desktop-tree/linux-devices.mjs "$app/tree-devices.mjs"
           test -x "$app/vendor/syncthing/syncthing"

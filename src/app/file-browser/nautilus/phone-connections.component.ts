@@ -12,7 +12,7 @@ import {
 import { MatIconModule } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { generatePrefixedId } from 'src/app/shared/utils/id.util';
-import { PhoneWorkspaceComponent } from './phone-workspace.component';
+import { CablePhone, PhoneWorkspaceComponent } from './phone-workspace.component';
 import { PortableVolume } from './sidebar/portable.component';
 
 interface Connection {
@@ -21,6 +21,7 @@ interface Connection {
   name: string;
   transport: 'usb' | 'qr' | 'new';
   serial?: string;
+  cable?: CablePhone;
   linked: boolean;
   storage?: string;
   sizes?: boolean;
@@ -49,22 +50,34 @@ export class PhoneConnectionsComponent implements OnChanges {
     return r && r !== 'wireless' ? r.parts : undefined;
   });
   readonly volumes = input<PortableVolume[]>([]);
+  readonly cables = input<CablePhone[]>([]);
   readonly listing = output<{ location: PhoneLocation; folders: string[] }>();
   readonly leave = output<void>();
   readonly mirror = output<PortableVolume>();
   readonly connections = signal<Connection[]>([]);
   readonly selected = signal<string | null>(null);
+  private readonly disconnectedCables = new Set<string>();
 
   readonly linked = computed(() => this.connections().filter(c => this.connected(c)));
   readonly available = computed(() =>
     this.volumes().filter(
-      v => !this.linked().some(c => c.device !== 'wireless' && samePhone(c.device, v))
+      v =>
+        !this.linked().some(
+          c =>
+            (c.device !== 'wireless' && samePhone(c.device, v)) ||
+            (c.transport === 'usb' &&
+              c.storage === '/' &&
+              !!c.serial &&
+              c.serial.toLowerCase() === v.serial?.toLowerCase())
+        )
     )
   );
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['cables']) this.updateCables();
     if (changes['volumes']) {
       for (const c of this.connections())
-        if (c.device !== 'wireless' && !c.linked && !this.connected(c)) this.remove(c.id);
+        if (c.device !== 'wireless' && !c.cable && !c.linked && !this.connected(c))
+          this.remove(c.id, false);
     }
     const request = this.request();
     if (!changes['request']) return;
@@ -77,6 +90,36 @@ export class PhoneConnectionsComponent implements OnChanges {
       return;
     }
     this.openVolume(request);
+  }
+
+  private updateCables(): void {
+    const cables = this.cables();
+    const attached = new Set(cables.map(c => c.serial.toLowerCase()));
+    for (const serial of this.disconnectedCables)
+      if (!attached.has(serial)) this.disconnectedCables.delete(serial);
+    for (const c of this.connections())
+      if (c.cable && !attached.has(c.cable.serial.toLowerCase())) this.remove(c.id, false);
+    for (const cable of cables) {
+      const serial = cable.serial.toLowerCase();
+      if (this.disconnectedCables.has(serial)) continue;
+      const existing = this.connections().find(c => c.serial?.toLowerCase() === serial);
+      if (!existing) {
+        this.connections.update(rows => [
+          ...rows,
+          {
+            id: generatePrefixedId('phone'),
+            device: 'wireless',
+            name: cable.name,
+            transport: 'usb',
+            serial: cable.serial,
+            cable,
+            linked: false,
+          },
+        ]);
+      } else if (!existing.cable && !existing.linked) {
+        this.connections.update(rows => rows.map(c => (c === existing ? { ...c, cable } : c)));
+      }
+    }
   }
 
   add(): void {
@@ -92,7 +135,7 @@ export class PhoneConnectionsComponent implements OnChanges {
     const existing = this.connections().find(
       c => c.device !== 'wireless' && samePhone(c.device, device)
     );
-    if (draftId && draftId !== existing?.id) this.remove(draftId);
+    if (draftId && draftId !== existing?.id) this.remove(draftId, false);
     if (existing) this.selected.set(existing.id);
     else this.append(device, device.name, 'usb', device.serial ?? undefined);
     if (draftId) this.selected.set(null);
@@ -119,7 +162,7 @@ export class PhoneConnectionsComponent implements OnChanges {
     const duplicate =
       event.serial && this.connections().find(c => c.id !== id && c.serial === event.serial);
     if (duplicate) {
-      this.remove(id);
+      this.remove(id, false);
       this.selected.set(null);
       return;
     }
@@ -145,7 +188,9 @@ export class PhoneConnectionsComponent implements OnChanges {
     return c.linked || (device !== 'wireless' && this.volumes().some(v => samePhone(v, device)));
   }
 
-  remove(id: string): void {
+  remove(id: string, manual = true): void {
+    const serial = this.connections().find(c => c.id === id)?.serial;
+    if (manual && serial) this.disconnectedCables.add(serial.toLowerCase());
     this.connections.update(rows => rows.filter(c => c.id !== id));
     if (this.selected() === id) this.selected.set(null);
   }

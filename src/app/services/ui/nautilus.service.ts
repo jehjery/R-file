@@ -95,11 +95,15 @@ export class NautilusService extends TauriBaseService {
   readonly isBrowserOverlayOpen = this._isBrowserOverlayOpen.asReadonly();
 
   private readonly _localDrives = signal<ExplorerRoot[]>([]);
+  private readonly mtpDrives = signal<ExplorerRoot[]>([]);
   readonly localDrives = computed(() => {
     const drives = this._localDrives();
     return this.pathService.enginePathStyle() === 'windows'
       ? withMountedWindowsDrives(drives, this.mountManagement.mountedRemotes())
-      : drives;
+      : [
+          ...drives.filter(drive => !this.mtpDrives().some(phone => phone.name === drive.name)),
+          ...this.mtpDrives(),
+        ];
   });
 
   private readonly _cloudRemotes = signal<ExplorerRoot[]>([]);
@@ -160,7 +164,12 @@ export class NautilusService extends TauriBaseService {
 
   private refreshLocalDrives(): Promise<void> {
     if (this.driveRequest) return this.driveRequest;
-    const request = this.remoteManagement
+    const bridge = (
+      globalThis as {
+        treeFiles?: { mtpDrives?: () => Promise<{ path: string; label: string; id: string }[]> };
+      }
+    ).treeFiles;
+    const regular = this.remoteManagement
       .getLocalDrives()
       .then(drives => {
         if (!this.vault.isAccessible() || this.destroyRef.destroyed) return;
@@ -175,7 +184,23 @@ export class NautilusService extends TauriBaseService {
         if (JSON.stringify(roots) !== JSON.stringify(this._localDrives()))
           this._localDrives.set(roots);
       })
-      .catch(err => console.warn('[NautilusService] Failed to load local drives:', err))
+      .catch(err => console.warn('[NautilusService] Failed to load local drives:', err));
+    const portable = bridge
+      ?.mtpDrives?.()
+      .then(phones => {
+        if (!this.vault.isAccessible() || this.destroyRef.destroyed) return;
+        const roots = phones.map(phone => ({
+          name: phone.path,
+          label: phone.label,
+          isLocal: true,
+          type: 'smartphone',
+          mtpId: phone.id,
+        }));
+        if (JSON.stringify(roots) !== JSON.stringify(this.mtpDrives())) this.mtpDrives.set(roots);
+      })
+      .catch(() => undefined);
+    const request = Promise.all([regular, portable])
+      .then(() => undefined)
       .finally(() => {
         if (this.driveRequest === request) this.driveRequest = undefined;
       });
@@ -236,6 +261,7 @@ export class NautilusService extends TauriBaseService {
           this._bookmarks.set([]);
           this._cloudRemotes.set([]);
           this._localDrives.set([]);
+          this.mtpDrives.set([]);
           this.setWindowTitle('R-file');
         }
       });

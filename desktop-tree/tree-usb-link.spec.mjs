@@ -69,3 +69,19 @@ test('unplug closes the session immediately', async () => {
   await link.closedPromise;
   assert.ok(calls.at(-1).args.includes('--remove'));
 });
+
+test('automatic USB requests use a short invitation and request pairing without taps', async () => {
+  const { run, calls } = deviceFixture();
+  let close;
+  const closedPromise = new Promise(resolve => {
+    close = resolve;
+  });
+  const listen = async (_address, ttl) => {
+    assert.equal(ttl, 60000);
+    return { qr: 'RFILE1|127.0.0.1|32345|pin|code', close, closedPromise };
+  };
+  const link = await openCable('cable2', () => true, run, listen, true);
+  assert.match(calls.at(-1).stdin, / --ez auto_usb true\n$/);
+  link.close();
+  await link.closedPromise;
+});

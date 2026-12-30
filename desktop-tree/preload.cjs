@@ -13,6 +13,12 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
    finally{if(progress)ipcRenderer.removeListener('tree:localsend-progress',update)}
  },cancelLocalSend:()=>ipcRenderer.send('tree:localsend-cancel')}:{}),
  ...(['win32','linux'].includes(process.platform)?{
+ ...(process.platform==='linux'?{mtpDrives:()=>ipcRenderer.invoke('tree:mtp-drives')}:{}),
+ onDevicesChanged:callback=>{
+   const notify=()=>callback();
+   ipcRenderer.on('tree:devices-changed',notify);
+   return ()=>ipcRenderer.removeListener('tree:devices-changed',notify);
+ },
  phonePaste:job=>navigator.userActivation.isActive?ipcRenderer.invoke('tree:phone-paste',job):Promise.reject(Error('Unavailable')),
  wire:(action,value,session)=>!['open','edit','save','upload','download','sync','rename','delete','mkdir'].includes(action)&&!(action==='screen'&&value)||navigator.userActivation.isActive
    ?ipcRenderer.invoke('tree:wire',action,value,session):Promise.reject(Error('Unavailable'))}:{}),
@@ -30,11 +36,7 @@ if(location.origin==='http://127.0.0.1:19763' && window.top===window){
    try{return await ipcRenderer.invoke('tree:phone',id,volume,help,width(),open,send,labels)}
    finally{observer.disconnect()}
  },
- onDevicesChanged:callback=>{
-   const notify=()=>callback();
-   ipcRenderer.on('tree:devices-changed',notify);
-   return ()=>ipcRenderer.removeListener('tree:devices-changed',notify);
- },openFile:file=>navigator.userActivation.isActive
+ openFile:file=>navigator.userActivation.isActive
    ? ipcRenderer.invoke('tree:open-file',file) : Promise.resolve(false)}:{}),
  search(query,callback){
    const id=++seq;

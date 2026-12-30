@@ -61,6 +61,7 @@
     [session]="c.id"
     [requestedParts]="selected() === c.id ? requestedParts() : undefined"
     [device]="c.device"
+    [autoCable]="c.cable"
     [volumes]="volumes()"
     (listing)="listing.emit($event)"
     (connection)="update(c.id, $event)"

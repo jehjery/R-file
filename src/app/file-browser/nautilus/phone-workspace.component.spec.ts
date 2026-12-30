@@ -172,8 +172,14 @@ it('refreshes the visible USB folder from R-file pushes, without re-reading MTP 
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(0);
     c.parts.set(['Download']);
-    await c.connect(undefined, { name: 'Redmi', serial: '1234' });
+    fixture.componentRef.setInput('autoCable', { name: 'Redmi', serial: '1234' });
+    fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(0);
+    expect(wire).toHaveBeenCalledWith(
+      'usb',
+      { serial: '1234', screen: false, automatic: true },
+      'phone-a'
+    );
     fixture.componentRef.setInput('visible', true);
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(0);

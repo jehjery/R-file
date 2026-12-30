@@ -32,7 +32,7 @@ interface Row {
   size?: number;
   time?: number;
 }
-interface CablePhone {
+export interface CablePhone {
   serial: string;
   name: string;
 }
@@ -72,7 +72,10 @@ interface Wire {
   (action: 'edit' | 'save', value: string[]): Promise<boolean>;
   (action: 'devices'): Promise<CablePhone[]>;
   (action: 'screen', enable: boolean): Promise<void>;
-  (action: 'usb', value: { serial: string; screen: boolean }): Promise<{ usb: true } | null>;
+  (
+    action: 'usb',
+    value: { serial: string; screen: boolean; automatic: boolean }
+  ): Promise<{ usb: true } | null>;
   (action: 'open', value?: string): Promise<{ qr: string; addresses: string[] } | null>;
   (action: 'frame'): Promise<{ time: number; key: boolean; data: Uint8Array<ArrayBuffer> } | null>;
   (action: 'wait'): Promise<Offer | null>;
@@ -119,6 +122,7 @@ export function screenPoint(
 export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
   readonly device = input.required<PortableVolume | 'wireless'>();
   readonly session = input.required<string>();
+  readonly autoCable = input<CablePhone>();
   readonly visible = input(true);
   readonly listing = output<{ location: PhoneLocation; folders: string[] }>();
   readonly requestedParts = input<string[]>();
@@ -186,10 +190,6 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       const found = await this.bridge?.wire('devices');
       if (ticket !== this.generation) return;
       this.phones.set(found ?? []);
-      if (this.volume() && this.matched() && !this.offer()) {
-        void this.connect(undefined, this.matched() ?? undefined);
-        return;
-      }
       if (!this.volume() && this.volumes().length === 1 && !this.standalone().length)
         this.openVolume.emit(this.volumes()[0]);
     } catch {
@@ -360,6 +360,11 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       clearTimeout(this.scrollTimer);
       this.start = undefined;
     }
+    const cable = this.autoCable();
+    if (changes['autoCable'] && cable && !this.offer() && !this.waiting()) {
+      void this.connect(undefined, cable, false, true);
+      return;
+    }
     if (!changes['device']) {
       if ((changes['visible'] || changes['requestedParts']) && this.visible() && this.folder())
         void this.load(this.requestedParts() ?? this.parts());
@@ -431,7 +436,12 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     if (screen) screen.width = 0;
     this.active.set(false);
   }
-  async connect(address?: string, phone?: CablePhone, screenOnConnect = false): Promise<void> {
+  async connect(
+    address?: string,
+    phone?: CablePhone,
+    screenOnConnect = false,
+    automatic = false
+  ): Promise<void> {
     const pendingMtp = this.busy() && !!this.volume() && !this.offer();
     if (pendingMtp) {
       this.failed.set(false);
@@ -444,7 +454,11 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       const wire = this.bridge?.wire;
       if (!wire) return;
       if (phone) {
-        const link = await wire('usb', { serial: phone.serial, screen: screenOnConnect });
+        const link = await wire('usb', {
+          serial: phone.serial,
+          screen: screenOnConnect,
+          automatic,
+        });
         if (ticket !== this.generation) return;
         if (!link) throw Error();
       } else {

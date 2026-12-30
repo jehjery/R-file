@@ -31,6 +31,7 @@ class WirelessActivity : AppCompatActivity() {
   private val usb get() = intent.component?.className == "com.rclone.manager.UsbConnect"
   private var owner: WirelessService? = null
   private var requestId = 0
+  private var autoCable = false
   private lateinit var status: TextView
   private lateinit var page: LinearLayout
   private val handler = Handler(Looper.getMainLooper())
@@ -67,6 +68,9 @@ class WirelessActivity : AppCompatActivity() {
       intent.removeExtra("invite")
       cableInvite = code.takeIf { runCatching { WirelessPair.parse(it, true) }.isSuccess }
       expiresAt = android.os.SystemClock.elapsedRealtime() + 600000
+      autoCable = service == null && cableInvite != null &&
+        intent.getBooleanExtra("auto_usb", false)
+      intent.removeExtra("auto_usb")
     }
     val pad = (resources.displayMetrics.density * 20).toInt()
     page = LinearLayout(this).apply {
@@ -140,6 +144,14 @@ class WirelessActivity : AppCompatActivity() {
       }
     })
     setContentView(ScrollView(this).apply { addView(page) })
+  }
+
+  override fun onResume() {
+    super.onResume()
+    if (autoCable) {
+      autoCable = false
+      if (WirelessService.active == null) connectCable()
+    }
   }
 
   private fun connectCable() {

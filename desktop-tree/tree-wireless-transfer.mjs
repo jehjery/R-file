@@ -164,7 +164,10 @@ function wirelessSession(win, dialog) {
       const ticket = generation;
       const link = await openCable(
         typeof value === 'string' ? value : value.serial,
-        () => ticket === generation
+        () => ticket === generation,
+        undefined,
+        undefined,
+        value?.automatic === true
       );
       if (ticket !== generation) {
         link.close();

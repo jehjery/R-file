@@ -65,10 +65,16 @@ export async function cablePhones(run = adb) {
   return rows.filter(Boolean);
 }
 
-export async function openCable(serial, valid, run = adb, listen = listenWireless) {
+export async function openCable(
+  serial,
+  valid,
+  run = adb,
+  listen = listenWireless,
+  automatic = false
+) {
   const phone = (await cablePhones(run)).find(item => item.serial === serial);
   if (!phone || !valid()) throw Error('Disconnected');
-  const link = await listen('127.0.0.1', 600000);
+  const link = await listen('127.0.0.1', automatic ? 60000 : 600000);
   const prefix = ['-s', phone.serial];
   try {
     const fields = link.qr.split('|');
@@ -85,7 +91,13 @@ export async function openCable(serial, valid, run = adb, listen = listenWireles
     // Pass the ephemeral invitation on stdin, never in process arguments or a file.
     const output = await run(
       [...prefix, 'shell', '-T', 'sh'],
-      'am start -n ' + phone.component + " --es invite '" + fields.join('|') + "'\n"
+      'am start -n ' +
+        phone.component +
+        " --es invite '" +
+        fields.join('|') +
+        "'" +
+        (automatic ? ' --ez auto_usb true' : '') +
+        '\n'
     );
     if (!/Starting: Intent/.test(output) || /Error:|Exception|Warning:/.test(output))
       throw Error('Cannot start R-file');

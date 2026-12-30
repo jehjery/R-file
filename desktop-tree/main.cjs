@@ -27,6 +27,22 @@ app.whenReady().then(async()=>{
  });
 
  const trusted=e=>e.sender===wc&&e.senderFrame===wc.mainFrame&&new URL(e.senderFrame.url).origin===origin;
+ let deviceTimer;
+ const devicesChanged=()=>{
+   clearTimeout(deviceTimer);
+   deviceTimer=setTimeout(()=>{if(!wc.isDestroyed())wc.send('tree:devices-changed')},900);
+ };
+ win.once('closed',()=>clearTimeout(deviceTimer));
+ if (process.platform === 'linux') {
+   const {createMtpDrives}=await import('./linux-mtp.mjs');
+   const mtpDrives=createMtpDrives();
+   ipcMain.handle('tree:mtp-drives',event=>trusted(event)?mtpDrives():[]);
+   try{
+     const watcher=fs.watch('/dev/bus/usb',{recursive:true},devicesChanged);
+     watcher.on('error',()=>watcher.close());
+     win.once('closed',()=>watcher.close());
+   }catch{}
+ }
  if (process.platform === 'win32' || process.platform === 'linux') {
    let wireless;
    let pasting=false;
@@ -83,11 +99,7 @@ app.whenReady().then(async()=>{
    ipcMain.on('tree:phone-close',event=>{if(trusted(event))panel.close()});
    win.on('close',panel.close);
    wc.on('did-start-loading',panel.close);
-   let deviceTimer;
-   win.hookWindowMessage(0x0219,()=>{
-     clearTimeout(deviceTimer);
-     deviceTimer=setTimeout(()=>{if(!wc.isDestroyed())wc.send('tree:devices-changed')},1200);
-   });
+   win.hookWindowMessage(0x0219,devicesChanged);
    ipcMain.handle('tree:open-file', (event, file) =>
      trusted(event) ? openWindowsFile(file, target => shell.openPath(target)) : false);
  }

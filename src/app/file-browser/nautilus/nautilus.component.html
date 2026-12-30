@@ -70,6 +70,7 @@
       [request]="phone()"
       (listing)="sidebar.updatePhoneBranch($event)"
       [volumes]="sidebar.portableVolumes()"
+      [cables]="sidebar.cablePhones()"
       (mirror)="sidebar.mirror($event)"
       (leave)="phone.set(null)"
     />

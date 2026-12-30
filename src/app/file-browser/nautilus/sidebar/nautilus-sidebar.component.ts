@@ -5,6 +5,7 @@ import { portable, PortableComponent, PortableVolume } from './portable.componen
 import { EventListenersService } from 'src/app/services/infrastructure/system/event-listeners.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { folderSizeVisibility } from '../folder-size-visibility';
+import type { CablePhone } from '../phone-workspace.component';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
@@ -316,7 +317,15 @@ export class NautilusSidebarComponent implements OnDestroy {
 
   private readonly internalStorage = '/storage/emulated/0';
   readonly displayLocalDrives = computed<ExplorerRoot[]>(() => {
-    const roots = this.localDrives();
+    const serials = this.linkedPhones().flatMap(c =>
+      c.transport === 'usb' && c.linked && c.storage === '/' && c.serial
+        ? [c.serial.toLowerCase()]
+        : []
+    );
+    const roots = this.localDrives().filter(root => {
+      const id = root.mtpId?.toLowerCase();
+      return !id || !serials.some(serial => id === serial || id.endsWith('_' + serial));
+    });
     const visible = roots.some(root => root.name === this.internalStorage)
       ? roots.filter(root => root.name !== '/')
       : roots;
@@ -333,7 +342,12 @@ export class NautilusSidebarComponent implements OnDestroy {
   });
 
   private isDriveRoot(name: string): boolean {
-    return name === this.internalStorage || name === '/' || /^[a-z]:[\\/]*$/i.test(name);
+    return (
+      name === this.internalStorage ||
+      name === '/' ||
+      /^[a-z]:[\\/]*$/i.test(name) ||
+      this.localDrives().some(root => root.name === name && !!root.mtpId)
+    );
   }
 
   localLabel(root: ExplorerRoot): string {
@@ -551,13 +565,15 @@ export class NautilusSidebarComponent implements OnDestroy {
   }
 
   readonly portableVolumes = signal<PortableVolume[]>([]);
+  readonly cablePhones = signal<CablePhone[]>([]);
   readonly supportsPortable = !!portable();
   readonly supportsPhoneConnections =
     typeof (globalThis as { treeFiles?: { wire?: unknown } }).treeFiles?.wire === 'function';
   readonly refreshStorage = signal(0);
-  private readonly deviceChange = portable()
-    ? toSignal(inject(EventListenersService).windowsDevicesChanged(), { equal: () => false })
-    : null;
+  private readonly deviceChange =
+    this.supportsPhoneConnections || this.supportsPortable
+      ? toSignal(inject(EventListenersService).windowsDevicesChanged(), { equal: () => false })
+      : null;
   readonly linkedPhones = input<
     {
       id: string;
@@ -580,7 +596,7 @@ export class NautilusSidebarComponent implements OnDestroy {
               c.device !== 'wireless' &&
               v.id === c.device.id &&
               v.volume === c.device.volume) ||
-              (c.serial && v.serial?.toLowerCase() === c.serial.toLowerCase()))
+              (c.storage === '/' && c.serial && v.serial?.toLowerCase() === c.serial.toLowerCase()))
         )
     )
   );
@@ -606,6 +622,12 @@ export class NautilusSidebarComponent implements OnDestroy {
       device,
     })),
   ]);
+  readonly usbPhoneRoots = computed(() =>
+    this.phoneRoots().filter(root => root.transport === 'USB')
+  );
+  readonly wifiPhoneRoots = computed(() =>
+    this.phoneRoots().filter(root => root.transport === 'Wi-Fi')
+  );
   readonly phoneBranches = signal(new Map<string, { folders?: string[]; error?: boolean }>());
   phoneKey(session: string, device: PortableVolume | null, parts: string[]): string {
     const location: PhoneLocation = {
@@ -750,6 +772,30 @@ export class NautilusSidebarComponent implements OnDestroy {
   private readonly pageVisible = folderSizeVisibility();
   readonly mobileLink = signal('offline');
   constructor() {
+    effect(cleanup => {
+      this.deviceChange?.();
+      this.refreshStorage();
+      if (!this.supportsPhoneConnections || this.isPickerMode()) return;
+      const bridge = (
+        globalThis as {
+          treeFiles?: { wire?: (action: 'devices') => Promise<CablePhone[]> };
+        }
+      ).treeFiles;
+      let live = true;
+      let timer: ReturnType<typeof setTimeout>;
+      const scan = async (attempt: number): Promise<void> => {
+        const phones = await bridge?.wire?.('devices').catch(() => undefined);
+        if (!live) return;
+        if (phones) this.cablePhones.set(phones);
+        if (attempt < 3)
+          timer = setTimeout(() => void scan(attempt + 1), [1600, 4500, 10000][attempt]);
+      };
+      void scan(0);
+      cleanup(() => {
+        live = false;
+        clearTimeout(timer);
+      });
+    });
     effect(cleanup => {
       const bridge = this.mobileWireless;
       if (!bridge?.wirelessStatus || !this.pageVisible()) return;
