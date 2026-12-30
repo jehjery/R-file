@@ -146,6 +146,24 @@ jobs:
           test ! -d "$app/vendor/localsend"
           cmp desktop-tree/tree-localsend.mjs "$app/tree-localsend.mjs"
           test -s "$app/web/index.html"
+          sudo apt-get update -qq
+          node --input-type=module - "$deb" <<'NODE'
+          import { execFile } from 'node:child_process';
+          import { resolve } from 'node:path';
+          import { promisify } from 'node:util';
+          import { installUbuntuUpdate } from './desktop-tree/tree-update.mjs';
+
+          const exec = promisify(execFile);
+          // CI has no desktop Polkit agent. Run the same APT arguments through sudo.
+          await installUbuntuUpdate(resolve(process.argv[2]), process.env.VERSION,
+            (program, args, options) => program === '/usr/bin/pkexec'
+              ? exec('/usr/bin/sudo', ['-n', '--', ...args.slice(1)])
+              : exec(program, args, options)
+          ).catch(error => {
+            console.error(error.stderr || error.message);
+            process.exitCode = 1;
+          });
+          NODE
       - if: matrix.platform == 'Android'
         uses: actions/setup-java@v6
         with:

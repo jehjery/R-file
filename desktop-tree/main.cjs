@@ -100,10 +100,15 @@ app.whenReady().then(async()=>{
    })}catch{return false}
  });
  const {createUpdater}=await import('./tree-update.mjs');
- const update=createUpdater(app,shell);
- ipcMain.handle('tree:update',(event,action,version)=>{
+ const update=createUpdater(app);
+ ipcMain.handle('tree:update',async(event,action,version)=>{
    if(!trusted(event)|| (action==='install'&&transfer))throw Error('Unavailable');
-   return update(action,version);
+   const result=await update(action,version);
+   if(process.platform==='linux'&&action==='install'&&result===true&&!win.isDestroyed()){
+     app.relaunch();
+     setImmediate(()=>{if(!win.isDestroyed())win.close()});
+   }
+   return result;
  });
  const {localSend} = await import('./tree-localsend.mjs');
  const {createReceiver,inboxFiles} = await import('./tree-receive.mjs');

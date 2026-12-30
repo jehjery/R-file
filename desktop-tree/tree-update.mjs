@@ -63,6 +63,26 @@ export async function ubuntuVersion(current, query = promisify(execFile)) {
   return current;
 }
 
+export async function installUbuntuUpdate(file, version, execute = promisify(execFile)) {
+  // Ubuntu's Polkit agent prompts for authorization. APT resolves dependencies
+  // and waits briefly for background package jobs without removing packages.
+  const installation = execute('/usr/bin/pkexec', [
+    '--disable-internal-agent',
+    '/usr/bin/apt-get',
+    '-y',
+    '--no-remove',
+    '-o',
+    'DPkg::Lock::Timeout=60',
+    'install',
+    file,
+  ]);
+  installation.child?.stdin.end();
+  await installation;
+  const installed = await ubuntuVersion('0.0.0', execute);
+  if (newer(version, installed)) throw Error('Package version was not installed');
+  return installed;
+}
+
 export function selectRelease(data, current, os) {
   if (
     !versions.test(current) ||
@@ -115,7 +135,7 @@ export async function saveInstaller(response, asset, file) {
     throw error;
   }
 }
-export function createUpdater(app, shell) {
+export function createUpdater(app) {
   let busy = false;
   let offer;
   const dir = join(app.getPath('userData'), 'updates');
@@ -177,7 +197,8 @@ export function createUpdater(app, shell) {
         child.unref();
       } else {
         await writeFile(file + '.version', offer.version, { mode: 0o600 });
-        if (await shell.openPath(file)) throw Error('Cannot open package');
+        const installed = await installUbuntuUpdate(file, offer.version);
+        await cleanInstalledUpdate(dir, installed, 'linux').catch(() => {});
         offer = undefined;
       }
       return true;

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   cleanInstalledUpdate,
+  installUbuntuUpdate,
   ubuntuVersion,
   selectRelease,
   saveInstaller,
@@ -109,4 +110,48 @@ test('Ubuntu uses only the official DEB and recognizes upgrades before restart',
     }),
     '0.3.9'
   );
+});
+
+test('Ubuntu installs the downloaded DEB through Polkit and verifies the dpkg result', async () => {
+  const file = '/home/user/.config/R-file/updates/R-file.deb';
+  const calls = [];
+  const run = async (program, args) => {
+    calls.push([program, args]);
+    return { stdout: program.endsWith('dpkg-query') ? 'install ok installed 0.3.30-19' : '' };
+  };
+  assert.equal(await installUbuntuUpdate(file, '0.3.30', run), '0.3.30');
+  assert.deepEqual(calls, [
+    [
+      '/usr/bin/pkexec',
+      [
+        '--disable-internal-agent',
+        '/usr/bin/apt-get',
+        '-y',
+        '--no-remove',
+        '-o',
+        'DPkg::Lock::Timeout=60',
+        'install',
+        file,
+      ],
+    ],
+    ['/usr/bin/dpkg-query', ['-W', '-f=${Status} ${Version}', 'rclone-manager-tree']],
+  ]);
+});
+
+test('Ubuntu rejects a cancelled install, package failure or unconfirmed package version', async () => {
+  for (const code of [126, 127, 100]) {
+    const failure = Object.assign(new Error('Install failed'), { code });
+    await assert.rejects(
+      installUbuntuUpdate('/tmp/R-file.deb', '0.3.30', async () => {
+        throw failure;
+      }),
+      failure
+    );
+  }
+  for (const status of ['install ok unpacked 0.3.30-19', 'install ok installed 0.3.29-19', '']) {
+    await assert.rejects(
+      installUbuntuUpdate('/tmp/R-file.deb', '0.3.30', async () => ({ stdout: status })),
+      /Package version was not installed/
+    );
+  }
 });
