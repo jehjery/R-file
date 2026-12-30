@@ -41,6 +41,39 @@ internal fun sharedTextFileName(subject: String?): String {
 }
 
 class MainActivity : TauriActivity() {
+  private val libraryDelegate = lazy { MobileLibrary(applicationContext) }
+  private val library by libraryDelegate
+  private var cleaning: Long? = null
+  private val trashRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+    cleaning?.let { ticket -> library.finish(ticket, it.resultCode == RESULT_OK) }
+    cleaning = null
+  }
+
+  @JavascriptInterface
+  fun browseStorage(kind: String, page: Int): Long =
+    if (isInForeground()) library.scan(kind, page) else -1
+
+  @JavascriptInterface
+  fun storageResult(ticket: Long): String = library.read(ticket)
+
+  @JavascriptInterface
+  fun cancelStorage() { library.cancel() }
+
+  @JavascriptInterface
+  fun cleanStorage(ticket: Long) {
+    if (!isInForeground()) { library.finish(ticket, false); return }
+    library.clean(ticket) { sender ->
+      runOnUiThread {
+        if (isInForeground() && cleaning == null && library.read(ticket).isEmpty()) {
+          cleaning = ticket
+          runCatching {
+            trashRequest.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build())
+          }.onFailure { cleaning = null; library.finish(ticket, false) }
+        } else library.finish(ticket, false)
+      }
+    }
+  }
+
   @JavascriptInterface
   fun wirelessStatus(): String {
     val service = WirelessService.active ?: return "offline"
@@ -120,7 +153,7 @@ class MainActivity : TauriActivity() {
         if (webView != null && webView.canGoBack()) {
           webView.goBack()
         } else {
-          if (RcloneKeepAliveService.isRunning()) {
+          if (RcloneKeepAliveService.isRunning() || WirelessService.active != null) {
             moveTaskToBack(true)
           } else {
             finish()
@@ -161,7 +194,7 @@ class MainActivity : TauriActivity() {
   // While keep-alive runs, the Rust window and WebView outlive this activity so the backend
   // keeps serving; tao and wry only keep them when the destruction looks like a config change.
   private fun preservesRustWindow(): Boolean =
-    !RcloneSafBridge.quitRequested && RcloneKeepAliveService.isRunning()
+    !RcloneSafBridge.quitRequested && (RcloneKeepAliveService.isRunning() || WirelessService.active != null)
 
   override fun isChangingConfigurations(): Boolean {
     if (preservesRustWindow()) {
@@ -203,6 +236,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    if (libraryDelegate.isInitialized()) library.cancel()
     if (current?.get() === this) current = null
     appWebView?.removeJavascriptInterface("__rclone__")
     if (preservesRustWindow()) {

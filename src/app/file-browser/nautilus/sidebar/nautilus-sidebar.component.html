@@ -110,6 +110,18 @@
           </button>
         }
 
+        @if (mobileWireless?.browseStorage && !isPickerMode()) {
+          <button
+            type="button"
+            class="sidebar-shortcut"
+            (click)="openLibrary()"
+            [title]="'mobileLibrary.title' | translate"
+            [attr.aria-label]="'mobileLibrary.title' | translate"
+          >
+            <mat-icon data-tone="purple" svgIcon="grid" />
+            <span>{{ 'mobileLibrary.title' | translate }}</span>
+          </button>
+        }
         @if (trash && !isPickerMode()) {
           <button
             type="button"

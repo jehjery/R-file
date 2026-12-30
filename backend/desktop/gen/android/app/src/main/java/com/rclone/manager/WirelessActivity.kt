@@ -35,6 +35,20 @@ class WirelessActivity : AppCompatActivity() {
   private lateinit var status: TextView
   private lateinit var page: LinearLayout
   private val handler = Handler(Looper.getMainLooper())
+  private fun requestCapture() {
+    if (owner !== WirelessService.active || owner?.pending(requestId) != true) {
+      finish()
+      return
+    }
+    val manager = getSystemService(MediaProjectionManager::class.java)
+    capture.launch(if (Build.VERSION.SDK_INT >= 34)
+      manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+      else manager.createScreenCaptureIntent())
+  }
+
+  private val accessibility = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    requestCapture()
+  }
   private val scanner = registerForActivityResult(ScanContract()) { result ->
     val code = result.contents ?: return@registerForActivityResult
     if (runCatching { WirelessPair.parse(code) }.isFailure) {
@@ -56,10 +70,16 @@ class WirelessActivity : AppCompatActivity() {
     if (service != null && requestId > 0 && service.pending(requestId)) {
       owner = service
       if (savedInstanceState == null) {
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        capture.launch(if (Build.VERSION.SDK_INT >= 34)
-          manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-          else manager.createScreenCaptureIntent())
+        if (WirelessGestures.active != null) requestCapture()
+        else android.app.AlertDialog.Builder(this)
+          .setTitle(R.string.wire_control)
+          .setMessage(R.string.wire_access)
+          .setPositiveButton(R.string.wire_control) { _, _ ->
+            accessibility.launch(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+          }
+          .setNegativeButton(R.string.wire_start) { _, _ -> requestCapture() }
+          .setOnCancelListener { service.consent(requestId, null); finish() }
+          .show()
       }
       return
     }

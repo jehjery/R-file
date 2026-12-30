@@ -17,7 +17,13 @@ class WirelessGestures : AccessibilityService() {
   }
   override fun onServiceConnected() { active = this }
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-  override fun onInterrupt() { WirelessService.active?.stopSession() }
+  // Android interrupts accessibility feedback independently of the projection
+  // and file session. Only an actual unbind removes system-wide control.
+  override fun onInterrupt() {}
+  override fun onUnbind(intent: android.content.Intent?): Boolean {
+    if (active === this) active = null
+    return super.onUnbind(intent)
+  }
   override fun onDestroy() {
     if (active === this) active = null
     super.onDestroy()

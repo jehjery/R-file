@@ -1,0 +1,98 @@
+<header>
+  @if (kind()) {
+    <button
+      class="action-button"
+      [title]="'common.back' | translate"
+      [disabled]="applying()"
+      (click)="show('')"
+    >
+      <mat-icon svgIcon="chevron-left" />
+    </button>
+  }
+  <h2 id="library-title">{{ 'mobileLibrary.' + (kind() || 'title') | translate }}</h2>
+  <button
+    class="action-button ml-auto"
+    [title]="'nautilus.titles.files' | translate"
+    [disabled]="applying()"
+    (click)="dialog.close()"
+  >
+    <mat-icon svgIcon="list" />
+  </button>
+</header>
+<main>
+  @if (!kind()) {
+    <div class="library-grid">
+      @for (item of categories; track item[0]) {
+        <button (click)="show(item[0])" [attr.data-tone]="item[2]">
+          <mat-icon [svgIcon]="item[1]" />
+          <span>{{ 'mobileLibrary.' + item[0] | translate }}</span>
+        </button>
+      }
+    </div>
+    <div class="library-links">
+      @for (link of links; track link[0]) {
+        <button (click)="show(link[0])">
+          <mat-icon [svgIcon]="link[1]" />
+          <span>{{ link[2] | translate }}</span>
+          <mat-icon class="ml-auto" data-tone="dim" svgIcon="chevron-right" />
+        </button>
+      }
+    </div>
+  } @else if (error()) {
+    <p role="alert">{{ 'mobileLibrary.error' | translate }}</p>
+    <button matButton (click)="show(kind(), page)">{{ 'common.retry' | translate }}</button>
+  } @else if (cleared() !== null) {
+    <p role="status">{{ 'mobileLibrary.done' | translate }} · {{ cleared() | formatFileSize }}</p>
+  } @else if (result(); as data) {
+    @if (kind() === 'clean') {
+      <p>{{ 'mobileLibrary.help' | translate }}</p>
+      @if (data.rows.length === 200) {
+        <small>{{ 'driveCleanup.batch' | translate }}</small>
+      }
+    }
+    <div class="library-links">
+      @for (row of data.rows; track row.path) {
+        @if (kind() === 'clean') {
+          <div class="detail-section">
+            <strong>{{ row.path }} · {{ row.size | formatFileSize }}</strong>
+            @if (row.keep) {
+              <small>{{ 'driveCleanup.keep' | translate }} · {{ row.keep }}</small>
+            }
+          </div>
+        } @else {
+          <button (click)="dialog.close('file:' + row.path)">
+            <mat-icon data-tone="accent" svgIcon="file" />
+            <span
+              >{{ row.path.split('/').at(-1)
+              }}<small>{{ row.path }} · {{ row.size | formatFileSize }}</small></span
+            >
+          </button>
+        }
+      } @empty {
+        <div class="empty-state">
+          <mat-icon svgIcon="folder" /><span>{{ 'driveCleanup.noResults' | translate }}</span>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="loading-container" role="status">{{ 'common.loading' | translate }}</div>
+  }
+</main>
+@if (result(); as data) {
+  @if (kind() === 'clean') {
+    <footer>
+      <button matButton="filled" data-tone="accent" (click)="clean()">
+        {{ 'mobileLibrary.clean' | translate }}
+      </button>
+    </footer>
+  } @else if (page || data.more) {
+    <footer>
+      <button matButton [disabled]="!page" (click)="show(kind(), page - 1)">
+        {{ 'common.back' | translate }}
+      </button>
+      <button matButton [disabled]="!data.more" (click)="show(kind(), page + 1)">
+        {{ 'common.next' | translate }}
+      </button>
+    </footer>
+  }
+}

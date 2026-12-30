@@ -838,6 +838,29 @@ export class NautilusComponent implements OnInit {
   // Navigation
   // ---------------------------------------------------------------------------
 
+  protected async openLibraryFile(root: ExplorerRoot, path: string): Promise<void> {
+    if (!root.isLocal || this.isPickerMode() || path.split('/').some(p => !p || p.startsWith('.')))
+      return;
+    try {
+      const fs = this.pathService.normalizeExplorerRoot(root);
+      const { item } = await this.searchOps.getStat(fs, path, {}, 'filemanager');
+      if (!item || item.IsDir) throw Error();
+      const file: FileBrowserItem = {
+        entry: { ...item, Path: path },
+        meta: {
+          remote: this.pathService.normalizeRemoteName(fs),
+          isLocal: true,
+          remoteType: root.type,
+        },
+      };
+      await this.actions.openFile(file, [file]);
+    } catch {
+      this.notificationService.showError(
+        this.translate.instant('fileBrowser.fileViewer.errorOpenNative')
+      );
+    }
+  }
+
   selectRemote(remote: ExplorerRoot | null): void {
     if (!remote) return;
     this.navigate(remote, '', true);

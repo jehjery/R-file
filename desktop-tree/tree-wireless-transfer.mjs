@@ -314,7 +314,7 @@ function wirelessSession(win, dialog) {
       const hello = await link.wait();
       if (!hello) return false;
       const listing = value === true ? link.takeListing() : undefined;
-      return { control: hello.control, ...(listing ? { listing } : {}) };
+      return { control: hello.control, appOnly: hello.appOnly, ...(listing ? { listing } : {}) };
     }
     if (!link || link.closed) throw Error('Disconnected');
     if (action === activePeer) return link;

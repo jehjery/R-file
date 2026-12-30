@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Trình duyệt",
+    "documents": "Tài liệu",
+    "photos": "Ảnh",
+    "videos": "Video",
+    "music": "Nhạc",
+    "archives": "Tập tin nén",
+    "downloads": "Tải xuống",
+    "recent": "Gần đây",
+    "clean": "Dọn dẹp",
+    "help": "Sau khi xác nhận, tệp trống và bản trùng cũ hơn 1 giờ trong các thư mục công khai sẽ vào thùng rác. Mỗi nhóm tệp trùng sẽ giữ lại một bản. Bản xem trước lưu tạm quá 24 giờ sẽ bị xóa.",
+    "done": "Đã dọn dẹp. Dung lượng bộ nhớ đệm đã giải phóng",
+    "error": "Chưa hoàn tất. Hãy kiểm tra quyền truy cập tệp rồi thử lại.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Dọn dẹp ổ đĩa",
     "duplicates": "Xóa tệp trùng lặp",
@@ -2717,6 +2732,7 @@
     "preparing": "Đang tạo link…"
   },
   "wireless": {
+    "access": "Chạm và vuốt chỉ hoạt động trong R-file. Để điều khiển ứng dụng khác, hãy bật R-file trong Trợ năng và chia sẻ toàn màn hình.",
     "disconnect": "Ngắt kết nối",
     "offline": "Chưa kết nối",
     "touch": "Đã bật chạm và vuốt",

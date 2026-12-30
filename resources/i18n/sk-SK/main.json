@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Prehľadávať",
+    "documents": "Dokumenty",
+    "photos": "Fotky",
+    "videos": "Videá",
+    "music": "Hudba",
+    "archives": "Archívy",
+    "downloads": "Stiahnuté",
+    "recent": "Nedávne",
+    "clean": "Vyčistiť",
+    "help": "Po potvrdení sa prázdne súbory a duplikáty staršie ako hodinu z verejných priečinkov presunú do koša. Z každej skupiny zostane jedna kópia. Náhľady staršie ako 24 hodín sa odstránia z vyrovnávacej pamäte.",
+    "done": "Čistenie je dokončené. Uvoľnené miesto vo vyrovnávacej pamäti",
+    "error": "Operáciu sa nepodarilo dokončiť. Skontrolujte prístup k súborom a skúste to znova.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Čistenie disku",
     "duplicates": "Odstrániť duplicitné súbory",
@@ -5605,6 +5620,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "Ťuknutia a potiahnutia fungujú iba v aplikácii R-file. Ak chcete ovládať aj iné aplikácie, povoľte R-file v nastaveniach prístupnosti a zdieľajte celú obrazovku.",
     "disconnect": "Odpojiť",
     "offline": "Nepripojené",
     "touch": "Dotykové ovládanie je zapnuté",

@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Explorar",
+    "documents": "Documentos",
+    "photos": "Fotos",
+    "videos": "Vídeos",
+    "music": "Música",
+    "archives": "Compactados",
+    "downloads": "Downloads",
+    "recent": "Recentes",
+    "clean": "Limpar",
+    "help": "Após a confirmação, os arquivos vazios e duplicados com mais de uma hora nas pastas públicas irão para a lixeira. Uma cópia de cada grupo será mantida. As prévias em cache com mais de 24 horas serão excluídas.",
+    "done": "Limpeza concluída. Espaço liberado no cache",
+    "error": "Não foi possível concluir. Verifique o acesso aos arquivos e tente novamente.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Limpar unidade",
     "duplicates": "Excluir arquivos duplicados",
@@ -5533,6 +5548,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "Toques e gestos de deslizar só funcionam no R-file. Para controlar outros aplicativos, ative o R-file em Acessibilidade e compartilhe a tela inteira.",
     "disconnect": "Desconectar",
     "offline": "Desconectado",
     "touch": "Controle por toque ativado",

@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Parcourir",
+    "documents": "Documents",
+    "photos": "Photos",
+    "videos": "Vidéos",
+    "music": "Musique",
+    "archives": "Archives",
+    "downloads": "Téléchargements",
+    "recent": "Récents",
+    "clean": "Nettoyer",
+    "help": "Après confirmation, les fichiers vides et les doublons de plus d’une heure des dossiers publics iront à la corbeille. Un exemplaire par groupe sera conservé. Les aperçus en cache de plus de 24 heures seront supprimés.",
+    "done": "Nettoyage terminé. Espace libéré dans le cache",
+    "error": "Impossible de terminer. Vérifiez l’accès aux fichiers et réessayez.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Nettoyer le disque",
     "duplicates": "Supprimer les fichiers en double",
@@ -5533,6 +5548,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "Les gestes tactiles fonctionnent uniquement dans R-file. Pour contrôler les autres applications, activez R-file dans Accessibilité et partagez tout l’écran.",
     "disconnect": "Déconnecter",
     "offline": "Non connecté",
     "touch": "Contrôle tactile activé",

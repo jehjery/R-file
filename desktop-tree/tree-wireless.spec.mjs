@@ -97,11 +97,12 @@ test(
         ms,
       });
     }
-    client.write(JSON.stringify({ type: 'pong', control: false }) + '\n');
+    client.write(JSON.stringify({ type: 'pong', control: false, appOnly: true }) + '\n');
     const ack = peer.frame();
     client.write(JSON.stringify({ type: 'frame', id: 1, key: true, time: 2, data: 'YWJj' }) + '\n');
     await ack;
     assert.equal((await peer.wait()).control, false);
+    assert.equal((await peer.wait()).appOnly, true);
     peer.gesture([0, 0, 1, 1, 100]);
     const pending = peer.frame();
     peer.screen(false);
@@ -112,8 +113,11 @@ test(
     peer.screen(true);
     assert.deepEqual(JSON.parse((await lines.next()).value), { type: 'screen', id: 2 });
     const denied = peer.frame();
+    client.write(JSON.stringify({ type: 'pong', control: true, appOnly: false }) + '\n');
     client.write(JSON.stringify({ type: 'screen', id: 2 }) + '\n');
     assert.equal(await denied, null);
+    assert.equal((await peer.wait()).appOnly, false);
+    assert.equal((await peer.wait()).control, true);
     assert.equal(peer.closed, false);
     peer.screen(true);
     const last = peer.frame();

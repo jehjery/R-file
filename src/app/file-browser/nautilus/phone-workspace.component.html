@@ -350,7 +350,10 @@
     (pointerup)="pointer($event)"
   ></canvas>
   @if (active()) {
-    <small>{{ (offer()?.control ? 'wireless.touch' : 'wireless.view') | translate }}</small>
+    <small role="status">{{
+      (offer()?.appOnly ? 'wireless.access' : offer()?.control ? 'wireless.touch' : 'wireless.view')
+        | translate
+    }}</small>
   } @else if (!mirroring()) {
     <div class="empty-state">
       <mat-icon svgIcon="smartphone" [attr.data-tone]="offer() || matched() ? 'accent' : 'dim'" />

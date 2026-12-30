@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "浏览",
+    "documents": "文档",
+    "photos": "照片",
+    "videos": "视频",
+    "music": "音乐",
+    "archives": "压缩包",
+    "downloads": "下载",
+    "recent": "最近",
+    "clean": "清理",
+    "help": "确认后，将把公共文件夹中超过一小时未修改的空文件和重复文件移到回收站。每组重复文件保留一份。超过 24 小时的预览缓存将被删除。",
+    "done": "清理完成。已释放的缓存空间",
+    "error": "操作未完成。请检查文件访问权限并重试。",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "清理驱动器",
     "duplicates": "删除重复文件",
@@ -5460,6 +5475,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "点按和滑动仅在 R-file 内有效。如需控制其他应用，请在无障碍设置中启用 R-file 并共享整个屏幕。",
     "disconnect": "断开连接",
     "offline": "未连接",
     "touch": "已启用触控",

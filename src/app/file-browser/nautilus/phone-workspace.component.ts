@@ -37,6 +37,7 @@ export interface CablePhone {
   name: string;
 }
 interface Offer {
+  appOnly?: boolean;
   liveFiles?: boolean;
   sizes?: boolean;
   localPaste?: boolean;
@@ -86,7 +87,12 @@ interface Wire {
     action: 'status',
     consume: boolean
   ): Promise<
-    false | { control: boolean; listing?: { path: string; rows?: Row[]; error?: boolean } }
+    | false
+    | {
+        control: boolean;
+        appOnly?: boolean;
+        listing?: { path: string; rows?: Row[]; error?: boolean };
+      }
   >;
   (action: 'unwatch'): Promise<void>;
   (
@@ -504,8 +510,8 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
           if (!live) this.end(true, !!this.volume());
           else if (typeof live === 'object') {
             const current = this.offer();
-            if (current && live.control !== current.control)
-              this.offer.set({ ...current, control: live.control });
+            if (current && (live.control !== current.control || live.appOnly !== current.appOnly))
+              this.offer.set({ ...current, control: live.control, appOnly: live.appOnly });
             const update = live.listing;
             if (
               update &&

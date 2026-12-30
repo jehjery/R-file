@@ -56,6 +56,10 @@ class WirelessService : Service() {
     private set
   private var display: WirelessDisplay? = null
   private val control get() = WirelessGestures.active != null || MainActivity.focusedForInput()
+  private fun JSONObject.withControl(): JSONObject {
+    val system = WirelessGestures.active != null
+    return put("control", system || MainActivity.focusedForInput()).put("appOnly", !system)
+  }
   private var inputSequence = 0
   override fun onBind(intent: Intent?) = null
 
@@ -75,7 +79,7 @@ class WirelessService : Service() {
             if (stopped.get()) return@execute
             send(JSONObject().put("type","hello").put("secret",pair.secret).put("name",Settings.Global.getString(contentResolver,Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL)
               .put("liveFiles", root != null).put("syncWatch", root != null)
-              .put("localPaste", root != null).put("sizes", root != null).put("manual",true).put("control",control)
+              .put("localPaste", root != null).put("sizes", root != null).put("manual",true).withControl()
               .put("folder",if (root == Environment.getExternalStorageDirectory().canonicalFile) "/" else root?.name ?: ""))
             val reader = tls.inputStream.bufferedReader()
             require(reader.readLine()=="OK")
@@ -88,7 +92,7 @@ class WirelessService : Service() {
                   require(line.length < 400000)
                   val msg=JSONObject(line)
                   when (msg.getString("type")) {
-                    "ping" -> send(JSONObject().put("type","pong").put("control",control))
+                    "ping" -> send(JSONObject().put("type","pong").withControl())
                     "screen" -> main.post {
                       val id = msg.optInt("id")
                       if (stopped.get()) return@post
@@ -251,6 +255,17 @@ class WirelessService : Service() {
     main.post {
       if(error) Toast.makeText(this,R.string.wire_error,Toast.LENGTH_LONG).show()
       stopSelf()
+    }
+  }
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    super.onTaskRemoved(rootIntent)
+    // Retain only an established link with a visible Disconnect action.
+    val notifications = getSystemService(NotificationManager::class.java)
+    if (!connected || RcloneSafBridge.quitRequested ||
+        !androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() ||
+        (Build.VERSION.SDK_INT >= 26 &&
+          notifications.getNotificationChannel("wireless")?.importance == NotificationManager.IMPORTANCE_NONE)) {
+      stopSession()
     }
   }
   override fun onDestroy() {

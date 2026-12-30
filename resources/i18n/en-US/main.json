@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Browse",
+    "documents": "Documents",
+    "photos": "Photos",
+    "videos": "Videos",
+    "music": "Music",
+    "archives": "Archives",
+    "downloads": "Downloads",
+    "recent": "Recent",
+    "clean": "Clean up",
+    "help": "After confirmation, empty files and duplicates over an hour old in public folders go to the trash. One copy is kept per group. Cached previews older than 24 hours are deleted.",
+    "done": "Cleanup complete. Cache space freed",
+    "error": "Could not finish. Check file access and try again.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Drive cleanup",
     "duplicates": "Remove duplicate files",
@@ -5532,6 +5547,7 @@
     }
   },
   "wireless": {
+    "access": "Taps and swipes only work in R-file. To control other apps, enable R-file in Accessibility and share the entire screen.",
     "disconnect": "Disconnect",
     "offline": "Not connected",
     "touch": "Touch control enabled",

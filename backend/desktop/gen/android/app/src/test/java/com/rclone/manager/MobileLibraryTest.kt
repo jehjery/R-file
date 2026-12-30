@@ -1,0 +1,56 @@
+package com.rclone.manager
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class MobileLibraryTest {
+  @get:Rule val folder = TemporaryFolder()
+
+  @Test fun categoriesIgnoreCaseAndDoNotGuessUnknownFiles() {
+    listOf("Tân.pdf","A.JPEG","1.MOV","a.FlAc","x.tar.gz","x.APK").map { mobileCategory(File(it)) }
+      .let { assertEquals(listOf("documents","photos","videos","music","archives","apk"), it) }
+    assertNull(mobileCategory(File("apk.txt.unknown")))
+    assertNull(mobileCategory(File("")))
+  }
+
+  @Test fun cleanupKeepsOneVerifiedCopyAndRechecksBothBeforeTrash() {
+    val root = folder.root.canonicalFile
+    fun item(path: String, data: String): LibraryItem {
+      val file = File(root,path)
+      file.parentFile!!.mkdirs()
+      file.writeText(data)
+      return LibraryItem(path.hashCode().toLong(), file, file.length(), file.lastModified())
+    }
+    val keep = item("Pictures/a", "abc")
+    val copy = item("Download/b", "abc")
+    val zero = item("Documents/empty", "")
+    val sync = item("Music/demo/empty", "")
+    item("Music/demo/.stfolder", "")
+    val all = listOf(keep,copy,copy,zero,sync,item("Pictures/not-a-copy","xyz"),
+      item("Android/private",""),item("DCIM/.hidden",""),item("Music/new.part",""))
+    assertTrue(cleanupPlan(root, emptyList()).isEmpty())
+    val result = cleanupPlan(root, all)
+    assertEquals(listOf(CleanItem(copy,keep), CleanItem(zero,null)),result)
+    assertTrue(result.all { it.valid(root) })
+    keep.file.writeText("def")
+    keep.file.setLastModified(keep.changed)
+    zero.file.writeText("data")
+    assertFalse(result.any { it.valid(root) })
+    assertTrue(all.all { it.file.exists() })
+  }
+
+  @Test fun cacheCleanupOnlyTouchesStalePreviewFiles() {
+    val root = folder.root.canonicalFile
+    val dir = File(root,"temp_views").apply { mkdir() }
+    val old = File(dir,"old").apply { writeText("abc"); setLastModified(100000) }
+    val fresh = File(dir,"new").apply { writeText("test") }
+    val other = File(root,"old").apply { writeText("private"); setLastModified(100000) }
+    assertEquals(3L,cleanOldPreviews(root,200000))
+    assertFalse(old.exists())
+    assertTrue(fresh.exists())
+    assertTrue(other.exists())
+  }
+}

@@ -314,7 +314,7 @@ describe('NautilusSidebarComponent', () => {
 
   it('opens connection and multi-device sync from mobile shortcuts without a separate QR row', () => {
     const openWireless = vi.fn();
-    vi.stubGlobal('__rclone__', { openWireless });
+    vi.stubGlobal('__rclone__', { openWireless, browseStorage: vi.fn() });
     const mobile = TestBed.createComponent(NautilusSidebarComponent);
     try {
       mobile.componentRef.setInput('isMobile', true);
@@ -336,6 +336,9 @@ describe('NautilusSidebarComponent', () => {
         '.sidebar-shortcut[aria-label="treeSync.title"]'
       );
       expect(connect).not.toBeNull();
+      expect(
+        root.querySelector('.sidebar-shortcut[aria-label="mobileLibrary.title"]')
+      ).not.toBeNull();
       expect(syncButton).not.toBeNull();
       connect?.click();
       syncButton?.click();

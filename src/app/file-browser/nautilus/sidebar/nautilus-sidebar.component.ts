@@ -9,6 +9,7 @@ import type { CablePhone } from '../phone-workspace.component';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
 import { desktopDriveCleanup, DriveCleanupComponent } from './drive-cleanup.component';
+import type { MobileLibrary } from './mobile-library.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import {
@@ -733,9 +734,40 @@ export class NautilusSidebarComponent implements OnDestroy {
 
   readonly mobileWireless = (
     globalThis as typeof globalThis & {
-      __rclone__?: { openWireless?: () => void; wirelessStatus?: () => string };
+      __rclone__?: MobileLibrary & { openWireless?: () => void; wirelessStatus?: () => string };
     }
   ).__rclone__;
+  readonly libraryFile = output<{ root: ExplorerRoot; path: string }>();
+
+  async openLibrary(): Promise<void> {
+    const bridge = this.mobileWireless;
+    if (!bridge?.browseStorage || this.isPickerMode()) return;
+    const { MobileLibraryComponent } = await import('./mobile-library.component');
+    this._closeSidenavOnMobile();
+    const ref = this.dialog.open(MobileLibraryComponent, {
+      data: bridge,
+      ariaLabelledBy: 'library-title',
+      width: '100vw',
+      maxWidth: '36rem',
+      height: '100dvh',
+      maxHeight: '100dvh',
+      autoFocus: false,
+    });
+    ref.afterClosed().subscribe((value?: string) => {
+      if (!value) {
+        this.filesRestored.emit();
+        return;
+      }
+      if (value === 'starred') {
+        this.starredSelected.emit();
+        return;
+      }
+      const root = this.localDrives().find(r => r.name === this.internalStorage);
+      if (!root) return;
+      if (value === 'downloads') this.selectFolder(root, 'Download');
+      else if (value.startsWith('file:')) this.libraryFile.emit({ root, path: value.slice(5) });
+    });
+  }
   async openPortable(device?: PortableVolume): Promise<void> {
     if (!device && this.mobileWireless?.openWireless) {
       this.mobileWireless.openWireless();

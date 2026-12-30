@@ -114,6 +114,7 @@ export async function listenWireless(address, ttl = 180000, linuxHelper) {
       hello = {
         name: String(msg.name).slice(0, 90),
         control: msg.control === true,
+        ...(msg.appOnly === true ? { appOnly: true } : {}),
         folder: String(msg.folder || '').slice(0, 255),
         manual: msg.manual === true,
         ...(msg.sizes === true && msg.folder ? { sizes: true } : {}),
@@ -130,6 +131,7 @@ export async function listenWireless(address, ttl = 180000, linuxHelper) {
       waiter?.(hello);
     } else if (peer === socket && msg.type === 'pong' && typeof msg.control === 'boolean') {
       hello.control = msg.control;
+      hello.appOnly = msg.appOnly === true;
     } else if (peer === socket && msg.type === 'screen' && msg.id === display) {
       resetDisplay();
     } else if (peer === socket && msg.type === 'frame') {

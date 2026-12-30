@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "瀏覽",
+    "documents": "文件",
+    "photos": "照片",
+    "videos": "影片",
+    "music": "音樂",
+    "archives": "壓縮檔",
+    "downloads": "下載",
+    "recent": "最近使用",
+    "clean": "清理",
+    "help": "確認後，會將公用資料夾中超過一小時未修改的空白檔案和重複檔案移到垃圾桶。每組重複檔案保留一份。超過 24 小時的預覽快取將會刪除。",
+    "done": "清理完成。已釋出的快取空間",
+    "error": "操作未完成。請檢查檔案存取權限後再試一次。",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "清理磁碟機",
     "duplicates": "刪除重複檔案",
@@ -5460,6 +5475,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "輕觸和滑動僅適用於 R-file。若要控制其他應用程式，請在無障礙設定中啟用 R-file 並分享整個螢幕。",
     "disconnect": "中斷連線",
     "offline": "未連線",
     "touch": "已啟用觸控",

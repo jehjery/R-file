@@ -1,4 +1,19 @@
 {
+  "mobileLibrary": {
+    "title": "Göz at",
+    "documents": "Belgeler",
+    "photos": "Fotoğraflar",
+    "videos": "Videolar",
+    "music": "Müzik",
+    "archives": "Arşivler",
+    "downloads": "İndirilenler",
+    "recent": "Son dosyalar",
+    "clean": "Temizle",
+    "help": "Onayladığınızda ortak klasörlerdeki bir saatten eski boş dosyalar ve yinelenen dosyalar çöp kutusuna taşınır. Her gruptan bir kopya saklanır. 24 saatten eski önizlemeler önbellekten silinir.",
+    "done": "Temizlik tamamlandı. Önbellekte açılan alan",
+    "error": "İşlem tamamlanamadı. Dosya erişimini kontrol edip tekrar deneyin.",
+    "apk": "APK"
+  },
   "driveCleanup": {
     "title": "Sürücüyü temizle",
     "duplicates": "Yinelenen dosyaları sil",
@@ -5532,6 +5547,7 @@
     "preparing": "Creating link…"
   },
   "wireless": {
+    "access": "Dokunma ve kaydırma yalnızca R-file içinde çalışır. Diğer uygulamaları kontrol etmek için Erişilebilirlik ayarlarında R-file uygulamasını etkinleştirin ve tüm ekranı paylaşın.",
     "disconnect": "Bağlantıyı kes",
     "offline": "Bağlı değil",
     "touch": "Dokunmatik kontrol etkin",

@@ -57,7 +57,7 @@
             android:targetActivity=".WirelessActivity" android:exported="true"
             android:permission="android.permission.DUMP"/>
         <service android:name=".WirelessService" android:exported="false"
-            android:stopWithTask="true" android:foregroundServiceType="connectedDevice|mediaProjection" />
+            android:stopWithTask="false" android:foregroundServiceType="connectedDevice|mediaProjection" />
         <service android:name=".WirelessGestures" android:exported="true"
             android:label="${wirelessTitle}" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
