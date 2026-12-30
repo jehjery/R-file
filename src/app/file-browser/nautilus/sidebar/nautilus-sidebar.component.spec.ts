@@ -384,9 +384,12 @@ describe('NautilusSidebarComponent', () => {
       expect(el().querySelectorAll('[data-sidebar-starred]')).toHaveLength(1);
       const starred = vi.fn();
       const folder = vi.fn();
+      const sidebarAction = vi.fn();
+      fixture.componentInstance.sidenavAction.subscribe(sidebarAction);
       fixture.componentInstance.starredSelected.subscribe(starred);
       fixture.componentInstance.folderSelected.subscribe(folder);
       one('[data-sidebar-starred]').click();
+      expect(sidebarAction).toHaveBeenCalledExactlyOnceWith('close');
       one('button[aria-label="mobileLibrary.downloads"]').click();
       expect(starred).toHaveBeenCalledOnce();
       expect(folder).toHaveBeenCalledExactlyOnceWith({ root: storage, path: 'Download' });
@@ -400,6 +403,21 @@ describe('NautilusSidebarComponent', () => {
       localStorage.removeItem(key);
       vi.unstubAllGlobals();
     }
+  });
+
+  it('reveals Starred immediately on phones and leaves a desktop sidebar in place', () => {
+    const action = vi.fn();
+    const selected = vi.fn();
+    fixture.componentInstance.sidenavAction.subscribe(action);
+    fixture.componentInstance.starredSelected.subscribe(selected);
+    one('[data-sidebar-starred]').click();
+    expect(action).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('isMobile', true);
+    fixture.componentRef.setInput('starredMode', true);
+    fixture.detectChanges();
+    one('[data-sidebar-starred]').click();
+    expect(selected).toHaveBeenCalledTimes(2);
+    expect(action).toHaveBeenCalledExactlyOnceWith('close');
   });
 
   it('opens only the selected category or cleanup and refreshes on successful cleanup', async () => {

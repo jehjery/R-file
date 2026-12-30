@@ -1103,6 +1103,11 @@ export class NautilusSidebarComponent implements OnDestroy {
     this._closeSidenavOnMobile();
   }
 
+  selectStarred(): void {
+    this.starredSelected.emit();
+    this._closeSidenavOnMobile();
+  }
+
   onSelectRemote(remote: ExplorerRoot): void {
     this.remoteSelected.emit(remote);
     this._closeSidenavOnMobile();

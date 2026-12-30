@@ -44,7 +44,7 @@
           [class.selected]="starredMode()"
           [attr.aria-current]="starredMode() || null"
           [class.drag-over]="isDragging() && hoveredSidebarItem() === 'starred'"
-          (click)="starredSelected.emit()"
+          (click)="selectStarred()"
           (dragover)="$event.preventDefault()"
           (drop)="droppedToStarred.emit($event)"
           [cdkContextMenuTriggerFor]="sidebarStarredMenu"
@@ -395,7 +395,7 @@
     <div class="menu-pages-track" [class.show-submenu]="menuCtrl.currentMenuView() === 'submenu'">
       <!-- Main Page -->
       <div class="menu-page" [class.active-page]="menuCtrl.currentMenuView() === 'main'">
-        <button class="menu-item" (click)="starredSelected.emit()">
+        <button class="menu-item" (click)="selectStarred()">
           <span class="item-label">{{ 'nautilus.contextMenu.open' | translate }}</span>
         </button>
       </div>
