@@ -1,10 +1,103 @@
 import { NautilusFileOperationsService } from 'src/app/services/ui/nautilus-file-operations.service';
 import { batchPhoneNames, editablePhoneFile } from './phone-workspace.component';
 import { TestBed } from '@angular/core/testing';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { provideTranslateService } from '@ngx-translate/core';
 import { describe, it, expect, vi } from 'vitest';
 import { NautilusSettingsService } from 'src/app/services/ui/nautilus-settings.service';
 import { FileViewerService } from 'src/app/services/ui/file-viewer.service';
 import { sameCable, screenPoint, PhoneWorkspaceComponent } from './phone-workspace.component';
+import { NautilusViewPaneComponent } from './view-pane/nautilus-view-pane.component';
+
+it.each(['mtp', 'wireless'] as const)(
+  'navigates to a parent or the phone root through the %s address bar',
+  async transport => {
+    const wire = vi.fn().mockResolvedValue([]);
+    const portable = vi.fn().mockResolvedValue([]);
+    vi.stubGlobal('treeFiles', { wire, portable });
+    try {
+      TestBed.configureTestingModule({
+        imports: [MatIconTestingModule],
+        providers: [
+          provideTranslateService(),
+          { provide: NautilusFileOperationsService, useValue: { phoneSource: signal(null) } },
+          {
+            provide: NautilusSettingsService,
+            useValue: {
+              layout: signal('list'),
+              iconSize: signal(48),
+              listRowHeight: signal(32),
+              sortColumn: signal('name'),
+              sortAscending: signal(true),
+              sortKey: signal('name'),
+              sortDirection: signal('asc'),
+            },
+          },
+        ],
+      }).overrideComponent(PhoneWorkspaceComponent, {
+        remove: { imports: [NautilusViewPaneComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      });
+      const fixture = TestBed.createComponent(PhoneWorkspaceComponent);
+      fixture.componentRef.setInput(
+        'device',
+        transport === 'wireless'
+          ? 'wireless'
+          : { id: 'phone', name: 'Redmi', volume: 'Storage', total: 0, free: null }
+      );
+      fixture.componentRef.setInput('session', 'breadcrumb');
+      const component = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      if (transport === 'wireless') {
+        component.folder.set('Redmi');
+        component.offer.set({
+          name: 'Redmi',
+          manual: true,
+          control: false,
+          folder: '/',
+          liveFiles: true,
+        });
+      }
+      await component.load(['DCIM', 'Máy ảnh', 'Máy ảnh']);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const crumbs = (): HTMLButtonElement[] =>
+        Array.from(host.querySelectorAll<HTMLButtonElement>('main header nav button'));
+      expect(crumbs().map(button => button.textContent.trim())).toEqual([
+        transport === 'wireless' ? 'Redmi' : 'Storage',
+        'DCIM',
+        'Máy ảnh',
+        'Máy ảnh',
+      ]);
+      expect(crumbs()[3].getAttribute('aria-current')).toBe('location');
+      crumbs()[2].click();
+      await fixture.whenStable();
+      expect(component.parts()).toEqual(['DCIM', 'Máy ảnh']);
+      if (transport === 'wireless') {
+        expect(wire).toHaveBeenLastCalledWith('browse', ['DCIM', 'Máy ảnh'], 'breadcrumb');
+      } else {
+        expect(portable).toHaveBeenLastCalledWith('list', 'phone', ['Storage', 'DCIM', 'Máy ảnh']);
+      }
+      fixture.detectChanges();
+      crumbs()[0].click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.parts()).toEqual([]);
+      expect(crumbs()).toHaveLength(1);
+      expect(crumbs()[0].getAttribute('aria-current')).toBe('location');
+      if (transport === 'wireless') {
+        expect(wire).toHaveBeenLastCalledWith('browse', [], 'breadcrumb');
+      } else {
+        expect(portable).toHaveBeenLastCalledWith('list', 'phone', ['Storage']);
+      }
+      fixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+);
 
 describe('phone controls', () => {
   it('sends only one swipe for a wheel burst and cancels queued touches when hidden', () => {

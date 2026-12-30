@@ -50,9 +50,46 @@ section {
 }
 header {
   border-bottom: thin solid var(--border-color);
-  strong {
+  strong,
+  nav {
     flex: 1;
     min-width: 0;
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xxs);
+    overflow-x: auto;
+
+    span {
+      color: var(--dim-color);
+    }
+
+    button.truncate {
+      flex-shrink: 0;
+      max-width: 100%;
+      border: 0;
+      padding: var(--space-xs);
+      background: transparent;
+      color: var(--dim-color);
+      font: inherit;
+
+      &[aria-current] {
+        color: var(--window-fg-color);
+        font-weight: 600;
+      }
+
+      &:hover:not(:disabled) {
+        background: var(--hover-bg-color);
+        color: var(--window-fg-color);
+      }
+
+      &:focus-visible {
+        outline: thin solid var(--accent-color);
+        outline-offset: calc(-1 * var(--space-xxs));
+      }
+    }
   }
 }
 .phone-files {

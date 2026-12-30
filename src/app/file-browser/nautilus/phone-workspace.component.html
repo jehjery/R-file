@@ -98,13 +98,32 @@
     } @else {
       <mat-icon svgIcon="smartphone" data-tone="accent" />
     }
-    <strong class="truncate"
-      >{{ folder() || ('wireless.title' | translate) }}
-      @for (part of parts(); track $index) {
-        / {{ part }}
-      }
-    </strong>
-    @if (folder()) {
+    @if (folder(); as root) {
+      <nav [attr.aria-label]="'fileBrowser.properties.location' | translate">
+        <button
+          type="button"
+          class="truncate"
+          [title]="root"
+          [attr.aria-current]="parts().length === 0 ? 'location' : null"
+          [disabled]="busy()"
+          (click)="load([])"
+        >
+          {{ root }}
+        </button>
+        @for (part of parts(); track $index; let last = $last) {
+          <span aria-hidden="true">/</span>
+          <button
+            type="button"
+            class="truncate"
+            [title]="part"
+            [attr.aria-current]="last ? 'location' : null"
+            [disabled]="busy()"
+            (click)="load(parts().slice(0, $index + 1))"
+          >
+            {{ part }}
+          </button>
+        }
+      </nav>
       <button
         type="button"
         class="action-button"
@@ -122,6 +141,8 @@
       >
         <mat-icon [svgIcon]="settings.layout() === 'grid' ? 'list' : 'grid'" />
       </button>
+    } @else {
+      <strong class="truncate">{{ 'wireless.title' | translate }}</strong>
     }
     <button
       class="action-button"
