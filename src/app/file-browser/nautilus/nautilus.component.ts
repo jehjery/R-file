@@ -32,7 +32,10 @@ import { NautilusService } from 'src/app/services/ui/nautilus.service';
 import { UiStateService } from 'src/app/services/ui/state/ui-state.service';
 import { NotificationService } from 'src/app/services/ui/notification.service';
 import { PathService } from 'src/app/services/infrastructure/platform/path.service';
-import { isServerMode } from 'src/app/services/infrastructure/platform/api-client.service';
+import {
+  isMobile,
+  isServerMode,
+} from 'src/app/services/infrastructure/platform/api-client.service';
 import {
   fileBrowserItemKey,
   Entry,
@@ -55,6 +58,7 @@ import { FileViewerService } from 'src/app/services/ui/file-viewer.service';
 
 import { PhoneConnectionsComponent } from './phone-connections.component';
 import type { PortableVolume } from './sidebar/portable.component';
+import type { LibraryRequest } from './sidebar/mobile-library.component';
 import { NautilusSidebarComponent } from './sidebar/nautilus-sidebar.component';
 import { NautilusToolbarComponent } from './toolbar/nautilus-toolbar.component';
 import { OperationsPanelComponent } from '../operations-panel/operations-panel.component';
@@ -151,7 +155,7 @@ export class NautilusComponent implements OnInit {
     { initialValue: window.innerWidth }
   );
 
-  protected readonly isMobile = computed(() => this._windowWidth() < 680);
+  protected readonly isMobile = computed(() => isMobile() || this._windowWidth() < 680);
   protected readonly isSidenavOpen = signal(!this.isMobile());
   protected readonly sidenavMode = computed(() => (this.isMobile() ? 'over' : 'side'));
 
@@ -834,22 +838,59 @@ export class NautilusComponent implements OnInit {
   // Navigation
   // ---------------------------------------------------------------------------
 
-  protected async openLibraryFile(root: ExplorerRoot, path: string): Promise<void> {
-    if (!root.isLocal || this.isPickerMode() || path.split('/').some(p => !p || p.startsWith('.')))
+  protected async openLibraryFile({
+    root,
+    paths,
+    action,
+  }: LibraryRequest & { root: ExplorerRoot }): Promise<void> {
+    if (
+      !root.isLocal ||
+      this.isPickerMode() ||
+      !paths.length ||
+      paths.some(path => path.split('/').some(part => !part || part.startsWith('.'))) ||
+      (paths.length > 1 && !['copy', 'cut', 'delete'].includes(action))
+    )
       return;
+    const parent = (path: string): string =>
+      this.pathService.getParentPath(path, this.pathService.pathStyleForRemote(root));
+    if (action === 'location') {
+      this.navigate(root, parent(paths[0]), true);
+      return;
+    }
     try {
       const fs = this.pathService.normalizeExplorerRoot(root);
-      const { item } = await this.searchOps.getStat(fs, path, {}, 'filemanager');
-      if (!item || item.IsDir) throw Error();
-      const file: FileBrowserItem = {
-        entry: { ...item, Path: path },
-        meta: {
-          remote: this.pathService.normalizeRemoteName(fs),
-          isLocal: true,
-          remoteType: root.type,
-        },
-      };
-      await this.actions.openFile(file, [file]);
+      const files: FileBrowserItem[] = [];
+      for (const path of paths) {
+        const { item } = await this.searchOps.getStat(fs, path, {}, 'filemanager');
+        if (!item || item.IsDir) throw Error();
+        files.push({
+          entry: { ...item, Path: path, Name: path.slice(path.lastIndexOf('/') + 1) },
+          meta: {
+            remote: this.pathService.normalizeRemoteName(fs),
+            isLocal: true,
+            remoteType: root.type,
+          },
+        });
+      }
+      const file = files[0];
+      if (action === 'open') await this.actions.openFile(file, files);
+      else if (action === 'properties') this.actions.openPropertiesDialog('contextMenu', file);
+      else if (action === 'copy') this.fileOps.copyItems(files);
+      else if (action === 'cut') this.fileOps.cutItems(files);
+      else if (action === 'rename') {
+        const dir = parent(paths[0]);
+        const { list } = await this.searchOps.getRemotePaths(fs, dir, {}, 'filemanager');
+        if (
+          await this.fileOps.openRenameDialog(
+            root,
+            file,
+            list.map(f => f.Name)
+          )
+        )
+          this.tabSvc.refreshPath(root.name, dir);
+      } else if (action === 'delete' && (await this.fileOps.deleteItems(root, files))) {
+        for (const dir of new Set(paths.map(parent))) this.tabSvc.refreshPath(root.name, dir);
+      }
     } catch {
       this.notificationService.showError(
         this.translate.instant('fileBrowser.fileViewer.errorOpenNative')

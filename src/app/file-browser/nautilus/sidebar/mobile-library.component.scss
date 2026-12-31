@@ -1,6 +1,7 @@
 :host {
   background: var(--window-bg-color);
   color: var(--window-fg-color);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
   box-sizing: border-box;
 }
@@ -33,7 +34,8 @@ main {
   background: var(--card-bg-color);
   gap: var(--space-xxs);
   border-radius: var(--radius-md);
-  button {
+  .library-item {
+    flex: 1;
     display: flex;
     align-items: center;
     text-align: start;
@@ -70,5 +72,53 @@ main {
   }
   .detail-section {
     padding: var(--space-sm);
+  }
+}
+
+.library-entry,
+.library-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.library-entry.marked,
+.marked .library-item {
+  background: var(--selected-bg-color);
+}
+.library-links.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
+  .library-entry {
+    align-items: flex-start;
+  }
+  .library-item {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    mat-icon {
+      align-self: center;
+      width: var(--space-2xl);
+      height: var(--space-2xl);
+    }
+  }
+}
+@media (orientation: landscape) {
+  header,
+  main,
+  footer {
+    padding-block: var(--space-xxs);
+  }
+  header h2 {
+    font-size: var(--font-size-lg);
+  }
+  main {
+    gap: var(--space-xxs);
+  }
+  .library-item small {
+    margin: 0;
   }
 }

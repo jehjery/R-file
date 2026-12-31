@@ -8,8 +8,66 @@
   >
     <mat-icon svgIcon="chevron-left" />
   </button>
-  <h2 id="library-title">{{ 'mobileLibrary.' + data.kind | translate }}</h2>
+  <h2 class="truncate" id="library-title">{{ 'mobileLibrary.' + data.kind | translate }}</h2>
+  @if (data.kind !== 'clean' && result()) {
+    <button
+      class="action-button ml-auto"
+      [title]="'nautilus.view.toggleLayout' | translate"
+      (click)="grid.set(!grid())"
+    >
+      <mat-icon [svgIcon]="grid() ? 'list' : 'grid'" />
+    </button>
+    <button
+      class="action-button"
+      [title]="'nautilus.sort.label' | translate"
+      [cdkMenuTriggerFor]="sortMenu"
+    >
+      <mat-icon svgIcon="chevron-down" />
+    </button>
+    <ng-template #sortMenu>
+      <div class="material-context-menu" cdkMenu>
+        @for (option of sortOptions; track option[0]) {
+          <button class="menu-item" cdkMenuItem (click)="sort.set(option[0])">
+            {{ 'nautilus.sort.' + option[1] | translate }}
+          </button>
+        }
+      </div>
+    </ng-template>
+    @if (selected().size) {
+      <button
+        class="action-button"
+        [title]="'common.deselectAll' | translate"
+        (click)="toggle(false)"
+      >
+        <mat-icon svgIcon="close" />
+      </button>
+      <button
+        class="action-button"
+        [title]="'common.moreActions' | translate"
+        [cdkMenuTriggerFor]="actionsMenu"
+      >
+        <mat-icon svgIcon="ellipsis-vertical" />
+      </button>
+    }
+  }
 </header>
+<ng-template #actionsMenu let-index>
+  <div class="material-context-menu" cdkMenu>
+    @for (opt of actions; track opt[0]) {
+      @if (
+        index !== undefined ||
+        selected().size === 1 ||
+        opt[0] === 'copy' ||
+        opt[0] === 'cut' ||
+        opt[0] === 'delete'
+      ) {
+        <button class="menu-item" cdkMenuItem (click)="run(opt[0], index)">
+          <mat-icon [svgIcon]="opt[1]" />{{ opt[2] | translate }}
+        </button>
+      }
+    }
+  </div>
+</ng-template>
 <main>
   @if (error()) {
     <p role="alert">{{ 'mobileLibrary.error' | translate }}</p>
@@ -47,7 +105,26 @@
         </mat-checkbox>
       }
     }
-    <div class="library-links">
+    @if (data.kind !== 'clean' && listing.rows.length) {
+      <div class="library-filter">
+        <input
+          type="search"
+          [placeholder]="'nautilus.titles.searchPlaceholder' | translate"
+          [attr.aria-label]="'nautilus.titles.searchPlaceholder' | translate"
+          [value]="filter()"
+          (input)="filterFiles($event.target.value)"
+        />
+        <mat-checkbox
+          [checked]="allSelected()"
+          [indeterminate]="!!selected().size && !allSelected()"
+          [disabled]="!matches().length"
+          [aria-label]="'common.selectAll' | translate"
+          (change)="toggle($event.checked)"
+          >{{ selected().size }} / {{ matches().length }}</mat-checkbox
+        >
+      </div>
+    }
+    <div class="library-links" [class.tiles]="grid()">
       @for (match of matches(); track match.index) {
         @let row = match.row;
         @if (data.kind === 'clean') {
@@ -63,13 +140,44 @@
             }
           </div>
         } @else {
-          <button (click)="openFile.emit(row.path)">
-            <mat-icon data-tone="accent" svgIcon="file" />
-            <span
-              >{{ row.path.split('/').at(-1)
-              }}<small>{{ row.path }} · {{ row.size | formatFileSize }}</small></span
+          <div class="library-entry" [class.marked]="selected().has(match.index)">
+            <button
+              class="library-item"
+              [appHoldSelect]="true"
+              (held)="toggle(!selected().has(match.index), match.index)"
+              [attr.aria-pressed]="selected().has(match.index)"
+              (click)="activate(match.index)"
             >
-          </button>
+              <mat-icon
+                data-tone="accent"
+                [svgIcon]="
+                  selected().has(match.index)
+                    ? 'check-circle'
+                    : data.kind === 'photos'
+                      ? 'library-photo'
+                      : data.kind === 'videos'
+                        ? 'library-video'
+                        : 'file'
+                "
+              />
+              <span
+                ><span class="truncate">{{ row.path.split('/').at(-1) }}</span
+                ><small class="truncate"
+                  >{{ row.path }} · {{ row.size | formatFileSize }}</small
+                ></span
+              >
+            </button>
+            @if (!selected().size) {
+              <button
+                class="action-button"
+                [title]="'common.moreActions' | translate"
+                [cdkMenuTriggerFor]="actionsMenu"
+                [cdkMenuTriggerData]="{ $implicit: match.index }"
+              >
+                <mat-icon svgIcon="ellipsis-vertical" />
+              </button>
+            }
+          </div>
         }
       } @empty {
         <div class="empty-state">

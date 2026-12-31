@@ -7,6 +7,13 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class WirelessPairTest {
+  @Test fun localControlDoesNotDependOnAccessibilityBeingBound() {
+    assertTrue(useWindowTouch(true, true, false))
+    assertFalse(useWindowTouch(false, true, false))
+    assertFalse(useWindowTouch(true, false, false))
+    assertFalse(useWindowTouch(true, true, true))
+  }
+
   @Test fun mapsGesturesToSourcePixelsBeforeVideoDownscaling() {
     assertEquals(0f, touchPixel(0.0, 1280), 0f)
     assertEquals(2771f, touchPixel(1.0, 2772), 0f)

@@ -33,7 +33,7 @@
           : tabSvc.activeFiles()
       "
       (folderSelected)="navigate($event.root, $event.path)"
-      (libraryFile)="openLibraryFile($event.root, $event.path)"
+      (libraryFile)="openLibraryFile($event)"
       [starredMode]="tabSvc.activeStarredMode()"
       [localDrives]="localDrives()"
       [cloudRemotes]="cloudRemotes()"

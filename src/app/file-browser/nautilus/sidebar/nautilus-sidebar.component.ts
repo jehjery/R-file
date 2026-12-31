@@ -9,7 +9,7 @@ import type { CablePhone } from '../phone-workspace.component';
 import { desktopTrash } from '../../../services/ui/desktop-trash';
 import { RfileTrashComponent } from './rfile-trash.component';
 import { desktopDriveCleanup, DriveCleanupComponent } from './drive-cleanup.component';
-import type { MobileLibrary } from './mobile-library.component';
+import type { LibraryRequest, MobileLibrary } from './mobile-library.component';
 import { ModalService } from 'src/app/services/ui/modal.service';
 import { JobManagementService } from 'src/app/services/operations/job-management.service';
 import {
@@ -738,7 +738,7 @@ export class NautilusSidebarComponent implements OnDestroy {
       __rclone__?: MobileLibrary & { openWireless?: () => void; wirelessStatus?: () => string };
     }
   ).__rclone__;
-  readonly libraryFile = output<{ root: ExplorerRoot; path: string }>();
+  readonly libraryFile = output<LibraryRequest & { root: ExplorerRoot }>();
   readonly libraryItems = [
     ['documents', 'file-lines', 'yellow'],
     ['photos', 'library-photo', 'purple'],
@@ -767,15 +767,15 @@ export class NautilusSidebarComponent implements OnDestroy {
         data: { bridge, kind },
         ariaLabelledBy: 'library-title',
         width: '100vw',
-        maxWidth: '36rem',
+        maxWidth: '100vw',
         height: '100dvh',
         maxHeight: '100dvh',
         autoFocus: false,
       });
       ref.componentInstance.cleaned.subscribe(() => this.filesRestored.emit());
-      ref.componentInstance.openFile.subscribe(path => {
+      ref.componentInstance.openFile.subscribe(request => {
         const root = this.localDrives().find(r => r.name === this.internalStorage);
-        if (root) this.libraryFile.emit({ root, path });
+        if (root) this.libraryFile.emit({ root, ...request });
       });
     } finally {
       this.openingLibrary = false;

@@ -8,6 +8,8 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { CdkMenuModule } from '@angular/cdk/menu';
+import { HoldSelectDirective } from '../hold-select.directive';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -21,6 +23,10 @@ export interface MobileLibrary {
   cleanSelection(ticket: number, selection: string, previews: boolean): void;
   cancelStorage(): void;
 }
+export interface LibraryRequest {
+  action: 'open' | 'location' | 'copy' | 'cut' | 'rename' | 'delete' | 'properties';
+  paths: string[];
+}
 interface Row {
   path: string;
   size: number;
@@ -33,7 +39,15 @@ interface Page {
 
 @Component({
   selector: 'app-mobile-library',
-  imports: [MatButtonModule, MatCheckboxModule, MatIconModule, TranslatePipe, FormatFileSizePipe],
+  imports: [
+    CdkMenuModule,
+    HoldSelectDirective,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatIconModule,
+    TranslatePipe,
+    FormatFileSizePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mobile-library.component.html',
   styleUrls: ['../../../styles/_shared-modal.scss', './mobile-library.component.scss'],
@@ -45,7 +59,37 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
   readonly error = signal(false);
   readonly cleared = signal<number | null>(null);
   readonly applying = signal(false);
-  readonly openFile = output<string>();
+  readonly openFile = output<LibraryRequest>();
+  readonly grid = signal(false);
+  readonly sort = signal<'name' | 'size' | ''>('');
+  readonly sortOptions = [
+    ['', 'lastModified'],
+    ['name', 'az'],
+    ['size', 'sizeLargest'],
+  ] as const;
+  readonly actions = [
+    ['open', 'file', 'nautilus.contextMenu.open'],
+    ['location', 'folder', 'treeSearch.location'],
+    ['copy', 'copy', 'nautilus.contextMenu.copy'],
+    ['cut', 'scissors', 'nautilus.contextMenu.cut'],
+    ['rename', 'pen', 'nautilus.contextMenu.rename'],
+    ['properties', 'info', 'nautilus.contextMenu.properties'],
+    ['delete', 'trash', 'nautilus.contextMenu.delete'],
+  ] as const;
+
+  activate(index: number): void {
+    if (this.selected().size) this.toggle(!this.selected().has(index), index);
+    else this.run('open', index);
+  }
+
+  run(action: LibraryRequest['action'], index?: number): void {
+    const paths = this.matches()
+      .filter(m => (index === undefined ? this.selected().has(m.index) : index === m.index))
+      .map(m => m.row.path);
+    if (!paths.length || (paths.length > 1 && !['copy', 'cut', 'delete'].includes(action))) return;
+    this.openFile.emit({ action, paths });
+    if (action !== 'open' && action !== 'properties') this.dialog.close();
+  }
   readonly cleaned = output<void>();
   readonly selected = signal(new Set<number>());
   readonly previews = signal(false);
@@ -56,7 +100,15 @@ export class MobileLibraryComponent implements OnInit, OnDestroy {
   readonly matches = computed(() => {
     const query = this.filter().trim().toLowerCase();
     const rows = this.indexedRows();
-    return query ? rows.filter(({ row }) => row.path.toLowerCase().includes(query)) : rows;
+    const visible = query ? rows.filter(({ row }) => row.path.toLowerCase().includes(query)) : rows;
+    if (this.sort() === 'size') return [...visible].sort((a, b) => b.row.size - a.row.size);
+    if (this.sort() === 'name')
+      return [...visible].sort((a, b) =>
+        a.row.path
+          .slice(a.row.path.lastIndexOf('/') + 1)
+          .localeCompare(b.row.path.slice(b.row.path.lastIndexOf('/') + 1))
+      );
+    return visible;
   });
   readonly allSelected = computed(
     () =>

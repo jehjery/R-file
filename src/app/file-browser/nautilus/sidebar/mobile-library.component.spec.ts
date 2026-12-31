@@ -34,6 +34,48 @@ describe(MobileLibraryComponent.name, () => {
     vi.useRealTimers();
   });
 
+  it('keeps selections on the right files when sorted and sends one batch', () => {
+    TestBed.inject(MAT_DIALOG_DATA).kind = 'photos';
+    bridge.storageResult.mockReturnValue(
+      JSON.stringify({
+        rows: [
+          { path: 'Camera/z.jpg', size: 1 },
+          { path: 'Pictures/a.jpg', size: 2 },
+        ],
+        more: false,
+      })
+    );
+    const fixture = TestBed.createComponent(MobileLibraryComponent);
+    fixture.detectChanges();
+    const view = fixture.componentInstance;
+    const open = vi.fn();
+    view.openFile.subscribe(open);
+    const first = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.library-item'
+    );
+    first?.dispatchEvent(
+      Object.assign(new MouseEvent('pointerdown'), { pointerType: 'touch', isPrimary: true })
+    );
+    vi.advanceTimersByTime(500);
+    expect(view.selected()).toEqual(new Set([0]));
+    view.grid.set(true);
+    view.sort.set('name');
+    fixture.detectChanges();
+    expect(view.matches()[0].row.path).toBe('Pictures/a.jpg');
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.tiles .library-item')
+      ?.click();
+    expect(view.selected().size).toBe(2);
+    view.run('rename');
+    expect(open).not.toHaveBeenCalled();
+    view.run('copy');
+    expect(open).toHaveBeenCalledWith({
+      action: 'copy',
+      paths: ['Pictures/a.jpg', 'Camera/z.jpg'],
+    });
+    expect(dialog.close).toHaveBeenCalledOnce();
+  });
+
   it('opens the chosen results directly and returns to the sidebar on back', () => {
     TestBed.inject(MAT_DIALOG_DATA).kind = 'recent';
     const fixture = TestBed.createComponent(MobileLibraryComponent);
@@ -45,7 +87,7 @@ describe(MobileLibraryComponent.name, () => {
     fixture.componentInstance.openFile.subscribe(open);
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('.library-links button')?.click();
-    expect(open).toHaveBeenCalledWith('downloads');
+    expect(open).toHaveBeenCalledWith({ action: 'open', paths: ['downloads'] });
     expect(dialog.close).not.toHaveBeenCalled();
     el.querySelector<HTMLButtonElement>('footer button:last-child')?.click();
     expect(bridge.browseStorage).toHaveBeenLastCalledWith('recent', 1);

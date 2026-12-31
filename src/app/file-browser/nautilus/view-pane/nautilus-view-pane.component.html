@@ -6,6 +6,35 @@
   [class.split-enabled]="isSplitEnabled()"
   (mousedown.self)="switchPane.emit(paneIndex())"
 >
+  @if (firstSelected(); as selectedItem) {
+    <div class="selection-tools">
+      <button
+        class="action-button"
+        [title]="'common.deselectAll' | translate"
+        (click)="choosing.set(false); clearSelection.emit(paneIndex())"
+      >
+        <mat-icon svgIcon="close" />
+      </button>
+      <span appPill size="sm">{{ selection().size }}</span>
+      <button
+        class="action-button ml-auto"
+        [title]="'common.selectAll' | translate"
+        (click)="selectMobilePage()"
+      >
+        <mat-icon svgIcon="check-list" />
+      </button>
+      @if (fileMenu(); as menu) {
+        <button
+          class="action-button"
+          [title]="'common.moreActions' | translate"
+          [cdkMenuTriggerFor]="menu"
+          (cdkMenuOpened)="setContextItem.emit(selectedItem)"
+        >
+          <mat-icon svgIcon="ellipsis-vertical" />
+        </button>
+      }
+    </div>
+  }
   @if (layout() === 'grid') {
     <div
       class="nautilus-grid"
@@ -45,11 +74,13 @@
             class="grid-item"
             [attr.data-item-key]="key"
             [attr.data-item-index]="range().start + $index"
+            [appHoldSelect]="isMobile() && isMultiSelectEnabled() && isItemSelectable()(item.entry)"
+            (held)="toggleMobileItem(item)"
             (pointerdown)="onItemPointerDown($event, item)"
             (pointerup)="onItemPointerUp($event)"
             (click)="onItemClick($event, item, range().start + $index)"
             (keydown.enter)="onItemKeydown($event, item)"
-            (dblclick)="navigateTo.emit(item)"
+            (dblclick)="!isMobile() && navigateTo.emit(item)"
             [cdkContextMenuTriggerFor]="fileMenu()"
             [cdkContextMenuTriggerData]="{ $implicit: item }"
             (cdkContextMenuOpened)="setContextItem.emit(item)"
@@ -276,12 +307,14 @@
           [attr.data-item-key]="getItemKey(item)"
           [attr.data-item-index]="range().start + i"
           [attr.aria-rowindex]="range().start + i + 2"
+          [appHoldSelect]="isMobile() && isMultiSelectEnabled() && isItemSelectable()(item.entry)"
+          (held)="toggleMobileItem(item)"
           (pointerdown)="onItemPointerDown($event, item)"
           (pointerup)="onItemPointerUp($event)"
           (click)="onItemClick($event, item, range().start + i)"
           (keydown.enter)="onItemKeydown($event, item)"
           tabindex="0"
-          (dblclick)="navigateTo.emit(item)"
+          (dblclick)="!isMobile() && navigateTo.emit(item)"
           [cdkContextMenuTriggerFor]="fileMenu()"
           [cdkContextMenuTriggerData]="{ $implicit: item }"
           (cdkContextMenuOpened)="setContextItem.emit(item)"

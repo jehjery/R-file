@@ -119,6 +119,63 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(['list', 'grid'] as const)(
+    'holds to select then toggles without opening in %s',
+    layout => {
+      vi.useFakeTimers();
+      try {
+        fixture.componentRef.setInput('layout', layout);
+        fixture.componentRef.setInput('isMobile', true);
+        fixture.componentRef.setInput('files', generateItems(3));
+        component.updateSelection.subscribe(selection =>
+          fixture.componentRef.setInput('selection', selection)
+        );
+        const open = vi.fn();
+        component.itemClick.subscribe(open);
+        fixture.detectChanges();
+        const rows = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+          '[data-item-key]'
+        );
+        const press = (type: string, x = 0): boolean =>
+          rows[0].dispatchEvent(
+            Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, cancelable: true }), {
+              pointerType: 'touch',
+              isPrimary: true,
+            })
+          );
+        press('pointerdown');
+        press('pointermove', 12);
+        vi.advanceTimersByTime(500);
+        expect(component.selection().size).toBe(0);
+        press('pointerdown');
+        press('pointercancel');
+        vi.advanceTimersByTime(500);
+        expect(component.selection().size).toBe(0);
+        press('pointerdown');
+        vi.advanceTimersByTime(460);
+        fixture.detectChanges();
+        expect(press('contextmenu')).toBe(false);
+        press('pointerup');
+        rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(component.selection().size).toBe(1);
+        rows[1].click();
+        fixture.detectChanges();
+        expect(component.selection().size).toBe(2);
+        rows[1].click();
+        fixture.detectChanges();
+        expect(component.selection().size).toBe(1);
+        expect(open).not.toHaveBeenCalled();
+        rows[0].click();
+        fixture.detectChanges();
+        expect(component.selection().size).toBe(0);
+        rows[2].click();
+        expect(open).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it.each(['list', 'grid'] as const)('selects by click and moves keyboard focus in %s', layout => {
     fixture.componentRef.setInput('layout', layout);
     fixture.componentRef.setInput('files', generateItems(7));

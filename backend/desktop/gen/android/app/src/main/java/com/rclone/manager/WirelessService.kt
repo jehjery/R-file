@@ -148,7 +148,7 @@ class WirelessService : Service() {
     return START_NOT_STICKY
   }
 
-  // Deliver only to our own foreground window when Android hasn't bound Accessibility.
+  // Deliver once to the focused R-file window. Accessibility handles other windows only.
   private fun dispatchTouch(msg: JSONObject) {
     val x = msg.optDouble("x")
     val y = msg.optDouble("y")
@@ -156,12 +156,22 @@ class WirelessService : Service() {
     val v = msg.optDouble("v")
     if (!validTouch(x, y, u, v)) return
     val duration = msg.optLong("ms").coerceIn(65, 1300)
-    val service = WirelessGestures.active
-    if (service != null) return service.touch(x, y, u, v, duration, display?.capturedSize ?: return)
-    val host = MainActivity.foregroundHost() ?: return
-    val view = host.window.decorView
     val lock = getSystemService(android.app.KeyguardManager::class.java)
-    if (!host.hasWindowFocus() || lock.isKeyguardLocked || !view.isShown) return
+    if (lock.isKeyguardLocked) return
+    val size = display?.capturedSize ?: return
+    val host = MainActivity.foregroundHost()
+    if (host == null || !useWindowTouch(host.hasWindowFocus(), host.window.decorView.isShown, host.isInMultiWindowMode)) {
+      WirelessGestures.active?.touch(x, y, u, v, duration, size)
+      return
+    }
+    val view = host.window.decorView
+    val offset = IntArray(2)
+    view.getLocationOnScreen(offset)
+    val startX = touchPixel(x, size.first) - offset[0]
+    val startY = touchPixel(y, size.second) - offset[1]
+    val endX = touchPixel(u, size.first) - offset[0]
+    val endY = touchPixel(v, size.second) - offset[1]
+    if (startX < 0 || startY < 0 || startX >= view.width || startY >= view.height) return
     val sequence = ++inputSequence
     val down = android.os.SystemClock.uptimeMillis()
     val swipe = x != u || y != v
@@ -170,15 +180,15 @@ class WirelessService : Service() {
       val now = android.os.SystemClock.uptimeMillis()
       val fraction = ((now - down).toDouble() / duration).coerceIn(0.0, 1.0)
       val action = when {
-        stopped.get() || display == null || lock.isKeyguardLocked || !view.isShown ||
+        stopped.get() || display?.capturedSize != size || lock.isKeyguardLocked || !view.isShown ||
           !host.hasWindowFocus() || MainActivity.foregroundHost() !== host -> android.view.MotionEvent.ACTION_CANCEL
         first -> android.view.MotionEvent.ACTION_DOWN
         fraction >= 1 -> android.view.MotionEvent.ACTION_UP
         else -> android.view.MotionEvent.ACTION_MOVE
       }
       val event = android.view.MotionEvent.obtain(down, now, action,
-        ((x + (u-x)*fraction)*(view.width-1)).toFloat(),
-        ((y + (v-y)*fraction)*(view.height-1)).toFloat(), 0)
+        (startX + (endX - startX) * fraction).toFloat(),
+        (startY + (endY - startY) * fraction).toFloat(), 0)
       event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
       try { host.dispatchTouchEvent(event) } finally { event.recycle() }
       if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE)

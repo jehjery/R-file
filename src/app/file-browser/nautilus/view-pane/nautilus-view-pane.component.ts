@@ -34,6 +34,7 @@ import { NautilusDragDropService } from 'src/app/services/ui/nautilus-drag-drop.
 import { Entry, FileBrowserItem, fileBrowserItemKey } from '@app/types';
 import { generatePrefixedId, getShareInfo } from 'src/app/shared/utils';
 
+import { HoldSelectDirective } from '../hold-select.directive';
 import { PillDirective } from '../../../shared/directives/pill.directive';
 export function shouldDragOutside(
   event: Pick<PointerEvent, 'buttons' | 'altKey' | 'clientX' | 'clientY'>,
@@ -54,6 +55,7 @@ export function shouldDragOutside(
   selector: 'app-nautilus-view-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    HoldSelectDirective,
     NgTemplateOutlet,
     MatIconModule,
     MatButtonModule,
@@ -345,6 +347,13 @@ export class NautilusViewPaneComponent implements OnDestroy {
       });
     });
     effect(() => {
+      this.directoryKey();
+      this.choosing.set(false);
+    });
+    effect(() => {
+      if (!this.selection().size) this.choosing.set(false);
+    });
+    effect(() => {
       const dirKey = this.directoryKey();
       const sort = `${this.sortKey()}:${this.sortDirection()}`;
       const resetKey = `${dirKey}|${sort}|${this.layout()}`;
@@ -532,7 +541,32 @@ export class NautilusViewPaneComponent implements OnDestroy {
     window.addEventListener('blur', this._onWindowPointerCancel);
   }
 
+  protected readonly choosing = signal(false);
+  protected readonly firstSelected = computed(() =>
+    this.choosing() && this.isMobile()
+      ? this.files().find(item => this.selection().has(this.getItemKey(item)))
+      : undefined
+  );
+
+  protected selectMobilePage(): void {
+    this.updateSelection.emit(new Set(this.files().map(item => this.getItemKey(item))));
+  }
+
+  protected toggleMobileItem(item: FileBrowserItem): void {
+    const next = new Set(this.firstSelected() ? this.selection() : []);
+    const key = this.getItemKey(item);
+    if (!next.delete(key)) next.add(key);
+    this.choosing.set(next.size > 0);
+    this.switchPane.emit(this.paneIndex());
+    this.updateSelection.emit(next);
+  }
+
   protected onItemClick(event: MouseEvent, item: FileBrowserItem, index: number): void {
+    if (this.firstSelected()) {
+      event.stopPropagation();
+      this.toggleMobileItem(item);
+      return;
+    }
     if (this._ignoreNextItemClick) {
       event.stopPropagation();
       event.preventDefault();

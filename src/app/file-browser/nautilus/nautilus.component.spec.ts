@@ -38,6 +38,33 @@ describe('Nautilus folder navigation', () => {
     meta: { remote: root.name, isLocal: root.isLocal },
   });
 
+  it('copies library items by full relative path and rejects invalid or missing entries', async () => {
+    const copyItems = vi.fn();
+    const getStat = vi.fn().mockResolvedValue({ item: { IsDir: false } });
+    const host = {
+      ...context,
+      isPickerMode: () => false,
+      pathService: {
+        normalizeExplorerRoot: () => '/storage',
+        normalizeRemoteName: () => '/storage',
+      },
+      fileOps: { copyItems },
+      searchOps: { getStat },
+    } as unknown as NautilusComponent;
+    const run = NautilusComponent.prototype['openLibraryFile'].bind(host);
+    const paths = ['Camera/Ảnh.jpg', 'Download/Ảnh.jpg'];
+    await run({ root: roots[1], action: 'copy', paths });
+    expect(copyItems.mock.calls[0][0].map((item: FileBrowserItem) => item.entry.Path)).toEqual(
+      paths
+    );
+    await run({ root: roots[1], action: 'copy', paths: ['../x'] });
+    await run({ root: roots[1], action: 'copy', paths: [] });
+    expect(getStat).toHaveBeenCalledTimes(2);
+    getStat.mockResolvedValueOnce({ item: null });
+    await run({ root: roots[1], action: 'copy', paths });
+    expect(copyItems).toHaveBeenCalledOnce();
+  });
+
   it('keeps the first five visible items in stable pane order for every tab sort', () => {
     const items = ['.dir', 'Tệp 20', 'Tệp 2', 'Tệp 1', '.x', 'a', 'b', 'c', 'd', 'e', 'Tệp 1'].map(
       (Name, index) => {
