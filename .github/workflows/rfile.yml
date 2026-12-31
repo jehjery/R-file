@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/fix/android-0.3.45-touch-library' && github.event_name == 'workflow_dispatch' && !inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -82,10 +82,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: Windows
-            runner: windows-2025
-          - platform: Ubuntu
-            runner: ubuntu-24.04
           - platform: Android
             runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
@@ -190,6 +186,7 @@ jobs:
           export NDK_HOME="$ANDROID_HOME/ndk/26.1.10909125"
           export ANDROID_NDK_HOME="$NDK_HOME"
           npm ci --no-audit --no-fund
+          test "$VERSION" = "0.3.45"
           npm run tauri android build -- --target aarch64 --apk --features mobile -- --no-default-features
           (cd backend/desktop/gen/android && ./gradlew :app:testArm64ReleaseUnitTest -x rustBuildArm64Release)
           apk=$(find backend/desktop/gen/android/app/build/outputs/apk -name '*release*.apk' -print -quit)
@@ -215,6 +212,7 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
           grep -Fi 'e7b73494ea7c5634dad5be1a63623d8bdbb5f294f9c5d4e1854df7897d6b52b7' "$RUNNER_TEMP/cert"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
+          grep -F "versionCode='346000'" "$RUNNER_TEMP/info"
           grep -F "versionName='$VERSION'" "$RUNNER_TEMP/info"
       - uses: actions/upload-artifact@v7
         with:
@@ -226,31 +224,3 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
-
-  memory:
-    needs: [check, package]
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/ubuntu-memory.yml
-
-  release:
-    needs: [check, package, memory]
-    if: needs.check.outputs.publish == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: installer-*
-          merge-multiple: true
-          path: installers
-      - working-directory: installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          files=("R-file-$VERSION-windows-x64-setup.exe" "R-file-$VERSION-ubuntu-amd64.deb" "R-file-$VERSION-android-arm64.apk")
-          sha256sum "${files[@]}" > SHA256SUMS.txt
-          gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "R-file $VERSION" --generate-notes --latest
