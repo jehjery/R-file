@@ -232,11 +232,11 @@
         [fileMenu]="menu"
         (setContextItem)="context($event)"
         (updateSelection)="selection.set($event)"
-        (itemClick)="select($event.item, $event.event)"
+        (itemClick)="select($event.item, $event.event, $event.index)"
         (clearSelection)="selection.set(empty)"
         (navigateTo)="activate($event)"
         (itemKeydown)="activate($event.item)"
-        (itemNavigation)="select($event.item, $event.event)"
+        (itemNavigation)="select($event.item, $event.event, $event.index)"
         (toggleSort)="settings.toggleSort($event)"
         (refresh)="load()"
       />

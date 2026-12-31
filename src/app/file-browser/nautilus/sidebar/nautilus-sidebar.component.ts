@@ -718,10 +718,11 @@ export class NautilusSidebarComponent implements OnDestroy {
         ? await portable()?.('list', id, volume ? [volume, ...parts] : parts)
         : await bridge?.wire?.('list', parts, session);
       if (!rows) throw Error();
+      const order = new Intl.Collator(undefined, { numeric: true });
       const folders = rows
         .filter(r => r.dir)
         .map(r => r.name)
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        .sort(order.compare);
       this.phoneBranches.update(m =>
         m.get(key) === pending ? new Map(m).set(key, { folders }) : m
       );
@@ -1005,6 +1006,25 @@ export class NautilusSidebarComponent implements OnDestroy {
       });
     });
 
+    effect(() => {
+      const roots = this.phoneRoots();
+      untracked(() => {
+        const connected = (key: string): boolean => {
+          const { session, id, volume } = JSON.parse(key) as PhoneLocation;
+          return roots.some(root =>
+            id
+              ? root.device?.id === id && root.device.volume === volume
+              : !root.device && root.session === session
+          );
+        };
+        const active = this.activePhoneKey();
+        if (active && !connected(active)) this.activePhoneKey.set('');
+        const branches = this.phoneBranches();
+        if (!branches.size) return;
+        const kept = new Map([...branches].filter(([key]) => connected(key)));
+        if (kept.size !== branches.size) this.phoneBranches.set(kept);
+      });
+    });
     effect(() => {
       const roots = [...this.displayLocalDrives(), ...this.displayCloudRemotes()];
       const phones = this.linkedPhones();

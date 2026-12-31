@@ -264,11 +264,7 @@ export class NautilusComponent implements OnInit {
     this.tabSvc.tabs().map(tab => ({
       id: tab.id,
       title: tab.title,
-      files: this._sortFiles(
-        tab.left
-          .rawFiles()
-          .filter(item => this.settings.showHidden() || !item.entry.Name.startsWith('.'))
-      ).slice(0, 5),
+      files: this._sortFiles(tab.left.rawFiles(), true),
     }))
   );
 
@@ -318,7 +314,7 @@ export class NautilusComponent implements OnInit {
     if (count === 0) return null;
 
     const allFiles = this.tabSvc.activePaneIndex() === 0 ? this.files() : this.filesRight();
-    const selected = allFiles.filter(item => selectedPaths.has(this.getItemKey(item)));
+    const selected = this.selectionSvc.getSelectedItemsList(allFiles);
 
     if (count === 1) {
       const item = selected[0];
@@ -1396,28 +1392,12 @@ export class NautilusComponent implements OnInit {
     return this._sortFiles(files);
   }
 
-  private _sortFiles(files: FileBrowserItem[]): FileBrowserItem[] {
-    const list = [...files];
+  private _sortFiles(files: FileBrowserItem[], preview = false): FileBrowserItem[] {
     const sort = this.settings.sortColumn();
     const multiplier = this.settings.sortAscending() ? 1 : -1;
-
-    if (sort === 'modified') {
-      const timeMap = new Map<string, number>();
-      for (const item of list) {
-        timeMap.set(this.getItemKey(item), Date.parse(item.entry.ModTime) || 0);
-      }
-      return list.sort((a, b) => {
-        if (a.entry.IsDir !== b.entry.IsDir) return a.entry.IsDir ? -1 : 1;
-        const aHidden = a.entry.Name.startsWith('.');
-        const bHidden = b.entry.Name.startsWith('.');
-        if (aHidden !== bHidden) return aHidden ? 1 : -1;
-        const aTime = timeMap.get(this.getItemKey(a)) ?? 0;
-        const bTime = timeMap.get(this.getItemKey(b)) ?? 0;
-        return (aTime - bTime) * multiplier;
-      });
-    }
-
-    return list.sort((a, b) => {
+    // Only a full date sort needs an index. Never rebuild remote path keys in the comparator.
+    const times = sort === 'modified' && !preview ? new Map<FileBrowserItem, number>() : null;
+    const compare = (a: FileBrowserItem, b: FileBrowserItem): number => {
       if (a.entry.IsDir !== b.entry.IsDir) return a.entry.IsDir ? -1 : 1;
       const aHidden = a.entry.Name.startsWith('.');
       const bHidden = b.entry.Name.startsWith('.');
@@ -1428,10 +1408,35 @@ export class NautilusComponent implements OnInit {
           return this.nameOrder.compare(a.entry.Name, b.entry.Name) * multiplier;
         case 'size':
           return (a.entry.Size - b.entry.Size) * multiplier;
+        case 'modified': {
+          const aTime = times?.get(a) ?? (Date.parse(a.entry.ModTime) || 0);
+          const bTime = times?.get(b) ?? (Date.parse(b.entry.ModTime) || 0);
+          return (aTime - bTime) * multiplier;
+        }
         default:
           return 0;
       }
-    });
+    };
+    if (!preview) {
+      if (times) {
+        for (const item of files) times.set(item, Date.parse(item.entry.ModTime) || 0);
+      }
+      return [...files].sort(compare);
+    }
+
+    // Tab cards only display five entries. Insert after equal entries to preserve stable order.
+    const first: FileBrowserItem[] = [];
+    const showHidden = this.settings.showHidden();
+    for (const item of files) {
+      if (!showHidden && item.entry.Name.startsWith('.')) continue;
+      let pos = first.length;
+      while (pos && compare(item, first[pos - 1]) < 0) pos--;
+      if (pos < 5) {
+        first.splice(pos, 0, item);
+        if (first.length > 5) first.pop();
+      }
+    }
+    return first;
   }
 
   protected async toggleSendToRegistration(): Promise<void> {

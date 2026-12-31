@@ -87,6 +87,7 @@ class WirelessService : Service() {
             if (stopped.get()) return@execute
             send(JSONObject().put("type","hello").put("secret",pair.secret).put("name",Settings.Global.getString(contentResolver,Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL)
               .put("liveFiles", root != null).put("syncWatch", root != null)
+              .put("rangeRead", root != null)
               .put("localPaste", root != null).put("sizes", root != null).put("manual",true).withControl()
               .put("folder",if (root == Environment.getExternalStorageDirectory().canonicalFile) "/" else root?.name ?: ""))
             val reader = tls.inputStream.bufferedReader()

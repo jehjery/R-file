@@ -271,7 +271,10 @@ it('selects a range, toggles a row, preserves a right-click group and clears it'
     const c = fixture.componentInstance;
     await c.load();
     const [a, b, d] = c.files();
-    c.select(a);
+    c.select(b, new MouseEvent('click'), 1);
+    expect(c.chosen()).toEqual([b]);
+    c.select(a, new MouseEvent('click'), 2);
+    expect(c.selected()).toBe(a);
     c.select(d, new MouseEvent('click', { shiftKey: true }));
     expect(c.chosen().length).toBe(3);
     c.select(b, new MouseEvent('click', { ctrlKey: true }));
@@ -288,6 +291,8 @@ it('selects a range, toggles a row, preserves a right-click group and clears it'
     expect(batchPhoneNames([], files, 'X')).toEqual([]);
     c.context(null);
     expect(c.chosen().length).toBe(0);
+    c.select(d, new MouseEvent('click', { shiftKey: true }), 2);
+    expect(c.chosen()).toEqual([d]);
     fixture.destroy();
   } finally {
     vi.unstubAllGlobals();

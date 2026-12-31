@@ -83,6 +83,56 @@ describe('NautilusSidebarComponent', () => {
     fixture = createSidebar();
   });
 
+  it('orders phone folders numerically and skips files when expanding the tree', async () => {
+    const wire = vi.fn().mockResolvedValue([
+      { name: 'Tệp 10', dir: true },
+      { name: 'file.txt', dir: false },
+      { name: 'Tệp 2', dir: true },
+    ]);
+    vi.stubGlobal('treeFiles', { wire });
+    try {
+      const sidebar = fixture.componentInstance;
+      const key = sidebar.phoneKey('usb', null, ['Download']);
+      await sidebar.togglePhone(key);
+      expect(sidebar.phoneBranches().get(key)?.folders).toEqual(['Tệp 2', 'Tệp 10']);
+      await sidebar.togglePhone(key);
+      expect(sidebar.phoneBranches().has(key)).toBe(false);
+      expect(wire).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('releases only disconnected phone branches and ignores late replies from a removed session', async () => {
+    const a = { id: 'A', name: 'Redmi', transport: 'qr' };
+    const b = { id: 'B', name: 'Redmi', transport: 'qr' };
+    const device = { id: 'c', volume: 'Internal', name: 'Redmi', total: 50, free: 20 };
+    const wire = vi.fn().mockResolvedValue([{ name: 'late', dir: true }]);
+    vi.stubGlobal('treeFiles', { wire });
+    try {
+      const sidebar = fixture.componentInstance;
+      fixture.componentRef.setInput('linkedPhones', [a, b]);
+      sidebar.portableVolumes.set([device]);
+      fixture.detectChanges();
+      for (const session of ['B', 'A']) {
+        sidebar.updatePhoneBranch({ location: { session, parts: [] }, folders: ['Thư mục'] });
+      }
+      const pending = sidebar.togglePhone(sidebar.phoneKey('A', null, ['Thư mục']));
+      const mtp = sidebar.phoneKey('', device, []);
+      sidebar.phoneBranches.update(m => new Map(m).set(mtp, { folders: ['DCIM'] }));
+      fixture.componentRef.setInput('linkedPhones', [b]);
+      fixture.detectChanges();
+      expect(sidebar.activePhoneKey()).toBe('');
+      await pending;
+      expect([...sidebar.phoneBranches().keys()]).toEqual([sidebar.phoneKey('B', null, []), mtp]);
+      sidebar.portableVolumes.set([]);
+      fixture.detectChanges();
+      expect([...sidebar.phoneBranches().keys()]).toEqual([sidebar.phoneKey('B', null, [])]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   function createSidebar(): ComponentFixture<NautilusSidebarComponent> {
     const fixture = TestBed.createComponent(NautilusSidebarComponent);
     fixture.componentRef.setInput('isMobile', false);

@@ -112,6 +112,23 @@ describe('NautilusSelectionService', () => {
     expect(service.getSelectedItemsList([])).toEqual([]);
   });
 
+  it('skips unrelated rows on ordinary clicks and validates the index after a reorder or refresh', () => {
+    const files = [folderItem, fileItem, imageItem];
+    const click = new MouseEvent('click');
+    service.handleItemClick(fileItem, click, 1, 0, files);
+    const read = vi.spyOn(files, 'findIndex');
+    service.handleItemClick(imageItem, click, 2, 0, files);
+    expect(read).not.toHaveBeenCalled();
+    const find = vi.spyOn(files, 'find');
+    expect(service.getSelectedItemsList(files)).toEqual([imageItem]);
+    expect(find).not.toHaveBeenCalled();
+    const changed = { ...imageItem, entry: { ...imageItem.entry, Size: 1 } };
+    expect(service.getSelectedItemsList([changed, folderItem, fileItem])).toEqual([changed]);
+    expect(service.getSelectedItemsList([folderItem])).toEqual([]);
+    service.clearSelection();
+    expect(service.getSelectedItemsList(files)).toEqual([]);
+  });
+
   describe('isItemSelectable', () => {
     it('returns true for all items when file picker is closed', () => {
       pickerStateSignal.set({ isOpen: false });

@@ -506,9 +506,11 @@ export class NautilusViewPaneComponent implements OnDestroy {
     event.stopPropagation();
 
     const itemKey = this.getItemKey(item);
-    const items = this.selection().has(itemKey)
-      ? this.files().filter(f => this.selection().has(this.getItemKey(f)))
-      : [item];
+    const selection = this.selection();
+    const items =
+      selection.size > 1 && selection.has(itemKey)
+        ? this.files().filter(f => selection.has(this.getItemKey(f)))
+        : [item];
 
     const itemEl = event.currentTarget as HTMLElement;
     const svgIcon = itemEl.querySelector<SVGElement>('mat-icon:not(.cut-icon) svg') ?? null;

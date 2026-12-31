@@ -95,6 +95,24 @@ internal fun sharedBytes(folder: File): Long {
   return total
 }
 
+// Bound each read even for a stale or malformed request. A preview must not
+// splice chunks of a replacement file into a response already in progress.
+internal fun readSharedRange(
+  file: File, offset: Long, count: Long = 196608, size: Long? = null, time: Long? = null
+): ByteArray {
+  require(file.isFile && count in 1..196608L)
+  return RandomAccessFile(file, "r").use { input ->
+    val length = input.length()
+    require(offset in 0..length)
+    if (size != null) require(length == size && file.lastModified() == time && count <= length - offset)
+    val bytes = ByteArray(minOf(count, length - offset).toInt())
+    input.seek(offset)
+    input.readFully(bytes)
+    if (size != null) require(input.length() == size && file.lastModified() == time)
+    bytes
+  }
+}
+
 private fun listing(folder: File): JSONArray {
   val rows = JSONArray()
   sharedEntries(folder).forEach { item ->
@@ -107,7 +125,7 @@ private fun listing(folder: File): JSONArray {
 // Android may reuse a watch descriptor for the same directory. Keep a single
 // observer per folder even when it is both visible and synchronized.
 internal class FolderChanges<T>(
-  private val start: (File, () -> Unit) -> T,
+  private val start: (File, (String?) -> Unit) -> T,
   private val stop: (T) -> Unit
 ) : Closeable {
   private val watches = mutableMapOf<File, T>()
@@ -115,12 +133,19 @@ internal class FolderChanges<T>(
   private var visible: File? = null
   private var refresh: (() -> Unit)? = null
   private var dirty = true
+  private var changed: MutableSet<File>? = mutableSetOf()
 
   private fun observe(folder: File) {
     watches.getOrPut(folder) {
-      start(folder) {
+      start(folder) { name ->
         val callback = synchronized(this) {
-          if (folder in synced) dirty = true
+          if (folder in synced) {
+            dirty = true
+            // Bound pending hints even when the desktop sleeps during a bulk edit.
+            changed?.let { paths ->
+              if (name == null || (paths.add(File(folder, name)) && paths.size > 256)) changed = null
+            }
+          }
           if (folder == visible) refresh else null
         }
         callback?.invoke()
@@ -151,10 +176,13 @@ internal class FolderChanges<T>(
 
   @Synchronized fun unchanged() = !dirty && synced.isNotEmpty()
 
-  @Synchronized fun reset() {
+  @Synchronized fun reset(): Set<File>? {
+    val previous = changed
+    changed = mutableSetOf()
     for (folder in synced) if (folder != visible) watches.remove(folder)?.let(stop)
     synced.clear()
     dirty = false
+    return previous
   }
 
   override fun close() {
@@ -177,16 +205,16 @@ internal class DirectoryFeed(private val send: (JSONObject) -> Unit) : Closeable
     changes.show(folder) { schedule(root, path, id, ticket) }
   }
 
-  private fun observe(folder: File, changed: () -> Unit): FileObserver {
+  private fun observe(folder: File, changed: (String?) -> Unit): FileObserver {
     val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or FileObserver.ATTRIB or
       FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
     val observer = if (android.os.Build.VERSION.SDK_INT >= 29) {
       object : FileObserver(folder, mask) {
-        override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed() }
+        override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed(name) }
       }
     } else {
       object : FileObserver(folder.path, mask) {
-        override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed() }
+        override fun onEvent(event: Int, name: String?) { if (name?.startsWith('.') != true) changed(name) }
       }
     }
     observer.startWatching()
@@ -248,7 +276,8 @@ internal class WirelessFiles(private val root: File?, private val changes: Folde
     val out=JSONObject()
     if (verb == "syncProbe") return out.put("unchanged", changes.unchanged())
     if (verb == "syncReset") {
-      changes.reset()
+      val paths = changes.reset() ?: return out.put("rescan", true)
+      if (paths.isNotEmpty()) out.put("changed", JSONArray(paths.map { it.relativeTo(base).invariantSeparatorsPath }))
       return out
     }
     val file=if(path=="" && verb=="list") base else confinedFile(base,path)
@@ -263,12 +292,15 @@ internal class WirelessFiles(private val root: File?, private val changes: Folde
       "rename" -> renameSharedFile(base,file,data.getString("name"))
       "delete" -> trashSharedFile(base,file)
       "hash" -> out.put("hash",hash(file))
-      "read" -> RandomAccessFile(file,"r").use {
-        val offset=data.getLong("offset")
-        require(offset in 0..it.length())
-        it.seek(offset)
-        val bytes=ByteArray(minOf(it.length()-offset,196608L).toInt())
-        it.readFully(bytes)
+      "stat" -> {
+        require(file.isFile)
+        out.put("size", file.length()).put("time", file.lastModified())
+      }
+      "read" -> {
+        val offset = data.getLong("offset")
+        val bytes = if (data.has("count")) {
+          readSharedRange(file, offset, data.getLong("count"), data.getLong("size"), data.getLong("time"))
+        } else readSharedRange(file, offset)
         out.put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
       }
       "begin" -> {

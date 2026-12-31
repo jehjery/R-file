@@ -152,6 +152,9 @@ jobs:
           test ! -d "$app/vendor/localsend"
           cmp desktop-tree/tree-localsend.mjs "$app/tree-localsend.mjs"
           test -s "$app/web/index.html"
+          cmp desktop-tree/tree-wireless-transfer.mjs "$app/tree-wireless-transfer.mjs"
+          cmp desktop-tree/tree-sync.mjs "$app/tree-sync.mjs"
+          RFILE_TEST_SYNCTHING="$app/vendor/syncthing/syncthing" node --test desktop-tree/tree-sync.spec.mjs
           RFILE_TEST_PHONE_IDENTITY="$app/rfile-lan" node --test desktop-tree/tree-wireless.spec.mjs desktop-tree/tree-usb-link.spec.mjs desktop-tree/phone-preload.spec.mjs
           sudo apt-get update -qq
           node --input-type=module - "$deb" <<'NODE'
@@ -188,6 +191,7 @@ jobs:
           export ANDROID_NDK_HOME="$NDK_HOME"
           npm ci --no-audit --no-fund
           npm run tauri android build -- --target aarch64 --apk --features mobile -- --no-default-features
+          (cd backend/desktop/gen/android && ./gradlew :app:testArm64ReleaseUnitTest -x rustBuildArm64Release)
           apk=$(find backend/desktop/gen/android/app/build/outputs/apk -name '*release*.apk' -print -quit)
           test -s "$apk"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/libs"

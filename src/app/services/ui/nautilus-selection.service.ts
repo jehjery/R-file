@@ -9,6 +9,7 @@ export class NautilusSelectionService {
   private readonly nautilusService = inject(NautilusService);
 
   private lastSelectedKey: Record<0 | 1, string | null> = { 0: null, 1: null };
+  private lastSelectedIndex = [-1, -1];
 
   isItemSelectable(item: Entry): boolean {
     const state = this.nautilusService.filePickerState();
@@ -39,6 +40,14 @@ export class NautilusSelectionService {
 
   getSelectedItemsList(currentFiles: FileBrowserItem[]): FileBrowserItem[] {
     const selection = this.tabSvc.activeSelection();
+    if (!selection.size) return [];
+    if (selection.size === 1) {
+      // A sort, tab switch or refresh can invalidate the last clicked row.
+      const item = currentFiles[this.lastSelectedIndex[this.tabSvc.activePaneIndex()]];
+      if (item && selection.has(fileBrowserItemKey(item))) return [item];
+      const match = currentFiles.find(row => selection.has(fileBrowserItemKey(row)));
+      return match ? [match] : [];
+    }
     return currentFiles.filter((item: FileBrowserItem) => selection.has(fileBrowserItemKey(item)));
   }
 
@@ -66,7 +75,7 @@ export class NautilusSelectionService {
 
     const anchor = this.lastSelectedKey[paneIndex];
     const lastIdx =
-      anchor && currentSel.has(anchor)
+      event.shiftKey && multi && anchor && currentSel.has(anchor)
         ? currentFiles.findIndex(f => fileBrowserItemKey(f) === anchor)
         : -1;
     if (event.shiftKey && lastIdx >= 0 && multi) {
@@ -96,6 +105,7 @@ export class NautilusSelectionService {
       this.lastSelectedKey[paneIndex] = itemKey;
     }
 
+    this.lastSelectedIndex[paneIndex] = index;
     this.tabSvc.syncSelection(newSel, paneIndex);
   }
 

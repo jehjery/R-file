@@ -509,7 +509,7 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(component.selection().size).toBe(0);
   });
 
-  it('drags the entire Redmi selection after the movement threshold and commits on release', () => {
+  it.each([1, 2])('drags %i selected Redmi items after the movement threshold', count => {
     const phone = { session: 'p', parts: ['Download'] };
     const files = ['one.txt', 'two.txt'].map(name => ({
       ...createMockItem(name),
@@ -518,7 +518,8 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     fixture.componentRef.setInput('externalVolume', true);
     fixture.componentRef.setInput('phoneSource', phone);
     fixture.componentRef.setInput('files', files);
-    fixture.componentRef.setInput('selection', new Set(files.map(fileBrowserItemKey)));
+    const selected = files.slice(0, count);
+    fixture.componentRef.setInput('selection', new Set(selected.map(fileBrowserItemKey)));
     fixture.detectChanges();
     const element = fixture.nativeElement.querySelector('.grid-item') as HTMLElement;
     const pointer = (type: string, x: number): MouseEvent =>
@@ -530,7 +531,7 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     expect(mockDragDrop.beginInternalPointerDrag).not.toHaveBeenCalled();
     window.dispatchEvent(pointer('pointermove', 30));
     expect(mockDragDrop.beginInternalPointerDrag).toHaveBeenCalledWith(
-      files,
+      selected,
       0,
       { x: 30, y: 10 },
       mockDragDrop.beginInternalPointerDrag.mock.calls[0]?.[3],

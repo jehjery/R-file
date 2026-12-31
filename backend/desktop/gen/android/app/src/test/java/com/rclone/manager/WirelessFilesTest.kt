@@ -9,8 +9,31 @@ import org.junit.rules.TemporaryFolder
 class WirelessFilesTest {
   @get:Rule val temporary = TemporaryFolder()
 
+  @Test fun previewReadsOnlyRequestedBytesAndDetectsModifiedFiles() {
+    val file = temporary.newFile("Ảnh #1.bin")
+    val data = ByteArray(200000) { it.toByte() }
+    file.writeBytes(data)
+    val size = file.length()
+    val time = file.lastModified()
+    assertArrayEquals(data.copyOfRange(0, 2), readSharedRange(file, 0, 2, size, time))
+    assertArrayEquals(data.takeLast(4).toByteArray(), readSharedRange(file, size - 4, 4, size, time))
+    // Existing desktop clients and full-file transfers keep the original chunk size and EOF.
+    assertEquals(196608, readSharedRange(file, 0).size)
+    assertArrayEquals(data.copyOfRange(196608, data.size), readSharedRange(file, 196608))
+    assertTrue(readSharedRange(file, size).isEmpty())
+    for (count in listOf(-1L, 0L, 196609L, Long.MAX_VALUE)) {
+      assertThrows(IllegalArgumentException::class.java) { readSharedRange(file, 0, count, size, time) }
+    }
+    assertThrows(IllegalArgumentException::class.java) { readSharedRange(file, -1) }
+    assertThrows(IllegalArgumentException::class.java) { readSharedRange(file, size - 1, 2, size, time) }
+    assertThrows(IllegalArgumentException::class.java) { readSharedRange(file, 0, 1, size, time - 1) }
+    assertThrows(IllegalArgumentException::class.java) { readSharedRange(temporary.root, 0) }
+    file.writeText("replaced")
+    assertThrows(IllegalArgumentException::class.java) { readSharedRange(file, 0, 1, size, time) }
+  }
+
   @Test fun sharesObserversAndKeepsChangesUntilNextScan() {
-    val watchers = mutableMapOf<File, () -> Unit>()
+    val watchers = mutableMapOf<File, (String?) -> Unit>()
     val changes = FolderChanges<File>({ file, callback ->
       assertNull(watchers.put(file, callback))
       file
@@ -24,21 +47,25 @@ class WirelessFilesTest {
     changes.track(folder)
     changes.track(child)
     assertTrue(changes.unchanged())
-    watchers.getValue(child)()
+    watchers.getValue(child)("Ảnh.txt")
+    watchers.getValue(child)("Ảnh.txt")
     assertFalse(changes.unchanged())
     assertEquals(0, refreshed)
-    changes.reset()
+    assertEquals(setOf(File(child, "Ảnh.txt")), changes.reset())
     assertEquals(setOf(folder), watchers.keys)
     changes.track(folder)
-    watchers.getValue(folder)()
+    watchers.getValue(folder)(null)
     assertEquals(1, refreshed)
     changes.show(null)
     assertFalse(changes.unchanged())
     assertEquals(1, watchers.size)
-    changes.reset()
+    assertNull(changes.reset())
     repeat(257) { changes.track(File(folder, it.toString())) }
     assertFalse(changes.unchanged())
     assertEquals(256, watchers.size)
+    repeat(257) { watchers.getValue(File(folder, "0"))("file-$it") }
+    assertNull(changes.reset())
+    assertEquals(emptySet<File>(), changes.reset())
     changes.close()
     assertTrue(watchers.isEmpty())
   }

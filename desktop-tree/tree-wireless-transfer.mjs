@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { open, lstat, link, rename, unlink, readdir, mkdir } from 'node:fs/promises';
 import { openPhonePreview } from './tree-phone-preview.mjs';
-import { basename, join, dirname } from 'node:path';
+import { basename, join, dirname, relative, sep } from 'node:path';
 import { createReadStream, watch } from 'node:fs';
 import { cablePhones, openCable } from './tree-usb-link.mjs';
 import { lanAddresses, listenWireless } from './tree-wireless.mjs';
@@ -84,7 +84,8 @@ export async function download(peer, path, file, expected = '', sum) {
 }
 
 function pairKey(local, remote) {
-  return [local.size, local.mtimeMs, remote.size, remote.time].join(':');
+  // Editors may replace the file or restore its timestamp after writing.
+  return [local.ino, local.ctimeMs, local.size, local.mtimeMs, remote.size, remote.time].join(':');
 }
 
 // Only reconcile edits after a common version has been observed in this session.
@@ -117,6 +118,7 @@ export async function reconcile(peer, dir, prefix, state, monitor) {
     checks.push(
       lstat(join(dir, name)).then(info => {
         if (info.isFile() && old.key === pairKey(info, other)) {
+          old.scan = monitor?.scan;
           if (old.conflict) conflict = true;
           names.delete(key);
         }
@@ -167,12 +169,12 @@ export async function reconcile(peer, dir, prefix, state, monitor) {
       else if (old?.sum === right) sum = await upload(peer, file, path, right);
       else {
         // Keep the last common version, never either side of a conflict.
-        state.set(path, { key, sum: old?.sum, conflict: true });
+        state.set(path, { key, sum: old?.sum, conflict: true, scan: monitor?.scan });
         conflict = true;
         continue;
       }
     }
-    state.set(path, { key, sum });
+    state.set(path, { key, sum, scan: monitor?.scan });
   }
   return conflict;
 }
@@ -201,6 +203,7 @@ export function phoneSync(link, dir, path, supported, watchFolder = watch) {
     dirty = true;
   };
   const monitor = {
+    scan: 0,
     observe(folder) {
       if (!supported || dirty) return false;
       if (++directories > 256) {
@@ -211,7 +214,14 @@ export function phoneSync(link, dir, path, supported, watchFolder = watch) {
       // On Linux a recursive watch would crawl the tree a second time.
       if (recursive && watchers.length) return true;
       try {
-        const watcher = watchFolder(folder, { persistent: false, recursive }, changed);
+        const base = relative(dir, folder);
+        const watcher = watchFolder(folder, { persistent: false, recursive }, (_, name) => {
+          changed();
+          if (typeof name !== 'string' || !name) return;
+          const child = join(base, name).split(sep).join('/');
+          const entry = state.get(path ? path + '/' + child : child);
+          if (entry) entry.key = null;
+        });
         watcher.on('error', changed);
         watchers.push(watcher);
         return true;
@@ -242,11 +252,27 @@ export function phoneSync(link, dir, path, supported, watchFolder = watch) {
       }
       release();
       deadline = 0;
-      if (supported) await peer.file('syncReset', '');
+      if (supported) {
+        // The phone reports writes even when both metadata fields are unchanged.
+        // Invalidate the fast path only. The last shared digest still guards writes.
+        const hints = await peer.file('syncReset', '');
+        if (hints?.rescan === true) {
+          for (const entry of state.values()) entry.key = null;
+        } else if (Array.isArray(hints?.changed)) {
+          for (const name of hints.changed) {
+            const entry = state.get(name);
+            if (entry) entry.key = null;
+          }
+        }
+      }
       directories = 0;
       dirty = false;
+      monitor.scan++;
       conflict = await reconcile(peer, dir, path, state, monitor);
       if (peer.closed) throw Error('Disconnected');
+      // A path removed on both sides or replaced by a directory no longer
+      // has a common ancestor. Do not carry its old digest into a later edit.
+      for (const [name, entry] of state) if (entry.scan !== monitor.scan) state.delete(name);
       if (!supported && watchers.length) {
         release();
         await peer.file('syncReset', '');

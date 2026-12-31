@@ -1,7 +1,7 @@
 import { pastePhone } from './tree-phone-paste.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, readdir, rm, utimes } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -47,6 +47,7 @@ async function joinDevice(t, peer, control, valid = true, liveFiles = false) {
       manual: control,
       liveFiles,
       syncWatch: liveFiles,
+      rangeRead: liveFiles,
       folder: liveFiles ? '/' : '',
     }) + '\n'
   );
@@ -351,6 +352,76 @@ test('idle phone sync skips scans, survives missing events and preserves conflic
   await assert.rejects(sync.tick(), /Disconnected/);
 });
 
+test('same-length changes with preserved times still sync both ways without rehashing siblings', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-stamps-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const remote = phone();
+  const hashes = [];
+  const changed = [];
+  let notify;
+  const sync = phoneSync(
+    {
+      async file(action, path, options) {
+        if (action === 'syncReset') return { changed: changed.splice(0) };
+        if (action === 'syncProbe') return { unchanged: !changed.length };
+        if (action === 'hash') hashes.push(path);
+        return remote.file(action, path, options);
+      },
+    },
+    dir,
+    '',
+    true,
+    (_folder, _options, callback) => {
+      notify = callback;
+      return Object.assign(new EventEmitter(), { close() {} });
+    }
+  );
+  t.after(() => sync.close());
+  const file = join(dir, 'Ảnh.txt');
+  const stamp = 1700000000;
+  await writeFile(file, 'base');
+  await utimes(file, stamp, stamp);
+  await writeFile(join(dir, 'stable'), 'same');
+  remote.set('Ảnh.txt', 'base');
+  remote.set('stable', 'same');
+  await sync.tick();
+  hashes.length = 0;
+  remote.rows.get('Ảnh.txt').data = Buffer.from('from');
+  changed.push('Ảnh.txt');
+  assert.equal((await sync.tick()).conflict, false);
+  assert.equal(await readFile(file, 'utf8'), 'from');
+  assert.deepEqual(hashes, ['Ảnh.txt']);
+  await utimes(file, stamp, stamp);
+  changed.push('Ảnh.txt');
+  await sync.tick();
+  await writeFile(file, 'desk');
+  await utimes(file, stamp, stamp);
+  notify('change', 'Ảnh.txt');
+  assert.equal((await sync.tick()).conflict, false);
+  assert.equal(remote.rows.get('Ảnh.txt').data.toString(), 'desk');
+  assert.ok(!hashes.includes('stable'));
+});
+
+test('reusing a deleted name on both devices never authorizes an overwrite', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'rf-reuse-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'note');
+  const remote = phone();
+  const sync = phoneSync(remote, dir, '', false);
+  await writeFile(file, 'original');
+  remote.set('note', 'original');
+  await sync.tick();
+  await rm(file);
+  remote.rows.clear();
+  await sync.tick();
+  await writeFile(file, 'original');
+  remote.set('note', 'new on phone');
+  assert.equal((await sync.tick()).conflict, true);
+  assert.equal(await readFile(file, 'utf8'), 'original');
+  assert.equal(remote.rows.get('note').data.toString(), 'new on phone');
+  sync.close();
+});
+
 test('nested sync watches the subtree once on Windows and releases every handle', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'rf-nested-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -464,6 +535,7 @@ test(
     assert.equal((await lines.next()).value, 'OK');
     assert.equal((await peer.wait()).liveFiles, true);
     assert.equal((await peer.wait()).syncWatch, true);
+    assert.equal((await peer.wait()).rangeRead, true);
     const send = m => client.write(JSON.stringify(m) + '\n');
     async function list(path, watch) {
       const result = peer.file('list', path, { watch });

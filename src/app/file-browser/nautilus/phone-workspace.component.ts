@@ -263,9 +263,15 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
       .map(i => i.entry.Name)
       .join(', ')
   );
-  readonly chosen = computed(() =>
-    this.files().filter(i => this.selection().has(fileBrowserItemKey(i)))
-  );
+  private selectedIndex = -1;
+  readonly chosen = computed(() => {
+    const keys = this.selection();
+    if (!keys.size) return [];
+    const files = this.files();
+    const row = files[this.selectedIndex];
+    if (keys.size === 1 && row && keys.has(fileBrowserItemKey(row))) return [row];
+    return files.filter(item => keys.has(fileBrowserItemKey(item)));
+  });
   readonly cut = computed(() =>
     this.ops.phoneSource()?.session === this.session() ? this.ops.cutItemPaths() : new Set<string>()
   );
@@ -361,9 +367,7 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
         meta: { remote: 'USB/Wireless', isLocal: false },
       }));
   });
-  readonly selected = computed(() =>
-    this.files().find(item => this.selection().has(fileBrowserItemKey(item)))
-  );
+  readonly selected = computed<FileBrowserItem | undefined>(() => this.chosen()[0]);
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && !this.visible()) {
       if (this.offer()?.liveFiles) void this.bridge?.wire('unwatch').catch(() => undefined);
@@ -723,21 +727,28 @@ export class PhoneWorkspaceComponent implements OnChanges, OnDestroy {
     else if (this.selection().size)
       this.selection.set(new Set(this.chosen().map(fileBrowserItemKey)));
   }
-  select(item: FileBrowserItem, event?: Event): void {
+  select(item: FileBrowserItem, event?: Event, index = -1): void {
     const key = fileBrowserItemKey(item);
     const e = event as MouseEvent | KeyboardEvent | undefined;
     const toggle = e?.ctrlKey || e?.metaKey;
-    const keys = this.files().map(i => fileBrowserItemKey(i));
-    const start = keys.indexOf(this.anchor),
-      end = keys.indexOf(key);
+    this.selectedIndex = index;
     const next = toggle ? new Set(this.selection()) : new Set<string>();
-    if (e?.shiftKey && start >= 0 && end >= 0) {
-      for (const k of keys.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(k);
-    } else {
-      this.anchor = key;
-      if (toggle && next.has(key)) next.delete(key);
-      else next.add(key);
+    if (e?.shiftKey && this.selection().has(this.anchor)) {
+      const files = this.files();
+      const start = files.findIndex(row => fileBrowserItemKey(row) === this.anchor);
+      const end =
+        files[index] === item ? index : files.findIndex(row => fileBrowserItemKey(row) === key);
+      if (start >= 0 && end >= 0) {
+        for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
+          next.add(fileBrowserItemKey(files[i]));
+        }
+        this.selection.set(next);
+        return;
+      }
     }
+    this.anchor = key;
+    if (toggle && next.has(key)) next.delete(key);
+    else next.add(key);
     this.selection.set(next);
   }
   activate(item: FileBrowserItem): void {

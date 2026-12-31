@@ -121,6 +121,7 @@ export async function listenWireless(address, ttl = 180000, linuxHelper) {
         ...(msg.localPaste === true && msg.folder ? { localPaste: true } : {}),
         ...(msg.liveFiles === true && msg.folder ? { liveFiles: true } : {}),
         ...(msg.syncWatch === true && msg.folder ? { syncWatch: true } : {}),
+        ...(msg.rangeRead === true && msg.folder ? { rangeRead: true } : {}),
       };
       server.close();
       clearTimeout(expiry);

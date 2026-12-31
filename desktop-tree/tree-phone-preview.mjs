@@ -31,15 +31,26 @@ const previews = new Map();
 
 export async function openPhonePreview(peer, parts) {
   const name = parts.at(-1);
-  const { rows } = await peer.file('list', parts.slice(0, -1).join('/'));
-  const row = rows.find(item => item.name === name && !item.dir);
-  if (!row || peer.closed) throw Error('File unavailable');
   const path = parts.join('/');
+  const ranged = (await peer.wait?.())?.rangeRead;
+  let size, time;
+  if (ranged) {
+    ({ size, time } = await peer.file('stat', path));
+    if (!Number.isSafeInteger(time) || time < 0) throw Error('File unavailable');
+  } else {
+    // Older phones only expose metadata through a directory listing.
+    const { rows } = await peer.file('list', parts.slice(0, -1).join('/'));
+    size = rows.find(item => item.name === name && !item.dir)?.size;
+  }
+  if (peer.closed) throw Error('File unavailable');
   return registerPhonePreview(
     name,
-    row.size,
-    async offset => {
-      const { data } = await peer.file('read', path, { offset });
+    size,
+    async (offset, count) => {
+      const options = ranged ? { offset, count, size, time } : { offset };
+      const { data } = await peer.file('read', path, options);
+      if (ranged && (typeof data !== 'string' || Buffer.byteLength(data, 'base64') !== count))
+        throw Error('File changed');
       return data;
     },
     peer

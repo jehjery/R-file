@@ -38,6 +38,57 @@ describe('Nautilus folder navigation', () => {
     meta: { remote: root.name, isLocal: root.isLocal },
   });
 
+  it('keeps the first five visible items in stable pane order for every tab sort', () => {
+    const items = ['.dir', 'Tệp 20', 'Tệp 2', 'Tệp 1', '.x', 'a', 'b', 'c', 'd', 'e', 'Tệp 1'].map(
+      (Name, index) => {
+        const item = folder(roots[0], Name);
+        Object.assign(item.entry, {
+          Name,
+          IsDir: index < 2,
+          Size: index % 3,
+          ModTime: index % 2 ? '2026-01-01' : 'invalid',
+          ID: String(index),
+        });
+        return item;
+      }
+    );
+    const original = items.slice();
+    for (const sort of ['modified', 'size', 'name']) {
+      for (const asc of [true, false]) {
+        for (const hidden of [true, false]) {
+          const pane = {
+            nameOrder: new Intl.Collator(undefined, { numeric: true }),
+            settings: {
+              sortColumn: () => sort,
+              sortAscending: () => asc,
+              showHidden: () => hidden,
+            },
+          } as unknown as NautilusComponent;
+          const order = NautilusComponent.prototype['_sortFiles'].bind(pane);
+          const visible = items.filter(i => hidden || !i.entry.Name.startsWith('.'));
+          expect(order(items, true)).toEqual(order(visible).slice(0, 5));
+          expect(order([], true)).toEqual([]);
+          if (sort === 'modified' && asc && hidden) {
+            expect(order(items).map(i => i.entry.ID)).toEqual([
+              '1',
+              '0',
+              '2',
+              '6',
+              '8',
+              '10',
+              '3',
+              '5',
+              '7',
+              '9',
+              '4',
+            ]);
+          }
+        }
+      }
+    }
+    expect(items).toEqual(original);
+  });
+
   function open(item: FileBrowserItem, newTab = false): void {
     NautilusComponent.prototype['navigateTo'].call(
       context as unknown as NautilusComponent,
