@@ -59,7 +59,7 @@ android {
         manifestPlaceholders["wirelessTitle"] = if(project.hasProperty("rfileWirelessTest")) "R-file Test" else "@string/main_activity_title"
         minSdk = 24
         targetSdk = 36
-        versionCode = 346001 // Android-only 0.3.45 hotfix for devices already on 345999
+        versionCode = 346002 // Android-only 0.3.45 hotfix for devices already on 345999
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     buildTypes {

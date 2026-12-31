@@ -212,7 +212,7 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
           grep -Fi 'e7b73494ea7c5634dad5be1a63623d8bdbb5f294f9c5d4e1854df7897d6b52b7' "$RUNNER_TEMP/cert"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/info"
-          grep -F "versionCode='346001'" "$RUNNER_TEMP/info"
+          grep -F "versionCode='346002'" "$RUNNER_TEMP/info"
           grep -F "versionName='$VERSION'" "$RUNNER_TEMP/info"
       - uses: actions/upload-artifact@v7
         with:
