@@ -13,8 +13,12 @@
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 
-  @media (max-width: 679px) {
+  &.mobile-layout {
     --sidebar-width: min(85vw, 22rem);
+
+    @media (orientation: landscape) {
+      --sidebar-width: min(85vw, 32rem);
+    }
   }
 }
 

@@ -214,11 +214,17 @@ class MainActivity : TauriActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    inputFocused = hasFocus
+    if (inputFocused != hasFocus) {
+      inputFocused = hasFocus
+      WirelessService.active?.controlChanged()
+    }
   }
 
   override fun onPause() {
-    inputFocused = false
+    if (inputFocused) {
+      inputFocused = false
+      WirelessService.active?.controlChanged()
+    }
     super.onPause()
     // Hides the page, which fires visibilitychange and slows the status polling, without
     // pausing JavaScript. Wry only does this for the WebView it created, not for one that

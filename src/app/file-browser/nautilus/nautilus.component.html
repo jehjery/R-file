@@ -1,5 +1,6 @@
 <mat-sidenav-container
   class="nautilus-overlay-pane"
+  [class.mobile-layout]="isMobile()"
   autosize
   [style.--bottom-bar-offset]="bottomBarOffset()"
   (dragover)="onDragOver($event)"

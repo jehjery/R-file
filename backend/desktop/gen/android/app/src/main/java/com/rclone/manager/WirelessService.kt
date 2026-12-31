@@ -55,7 +55,6 @@ class WirelessService : Service() {
   @Volatile internal var usb = false
     private set
   private var display: WirelessDisplay? = null
-  private val control get() = WirelessGestures.active != null || MainActivity.focusedForInput()
   private fun JSONObject.withControl(): JSONObject {
     val system = WirelessGestures.active != null
     return put("control", system || MainActivity.focusedForInput()).put("appOnly", !system)
@@ -109,7 +108,7 @@ class WirelessService : Service() {
                       else if (screen.request(id)) promptIfReady()
                     }
                     "tap" -> main.post {
-                      if (display != null && screen.current(msg.optInt("id")) && control && !stopped.get())
+                      if (display != null && screen.current(msg.optInt("id")) && !stopped.get())
                         dispatchTouch(msg)
                     }
                     "unwatch" -> feed.stop()
