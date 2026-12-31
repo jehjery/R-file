@@ -38,7 +38,7 @@ main {
     flex: 1;
     display: flex;
     align-items: center;
-    text-align: start;
+    text-align: left;
     gap: var(--space-xs);
     min-width: 0;
     padding: var(--space-sm);
@@ -89,6 +89,10 @@ main {
 .library-entry.marked,
 .marked .library-item {
   background: var(--selected-bg-color);
+}
+.library-links:not(.tiles) .library-item {
+  justify-content: flex-start;
+  padding-inline-start: 0;
 }
 .library-links.tiles {
   grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));

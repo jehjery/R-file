@@ -72,6 +72,18 @@ mat-toolbar {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
 
+  @media (orientation: landscape) {
+    :host-context(.mobile-layout) & {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+
+      .sidebar-shortcut {
+        padding: var(--space-xs);
+        min-height: calc(var(--space-2xl) + var(--space-md));
+        text-align: left;
+      }
+    }
+  }
+
   .sidebar-section-header + & {
     margin-top: var(--space-xs);
 

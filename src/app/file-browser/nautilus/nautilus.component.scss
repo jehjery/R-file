@@ -17,7 +17,12 @@
     --sidebar-width: min(85vw, 22rem);
 
     @media (orientation: landscape) {
-      --sidebar-width: min(85vw, 32rem);
+      --sidebar-width: calc(100vw / 3);
+
+      // The container already keeps the drawer clear of the camera cutout.
+      .nautilus-sidenav {
+        padding-inline: 0;
+      }
     }
   }
 }

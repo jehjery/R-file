@@ -162,6 +162,7 @@
         mat-table
         [dataSource]="renderedFiles()"
         class="nautilus-table"
+        [class.mobile-list]="isMobile()"
         [style.margin-top.px]="range().above"
         [style.margin-bottom.px]="range().below"
         [attr.aria-rowcount]="files().length + 1"

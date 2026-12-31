@@ -119,6 +119,16 @@ describe('NautilusViewPaneComponent (SRC-UX-003)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('limits the compact left-aligned file list to mobile panes', () => {
+    fixture.componentRef.setInput('layout', 'list');
+    fixture.detectChanges();
+    const table = (fixture.nativeElement as HTMLElement).querySelector('table');
+    expect(table?.classList.contains('mobile-list')).toBe(false);
+    fixture.componentRef.setInput('isMobile', true);
+    fixture.detectChanges();
+    expect(table?.classList.contains('mobile-list')).toBe(true);
+  });
+
   it.each(['list', 'grid'] as const)(
     'holds to select then toggles without opening in %s',
     layout => {

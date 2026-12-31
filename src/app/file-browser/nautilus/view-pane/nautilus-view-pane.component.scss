@@ -194,6 +194,24 @@ tr.folder-drag-over {
   // table and pushing the other columns out of the pane.
   table-layout: fixed;
 
+  &.mobile-list {
+    border-inline-width: var(--space-xs);
+
+    th.mat-mdc-header-cell,
+    td.mat-mdc-cell {
+      text-align: left;
+      padding-inline: var(--space-xs);
+    }
+
+    th.mat-mdc-header-cell .header-content.right-aligned {
+      justify-content: flex-start;
+
+      mat-icon {
+        order: 1;
+      }
+    }
+  }
+
   .mat-column-name {
     width: auto;
     overflow: hidden;
